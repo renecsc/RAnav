@@ -1,0 +1,23 @@
+services:
+  ranav:
+    build: .
+    restart: unless-stopped
+    environment:
+      RANAV_CLAVE: ${RANAV_CLAVE:?escribe RANAV_CLAVE en .env}
+      RANAV_USER_AGENT: ${RANAV_USER_AGENT:-ranav}
+    volumes:
+      - datos:/data
+
+  # HTTPS con certificado automático: los teléfonos lo exigen para GPS, cámara y brújula.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${RANAV_DOMINIO:?escribe RANAV_DOMINIO en .env} --to ranav:8080
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy:/data
+    depends_on: [ranav]
+
+volumes:
+  datos:
+  caddy:

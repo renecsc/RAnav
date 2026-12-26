@@ -1,1 +1,188 @@
 # RAnav
+
+Navegación en terreno para equipos de búsqueda y rescate en áreas agrestes. Hecha para el equipo de navegación del grupo de rescate **Bomba Linares**.
+
+Es una aplicación web instalable: se abre en el teléfono, se agrega a la pantalla de inicio y **sigue funcionando sin señal**. Lo que cada patrulla registra queda en su teléfono y se comparte con el resto cuando vuelve la conexión.
+
+## Qué hace
+
+| Necesidad | En la app |
+|---|---|
+| Mapa topográfico | Relieve y curvas de nivel calculados en el teléfono, OpenTopoMap, OpenStreetMap, mapas MBTiles propios y cartas escaneadas que se calibran con puntos de control |
+| Vista satelital | Sentinel-2 de 2025, 10 m por píxel, con curvas de nivel encima. Se descarga para usarla sin señal |
+| Clima | Pronóstico hora a hora a 5 días: viento, ráfagas, lluvia, nieve, tormentas, visibilidad e isoterma 0 °C, con avisos para terreno. La lluvia compara cinco modelos y muestra el rango entre el más seco y el más lluvioso |
+| Mapa del tiempo | Lluvia y viento animados (pronóstico a 48 h) y nubes reales del satélite GOES de las últimas 3 h. Se conserva lo último consultado para verlo sin señal |
+| Horas de luz y luna | Primera y última luz, salida y puesta del sol y fase lunar, calculadas en el teléfono sin señal |
+| Coordenadas | UTM, MGRS, grados decimales, minutos y segundos. Lee y muestra WGS84, PSAD56 y SAD69 |
+| Brújula | Rumbos con norte magnético, verdadero o de cuadrícula, en grados o milésimas. Declinación según WMM2025. El mapa gira con el teléfono, o queda con el norte fijo arriba |
+| Escalas | Barra y escala aproximada en pantalla, calculadora de distancias en la carta, cuadrícula UTM |
+| Puntos y fotos | Cámara o galería. La foto se ubica con el GPS, con los datos de la imagen, con un punto existente o a mano |
+| Rutas y recorridos | Dibujo, perfil de elevación, rumbos por tramo, seguimiento de la ruta y grabación del recorrido |
+| Áreas de trabajo | Sectores con equipo, prioridad, estado y superficie |
+| Tipos de búsqueda | **Rastrillo** (líneas paralelas), **espiral**, **abanico** (con el ángulo recorrido), cuadrado expansivo y corredor. Lo hecho se pinta en verde |
+| Triangulación | Ubicar un objeto lejano o la propia posición con dos rumbos |
+| Exportar | GPX, KML, KMZ con fotos, GeoJSON y CSV, también sin señal. Importa GPX, KML, KMZ, GeoJSON y CSV con columnas de latitud y longitud |
+
+## Ponerla en marcha
+
+| | Sitio de GitHub | En un computador | Servidor del equipo |
+|---|---|---|---|
+| Qué se necesita | El repositorio | Docker | Servidor, dominio y Docker |
+| Teléfonos | Sí | No, solo ese computador | Sí |
+| Mapas, brújula, búsquedas, fotos, registros y exportación | Sí | Sí | Sí |
+| Funciona sin señal | Sí | Sí | Sí |
+| Sincronizar entre teléfonos | **No**: se comparten archivos | No | Sí |
+| Mapas MBTiles propios | No | Sí | Sí |
+
+### App de Android
+
+Es la misma interfaz, instalada como app, y **graba el recorrido con la pantalla apagada o con otra app abierta**. Un servicio del sistema guarda cada lectura del GPS en el teléfono y muestra una notificación mientras trabaja. Requiere Android 8 o posterior. Trabaja sin servidor, igual que el sitio.
+
+- Permite la ubicación **precisa** y las notificaciones cuando las pida.
+- En **Más → Ajustes** toca «Quitar la restricción de batería». Algunas marcas (Xiaomi, Huawei, Samsung) tienen además su propio ahorro de batería, que hay que desactivar para RAnav.
+- Si se reinicia el teléfono o se fuerza el cierre, la grabación sigue recién al volver a abrir la app. Si pasó más de un minuto, continúa en un tramo nuevo.
+- Los datos no se comparten con los del navegador: pásalos con **Exportar e importar**.
+
+Se descarga desde el sitio, en **Más → App de Android**, o en `https://renecsc.github.io/RAnav/RAnav.apk`.
+
+**Actualizaciones.** Al abrirla con señal, la app consulta `version.json` en el sitio, como máximo cada 6 horas, y avisa si hay una versión nueva. También se puede revisar en **Más → Ajustes → Buscar actualizaciones**. Descarga el archivo, comprueba su SHA-256 y abre el instalador de Android, que exige la misma firma. No actualiza durante una grabación. La consulta no envía datos de la búsqueda.
+
+Para publicar una versión (`JDK 17+`, SDK de Android 36 y las herramientas de «Desarrollo»): sube `versionCode` y `versionName` en `android/app/build.gradle.kts`, ejecuta esto y sube los cambios.
+
+```sh
+RANAV_FIRMA=ranav.jks RANAV_FIRMA_CLAVE=… ANDROID_HOME=… tools/publicar_android.py "Qué cambia"
+```
+
+Las actualizaciones tienen que llevar siempre la misma firma y un `versionCode` mayor. Si se pierde la firma, hay que desinstalar la app, y con ella se borran los datos. La firma nunca va en el repositorio.
+
+### Sitio de GitHub
+
+La carpeta `docs/` contiene la app ya compilada. Los cálculos en Rust corren en el teléfono y los mapas se piden directo a sus fuentes. No hay servidor: cada registro queda solo en el teléfono que lo hizo.
+
+1. En GitHub: **Settings → Pages → Build and deployment → Deploy from a branch**, elegir la rama y la carpeta `/docs`, y guardar.
+2. A los pocos minutos queda en `https://<usuario>.github.io/<repositorio>/`. Abrirla en cada teléfono y usar «Agregar a pantalla de inicio».
+
+Con una cuenta gratuita, GitHub solo publica sitios de repositorios **públicos**: el código y el historial quedan a la vista. Los datos de las búsquedas no, porque nunca salen del teléfono.
+
+Entre teléfonos se comparte con **Más → Exportar e importar**. Puntos, rutas, recorridos y áreas llegan al otro teléfono con nombre, ubicación y notas; el tipo de punto y el equipo, prioridad y estado del área hay que volver a ponerlos. Las búsquedas llegan como área y líneas dibujadas, sin sus parámetros, y las fotos como puntos sin imagen (la imagen va dentro del KMZ).
+
+Borrar los datos del navegador borra los registros: exporta al terminar cada jornada.
+
+### En un computador
+
+```sh
+docker build -t ranav .
+docker run --name ranav -p 127.0.0.1:8080:8080 -v ranav:/data ranav
+```
+
+Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los teléfonos no pueden entrar por la red local: sin HTTPS no entregan GPS ni brújula, y la app no queda guardada para usarla sin señal.
+
+### Servidor del equipo
+
+Se necesita un servidor pequeño con Docker y un dominio que apunte a él. **HTTPS es obligatorio**: sin él los teléfonos no entregan GPS, brújula ni funcionamiento sin señal. Caddy obtiene el certificado solo.
+
+```sh
+cp .env.example .env      # escribe tu dominio y la clave del equipo
+docker compose up -d --build
+```
+
+Los datos quedan en el volumen `datos`. Respáldalo con `docker compose cp ranav:/data ./respaldo`.
+
+Luego, en cada teléfono: abrir `https://tu-dominio`, ingresar con el nombre y la clave, y usar «Agregar a pantalla de inicio».
+
+### Antes de cada salida
+
+1. Crear o elegir la operación.
+2. Encuadrar la zona y descargarla en **Más → Mapas sin señal**.
+3. Comprobar en modo avión que el mapa abre.
+
+## Si algo falla
+
+En **Más → Registros** queda lo que hizo la app y lo que falló: GPS, grabación, enlace con el servidor, mapas y errores del programa. Se guarda en el teléfono, funciona sin señal y sobrevive a un cierre. «Compartir» o «Descargar» entrega un archivo de texto para quien da soporte, con el registro del servidor incluido si hay conexión.
+
+El archivo no lleva la clave, posiciones ni nombres de personas, operaciones o elementos.
+
+El servidor guarda además un archivo por día en `registros/`, dentro de su carpeta de datos, durante 14 días.
+
+## Desarrollo
+
+Requiere Rust estable con el destino `wasm32-unknown-unknown`, `wasm-bindgen-cli` (la misma versión que fija `Cargo.lock`) y Node 22.
+
+```sh
+cd web && npm ci && npm run build && cd ..
+cargo run -p ranav-server         # http://localhost:8080; la clave queda en data/clave.txt
+```
+
+`npm run build:pages` vuelve a generar `docs/`. Hay que ejecutarlo y subir el resultado para que el sitio de GitHub reciba los cambios.
+
+`npm run dev` levanta la interfaz con recarga y envía las llamadas al servidor. `localhost` cuenta como seguro, así que GPS y cámara funcionan ahí sin certificado.
+
+```sh
+cargo test                        # núcleo y servidor
+cd web && npm run check           # tipos
+npm run build && npm run test:e2e # jornada completa en teléfonos emulados
+node e2e/android.mjs app-debug.apk # grabación en segundo plano, con un emulador de Android encendido
+```
+
+GitHub Actions repite la prueba de Android en cada cambio.
+
+### Cómo se comprueba
+
+Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los valores esperados vienen de fuera del programa, y una prueba que falla se resuelve corrigiendo la causa, no el valor.
+
+1. **Núcleo contra referencias.** `tools/generar_vectores.py` y `tools/generar_patrones.py` calculan los valores con PROJ, Shapely, mgrs, pygeomag y Pillow. `cargo test` los contrasta.
+2. **Archivos contra otros programas.** La jornada emulada guarda lo que exporta la app, y GDAL, gpxpy, PROJ, Shapely y el esquema oficial de KML lo vuelven a medir:
+
+   ```sh
+   cd web && EVIDENCIA=/tmp/evidencia npm run test:e2e && cd ..
+   pip install pyproj mgrs shapely lxml pyogrio fastkml gpxpy pillow
+   python tools/verificar.py /tmp/evidencia
+   ```
+3. **Las pruebas contra fallas inyectadas.** `cargo mutants -p ranav-core --shard 3/8` cambia el código a propósito y cuenta cuántos cambios detectan las pruebas.
+
+### Estructura
+
+- `crates/core`: geodesia, coordenadas, declinación, patrones de búsqueda, importación y exportación. Sin entrada ni salida.
+- `crates/wasm`: el mismo núcleo para el teléfono. Así el cálculo es idéntico con y sin señal.
+- `crates/server`: axum y SQLite. Sincronización, fotos, exportación y caché de mapas.
+- `web`: Preact y MapLibre.
+- `android`: app de Android. El servicio de grabación y lo que el navegador no puede hacer.
+- `docs`: sitio compilado para GitHub Pages. No se edita a mano.
+- `tools`: valores de referencia y revisión independiente de los archivos exportados.
+
+### Variables del servidor
+
+| Variable | Por defecto | |
+|---|---|---|
+| `RANAV_CLAVE` | se genera en `data/clave.txt` | Clave del equipo, 12 caracteres o más. Cambiarla cierra todas las sesiones |
+| `RANAV_DATOS` | `data` | Base de datos, fotos y mapas. **Es la carpeta que hay que respaldar** |
+| `RANAV_DIRECCION` | `127.0.0.1:8080` | |
+| `RANAV_WEB` | `web/dist` | Interfaz compilada |
+| `RANAV_USER_AGENT` | `RAnav/…` | Identificación ante los servidores de mapas. OpenStreetMap pide que incluya un contacto |
+
+### Más mapas
+
+- **MBTiles** de imágenes (por ejemplo exportados desde QGIS): se suben desde la app o se copian en `data/mapas`.
+- **Otras capas en línea**: `data/capas.json`, una lista como esta. `bulk` indica si el proveedor permite descargar zonas completas.
+
+```json
+[{ "id": "mi-capa", "name": "Mi capa", "url": "https://ejemplo.cl/{z}/{x}/{y}.png", "attribution": "© Proveedor", "minzoom": 0, "maxzoom": 17, "bulk": false }]
+```
+
+## Límites que hay que conocer
+
+- **En el navegador, la grabación exige la pantalla encendida.** La app de Android no tiene este límite. Los navegadores detienen el GPS con el teléfono bloqueado o la app en segundo plano. RAnav mantiene la pantalla activa y corta el tramo si hubo una pausa, sin inventar una recta. Lleva batería externa.
+- **La brújula del teléfono es referencial.** Contrástala con una de mano. Algunos equipos no tienen magnetómetro.
+- **El satélite muestra bosque, claros, ríos y nieve, no senderos ni personas.** Cada píxel cubre 10 m y es un mosaico de 2025, no una imagen del día.
+- **La lluvia del mapa es pronóstico, no radar.** Ningún radar de los que publica RainViewer cubre Chile (revisado el 26 de diciembre de 2026). El modelo promedia varios kilómetros: en filos y quebradas el viento puede ser mucho mayor.
+- **Las curvas son indicativas.** Vienen de un modelo de elevación de unos 30 m: no muestran quebradas angostas ni farellones chicos.
+- **PSAD56 y SAD69** se convierten con los parámetros publicados para Chile, con exactitud declarada de 17 m y de 4 a 7 m.
+- **La detección teórica** es una estimación (1 − e^(−W/S)) que depende del ancho de detección que se ingrese. No reemplaza el criterio del jefe de búsqueda.
+- **Hay una sola clave de equipo**, sin permisos por persona. Si dos personas editan el mismo elemento, queda la última versión; las anteriores se conservan en la base de datos.
+- Las fotos y posiciones de una búsqueda son datos sensibles. Cambia la clave si se pierde un teléfono.
+
+RAnav apoya la navegación; no reemplaza carta, brújula ni procedimientos del grupo.
+
+## Datos de terceros
+
+Elevación: Mapzen Terrain Tiles en AWS Open Data. OpenTopoMap (CC-BY-SA) y OpenStreetMap (ODbL). Satélite: [EOxCloudless](https://cloudless.eox.at) de EOX IT Services GmbH, con datos Copernicus Sentinel 2025 modificados, CC BY-NC-SA 4.0: **solo uso no comercial**. Pronóstico: [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, servicio gratuito para uso no comercial, con cuota diaria por conexión; recibe la ubicación redondeada a cerca de 1 km). Nubes: NASA EOSDIS GIBS y NOAA GOES-East. Declinación: World Magnetic Model 2025, NOAA/BGS. Tipografía B612, SIL OFL.

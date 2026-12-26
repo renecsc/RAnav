@@ -1,0 +1,16 @@
+name: Clima
+on:
+  push:
+    paths: ["web/src/meteo.ts", "web/e2e/clima-real.mjs", ".github/workflows/clima.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  servicio-real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node web/e2e/clima-real.mjs

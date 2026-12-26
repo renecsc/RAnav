@@ -1,0 +1,30 @@
+{
+  "name": "ranav-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "wasm": "cargo build -p ranav-wasm --profile wasm --target wasm32-unknown-unknown && wasm-bindgen ../target/wasm32-unknown-unknown/wasm/ranav_wasm.wasm --out-dir src/wasm --target web",
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "build": "npm run wasm && npm run check && vite build",
+    "build:pages": "npm run wasm && npm run check && vite build --mode pages",
+    "test:e2e": "node e2e/campo.mjs"
+  },
+  "dependencies": {
+    "@fontsource/b612": "^6.0.0",
+    "@fontsource/b612-mono": "^6.0.0",
+    "@preact/signals": "^2.12.0",
+    "idb": "^8.0.4",
+    "maplibre-contour": "^0.2.0",
+    "maplibre-gl": "^6.23.1",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.63.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

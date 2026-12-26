@@ -1,0 +1,148 @@
+# Resultados de las pruebas
+
+Última revisión: 26 de diciembre de 2026, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
+
+| Conjunto | Resultado |
+|---|---|
+| Núcleo: coordenadas, datums, declinación, patrones, archivos | 40 de 40 |
+| Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
+| Jornada completa en teléfonos emulados | 12 de 12 escenarios, incluido el sitio de GitHub |
+| App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
+| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 corridas |
+| App de Android: independencia de Google Play Services, en Android 14 y 16 emulados | 2 de 2 corridas |
+| App de Android: importar archivos, en Android 14 y 16 emulados | 2 de 2 corridas |
+| App de Android: el mapa gira con los sensores, en Android 14 y 16 emulados | 2 de 2 corridas |
+| Archivos exportados, revisados con otros programas | 26 de 26 |
+
+Las corridas de Android son de la revisión 168f288, con el mismo código que la 0.6.0. Una de grabación y una de importación, ambas en Android 14, necesitaron un segundo intento: en el primero el emulador se desconectó o quedó colgado antes de llegar a un resultado.
+
+Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
+
+## Archivos exportados, medidos por programas ajenos
+
+Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
+
+| Prueba | Qué se comprobó | Resultado | Medido |
+|---|---|---|---|
+| Trabajo sin señal | KML cumple el esquema oficial OGC 2.2 | Pasa | sin errores |
+| Trabajo sin señal | KMZ íntegro y su KML cumple el esquema | Pasa | 2 archivos |
+| Trabajo sin señal | La foto del KMZ se abre y está enlazada | Pasa | JPEG 400×300 |
+| Trabajo sin señal | GDAL y gpxpy leen lo mismo en el GPX | Pasa | {'waypoints': 2, 'routes': 1, 'tracks': 1} |
+| Trabajo sin señal | GDAL lee GeoJSON y KML con geometrías válidas | Pasa | 4 y 4 geometrías |
+| Trabajo sin señal | Los puntos coinciden en GPX, KML y GeoJSON | Pasa | 2 puntos |
+| Trabajo sin señal | UTM y MGRS del CSV iguales a PROJ y a la biblioteca mgrs | Pasa | 6 filas, diferencia máxima 0.53 m (la tabla redondea a 1 m) |
+| Trabajo sin señal | El punto quedó donde estaba el GPS | Pasa | a 0.000 m |
+| Trabajo sin señal | Cada punto grabado es una posición que entregó el GPS | Pasa | 9 puntos, error máximo 0.000 m |
+| Trabajo sin señal | Recorrido completo y en orden pese al cierre | Pasa | posiciones [0, 1, 2, 3, 4, 5, 6, 7, 8] |
+| Trabajo sin señal | Las horas avanzan | Pasa | 9 s |
+| Trabajo sin señal | El largo en pantalla es el que mide PROJ | Pasa | 191.6 m, la app muestra 192 m |
+| Búsquedas | KML cumple el esquema oficial OGC 2.2 | Pasa | sin errores |
+| Búsquedas | KMZ íntegro y su KML cumple el esquema | Pasa | 1 archivos |
+| Búsquedas | GDAL y gpxpy leen lo mismo en el GPX | Pasa | {'tracks': 4} |
+| Búsquedas | GDAL lee GeoJSON y KML con geometrías válidas | Pasa | 4 y 10 geometrías |
+| Búsquedas | Los puntos coinciden en GPX, KML y GeoJSON | Pasa | 0 puntos |
+| Búsquedas | Rastrillo: líneas paralelas | Pasa | 53 tramos, desvío máximo 0.0060° |
+| Búsquedas | Rastrillo: separación de 20 m | Pasa | 47 carriles, entre 19.9 y 20.1 m |
+| Búsquedas | Rastrillo: ninguna línea sale del área | Pasa | 0.00 m fuera |
+| Búsquedas | Rastrillo: los carriles cubren el área | Pasa | 99.3% de 73.3 ha (faltan los bordes oblicuos) |
+| Búsquedas | Rastrillo: parte recorrida cercana al avance | Pasa | 38.5% del largo, avance 40% del tiempo del equipo |
+| Búsquedas | Abanico: ángulo total de 120° | Pasa | 120.00° con radio 199.99–200.00 m |
+| Búsquedas | Abanico: ángulo recorrido de 72° | Pasa | 72.00° con radio 199.99–200.00 m |
+| Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.049 m |
+| Búsquedas | Las tres búsquedas van también en el GPX | Pasa | Espiral 1, Abanico 1, Rastrillo 1, Sector A |
+
+## Clima
+
+- **Horas de luz y luna:** 54 casos, de Arica a la Antártica, contra PyEphem (`tools/generar_cielo.py`). Diferencia menor a 1 minuto y a 1% de luna iluminada.
+- **Servicio verdadero:** `web/e2e/clima-real.mjs` hace las mismas consultas que la app a Open-Meteo y NASA GIBS y revisa unidades, rangos, horas y que cada punto del mapa quede en su lugar. Pasó en GitHub Actions; en el equipo de desarrollo la cuota gratuita estaba agotada.
+- **Interfaz:** con un tiempo inventado de valores conocidos se revisan avisos, colores de la lluvia, interpolación bajo la mira, dirección de las partículas, cuota agotada y uso sin señal ocho horas después. Las nubes se prueban con imágenes reales.
+- **Mapa de lluvia:** los cinco modelos se consultan de verdad cada 0,1° en Linares y en Aysén. Se exige que llueva en alguna parte y que el valor de cada punto sea igual al pedirlo solo.
+
+### ¿Qué tan bueno es el pronóstico de lluvia?
+
+`tools/comparar_lluvia.py` compara la lluvia diaria de cada modelo con la medida en seis estaciones (Curicó, Chillán, Talcahuano, Temuco, Santiago y Valdivia), de marzo a septiembre de 2025: 998 días-estación, 254 con lluvia.
+
+| | Error medio diario | Acierto con 1 mm o más | Con 10 mm o más |
+|---|---|---|---|
+| Mapa anterior: un modelo cada 0,5° (aproximado con el europeo) | 1,82 mm | 0,74 | 0,65 |
+| Mejor modelo por sí solo (GFS) | 1,42 mm | 0,82 | 0,69 |
+| **Mediana de los cinco, la que muestra RAnav** | **1,35 mm** | **0,82** | **0,75** |
+
+El acierto es la parte de los días con lluvia, pronosticada o medida, en que ambos coinciden. Cuando los cinco modelos dieron lluvia, llovió en 198 de 211 días; cuando no la dio ninguno, en 1 de 649.
+
+Límites: son pronósticos de pocas horas, totales diarios y estaciones en valles. No hay datos de cordillera ni de la hora exacta, así que ahí el error puede ser mayor. La mejora viene de comparar modelos; la cuadrícula más fina da más detalle visual, no más acierto comprobado.
+
+## Importar archivos en Android
+
+`web/e2e/android-giro.mjs` cambia el campo magnético de los sensores del emulador y comprueba que el mapa gire al rumbo correspondiente, con la declinación incluida, y que con el norte fijo no se mueva. En la web, el escenario «giro» compara además la dirección entre dos coordenadas leídas en la pantalla con el rumbo esperado, a menos de 1,5°.
+
+`web/e2e/android-importar.mjs` abre el selector verdadero de Android y elige un archivo local, un CSV con el formato de Gaia GPS y tildes en el nombre, uno de otra app que no declara su tamaño y uno vacío. Con la 0.5.0 el segundo fallaba en silencio: así se reprodujo la falla informada desde un teléfono real. El instalador publicado no incluye la app de prueba que entrega esos archivos.
+
+También se importaron cuatro archivos verdaderos de Gaia GPS (dos GPX, un KML y un CSV; de 195 y 422 puntos). Posición, altitud y hora de cada punto se compararon con las leídas por un programa aparte y son idénticas; el KML de Gaia no trae la hora de cada punto. Los archivos no están en el repositorio porque son recorridos reales.
+
+## Grabación en segundo plano (Android)
+
+`web/e2e/android.mjs` instala la app, inyecta posiciones en el GPS del sistema y espera a que Android confirme cada entrega. Recorre 85 posiciones: 75 s con la pantalla apagada, con otra app abierta, en reposo profundo (Doze) y tras un cierre forzado. En la revisión 080fbc3, las 85 quedaron en orden y sin puntos inventados en las cuatro corridas.
+
+La prueba falló antes dos veces, y el margen no se tocó:
+
+- **Android 14:** faltó una posición. No se podía saber si la había entregado el sistema, así que se agregó esa confirmación.
+- **Android 16:** faltó otra que el sistema sí había entregado. La app pedía un mínimo de 1 s entre lecturas y Android descartaba las que se adelantaban. Al pedirlas todas, pasaron de unas 147 a unas 233 por corrida.
+
+Falta probar en teléfonos reales, sobre todo de marcas con ahorro de batería propio, y durante varias horas. Estas corridas usan la compilación de prueba; la versión firmada tiene el mismo código.
+
+## Independencia de Google Play Services
+
+`web/e2e/android-independiente.mjs` mata Google Play Services durante una grabación: RAnav siguió grabando en Android 14 y 16. Hay una excepción que la app no puede evitar: en los primeros segundos tras abrirla, WebView pide tipografías a Google Play, y si justo entonces ese servicio se reinicia Android cierra RAnav. Lo guardado se conserva y basta con abrirla otra vez.
+
+## Actualización de la app
+
+`web/e2e/android-actualizacion.mjs` pasa de una versión a otra con el instalador real de Android y un sitio simulado. En la revisión 080fbc3 avisó sola, se negó a actualizar durante una grabación, rechazó y borró un archivo con un solo bit cambiado, pidió el permiso, instaló y abrió con la operación intacta. En un teléfono real (Xiaomi con Android 17) la actualización desde el sitio público funcionó de la 0.3.0 a la 0.4.0 y a la 0.5.0.
+
+Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las causas:
+
+- **Defecto de la app, corregido:** si la primera consulta fallaba, no volvía a buscar versiones en 6 horas. Ahora reintenta a los 10 s, a los 60 s y luego cada 10 min. La prueba corta a propósito la primera conexión para comprobarlo.
+- **Defecto de la app, corregido:** al grabar, anunciaba «puedes apagar la pantalla» antes de que el servicio estuviera activo.
+- **Espera corta de la prueba:** aguardaba 30 s, menos que el segundo reintento de la app. Ahora aguarda 100 s.
+- **Google Play Services:** Android cerró la app recién abierta, como se explica arriba. La prueba lo acepta solo si el registro del sistema confirma esa causa; entonces la abre otra vez y exige los mismos datos. Ocurrió en una de las cuatro corridas de la revisión 080fbc3.
+- **Falla del emulador, no de la app:** en cuatro corridas con Android 14 la prueba no pudo salir de Ajustes. Al registrar la pantalla se vio la causa: el aviso «Pixel Launcher isn't responding» del propio emulador la tapaba. Ahora esos avisos se desactivan antes de probar y se cierra la pantalla de inicio del emulador si ya estaba colgada.
+- **Error de la prueba, visto dos veces:** en Android 16 no aparecía el instalador. La explicación más probable es que la prueba repetía «Atrás» cada 0,7 s y la segunda pulsación cerraba el instalador recién abierto. Ahora espera 8 s antes de repetir.
+- **Visto una vez, causa probable:** en Android 14 la app volvió a empezar a mitad de la descarga. Android reinicia la pantalla al cambiar de red móvil si la app no declara que lo soporta; ahora lo declara.
+
+## Sitio de GitHub y Docker
+
+- **Sitio:** `docs/` se sirvió como lo hace GitHub Pages, bajo `/RAnav/` y sin nada más. Abrió sin clave, recibió relieve y OpenTopoMap reales, guardó la zona y, sin conexión, reabrió, marcó un punto con la misma altitud y exportó en los cinco formatos. También descargó la capa satelital y la mostró sin conexión con una búsqueda encima.
+- **Docker:** la imagen se construyó desde cero, inició, generó su clave y siguió operando tras un reinicio. No se probó con Caddy ni un dominio real.
+
+## ¿Detectan errores estas pruebas?
+
+`cargo-mutants` cambia el código del núcleo de a un detalle (un signo, un límite, una condición) y ejecuta las pruebas. Si ninguna falla, ese error pasaría inadvertido. Se probaron muestras distintas de un total de 2.311 cambios posibles:
+
+| Muestra | Detectados |
+|---|---|
+| Antes de reforzar las pruebas (parte 0 de 8) | 204 de 281 (73%) |
+| Con las pruebas nuevas (parte 3 de 8) | 254 de 279 (91%) |
+| Final, sobre la revisión 3ad981a (parte 6 de 8) | 256 de 280 (91%) |
+
+De los que escapan, varios no alteran el resultado (milésimas de milímetro, o el caso exacto del límite). Los que sí importaban en las dos primeras muestras tienen ahora su prueba. El 9% restante indica que no toda falla posible está cubierta.
+
+## Defectos encontrados y corregidos
+
+- **Se perdían los ajustes tras un apagón.** El norte de referencia, la operación elegida y la sesión tardaban segundos en llegar al disco. Ahora se confirman al escribirlos, igual que puntos, fotos y recorridos.
+- **La atribución del mapa** quedaba tapada por la barra inferior.
+- **La calibración de cartas las dejaba a otra escala** (todas las versiones hasta la 0.5.0). Preact 11 dejó de completar las medidas numéricas con «px»: la imagen se veía a un tamaño y el cálculo usaba otro. El error medio salía bajo igual, y la prueba solo miraba ese número. Ahora se mide la carta en el terreno, se comprueba dónde quedan las marcas y se agrega un punto con la imagen acercada. La app señala las cartas calibradas antes: hay que borrarlas y repetirlas.
+- **La barra de escala medía el largo del texto**, no la distancia escrita, por la misma causa. La escala numérica estaba bien. Ahora se compara con dos coordenadas tomadas del propio mapa.
+- **El registro guardaba el nombre de los archivos** con extensión desconocida. Ahora se tacha cualquiera.
+
+## Valores de prueba que cambiaron, y por qué
+
+- **Punto PSAD56 de la jornada emulada:** se esperaba 299818 E y era un error de quien escribió la prueba. PROJ da 299815,3 E, 6009623,2 N.
+- **Calibración de cartas:** durante el desarrollo el margen se amplió de 6 a 15 m sin necesidad. Volvió a 6 m y pasa.
+- **Triangulación:** los rumbos de la primera versión de la prueba no se cortaban, y la app los rechazaba con razón. Se corrigieron los rumbos.
+- **Recorrido sin señal:** la simulación mandaba lecturas más rápido de lo que el navegador las entrega. Ahora va una por segundo, como un GPS real, y un segundo receptor confirma cada una. Se siguen exigiendo las 9 posiciones, en orden.
+
+## Lo que no se ha probado
+
+- Teléfonos reales, iPhone incluido: cámara, brújula física, consumo de batería y GPS bajo bosque o en quebradas.
+- Corte de energía real. Se probó matando el navegador completo a la fuerza.
+- Varios días de uso seguido con muchos teléfonos a la vez.

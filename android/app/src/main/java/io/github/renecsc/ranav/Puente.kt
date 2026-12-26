@@ -1,0 +1,29 @@
+package io.github.renecsc.ranav
+
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import org.json.JSONObject
+
+/** Lo que la interfaz puede pedirle al teléfono. Su par en TypeScript es web/src/nativo.ts. */
+class Puente(private val a: MainActivity) {
+    /** Responde con el evento `ranav-grabacion`, porque puede tener que pedir permisos. */
+    @JavascriptInterface fun grabar(id: String) = a.runOnUiThread { a.grabar(id) }
+    @JavascriptInterface fun detener() = GrabadorService.detener(a)
+    @JavascriptInterface fun activo(): String = Registro.activo(a) ?: ""
+    @JavascriptInterface fun puntos(id: String, desde: Int): String = Registro.leer(a, id, desde, 2000)
+    @JavascriptInterface fun olvidar(id: String) = Registro.olvidar(a, id)
+
+    @JavascriptInterface fun guardar(nombre: String, tipo: String, base64: String) = a.archivo(nombre, tipo, Base64.decode(base64, 0), false)
+    @JavascriptInterface fun compartir(nombre: String, tipo: String, base64: String) = a.archivo(nombre, tipo, Base64.decode(base64, 0), true)
+    @JavascriptInterface fun compartirTexto(texto: String) = a.runOnUiThread { a.compartirTexto(texto) }
+
+    @JavascriptInterface fun pantalla(encendida: Boolean) = a.runOnUiThread { a.pantalla(encendida) }
+    @JavascriptInterface fun minimizar() = a.runOnUiThread { a.moveTaskToBack(true) }
+    @JavascriptInterface fun sinRestriccion(): Boolean = a.sinRestriccion()
+    @JavascriptInterface fun pedirSinRestriccion() = a.runOnUiThread { a.pedirSinRestriccion() }
+    /** Ambas responden con eventos `ranav-actualizacion`. */
+    @JavascriptInterface fun buscarActualizacion() = a.buscarActualizacion()
+    @JavascriptInterface fun actualizar() = a.actualizar()
+    @JavascriptInterface fun version(): String = JSONObject().put("app", BuildConfig.VERSION_NAME).put("android", android.os.Build.VERSION.RELEASE)
+        .put("modelo", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}").toString()
+}
