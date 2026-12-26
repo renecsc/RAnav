@@ -8,7 +8,7 @@
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
 | Jornada completa en teléfonos emulados | 11 de 11 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
-| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 corridas, tras varias fallidas que se explican abajo |
+| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 en la revisión 080fbc3 y 3 de 4 en la publicada; ver la falla sin resolver |
 | App de Android: independencia de Google Play Services, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
@@ -79,7 +79,8 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
 - **Defecto de la app, corregido:** al grabar, anunciaba «puedes apagar la pantalla» antes de que el servicio estuviera activo.
 - **Espera corta de la prueba:** aguardaba 30 s, menos que el segundo reintento de la app. Ahora aguarda 100 s.
 - **Google Play Services:** Android cerró la app recién abierta, como se explica arriba. La prueba lo acepta solo si el registro del sistema confirma esa causa; entonces la abre otra vez y exige los mismos datos. Ocurrió en una de las cuatro corridas de la revisión 080fbc3.
-- **Sin causa conocida:** una vez, en Android 16, la prueba no encontró el botón del instalador del sistema en 40 s, y otra vez Ajustes de Android no se cerró al pulsar Atrás. Ninguna se repitió en la última corrida; ahora queda registrado lo que muestra la pantalla.
+- **Sin resolver, Ajustes de Android no se cierra:** en tres corridas, todas en Android 14 emulado, Ajustes siguió al frente 40 s después de dar el permiso, aunque la prueba pulsaba Atrás. No se conoce la causa. Una de ellas fue después de publicar la 0.5.0: de sus 10 corridas pasaron 9.
+- **Sin causa conocida, visto una vez:** en Android 16 la prueba no encontró el botón del instalador del sistema en 40 s.
 
 ## Sitio de GitHub y Docker
 

@@ -128,6 +128,8 @@ try {
   failed = true;
   console.error('✗', e, asked);
   console.error(`  pantalla: ${screen}`);
+  try { console.error(`  foco: ${sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|Application Not Responding'")}`); } catch { /* nada */ }
+  try { sh('uiautomator dump /sdcard/f.xml'); console.error(`  textos: ${[...sh('cat /sdcard/f.xml').matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}`); } catch (e) { console.error(`  textos: no se pudo leer: ${e.stderr || e.message}`); }
   try { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 })); } catch { /* sin captura */ }
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
   try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died' | grep -iE '${PKG}|webview|fatal|lowmemory' | tail -40`)); } catch { /* nada */ }
