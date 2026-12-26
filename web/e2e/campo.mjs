@@ -140,6 +140,32 @@ const scenarios = {
       await p.waitForTimeout(2500);
       await p.shot('24-sitio');
 
+      // Satélite: se elige, cita la fuente y se descarga para usarlo sin señal.
+      await p.btn('Capas del mapa').click();
+      await p.getByRole('radio', { name: /Satélite/ }).click();
+      await p.shut();
+      await p.locator('.maplibregl-ctrl-attrib').getByText('Contains modified Copernicus Sentinel data 2025').waitFor({ state: 'attached' });
+      await p.btn('Búsqueda').click();
+      await p.getByRole('radio', { name: 'Espiral' }).click();
+      await p.waitForTimeout(1500);
+      await p.btn('Guardar búsqueda').click();
+      await p.getByRole('heading', { name: /^Espiral/ }).waitFor();
+      await p.shut();
+      await p.more('Mapas sin señal');
+      await p.locator('.hoja select').selectOption('satelite');
+      await p.btn('Descargar esta zona').click();
+      await p.getByText('Zona guardada en el teléfono').last().waitFor({ timeout: 40_000 });
+      const sat = await p.evaluate(async () => {
+        const c = await caches.open('ranav-teselas');
+        const keys = (await c.keys()).filter((r) => r.url.includes('tiles.maps.eox.at'));
+        const sizes = await Promise.all(keys.map(async (k) => (await createImageBitmap(await (await c.match(k)).blob())).width));
+        return { n: keys.length, sizes: [...new Set(sizes)], top: Math.max(...keys.map((k) => +k.url.split('/').at(-3))) };
+      });
+      assert.ok(sat.n > 10 && sat.top === 14 && sat.sizes.join() === '256', JSON.stringify(sat));
+      await p.shut();
+      await p.waitForTimeout(2500);
+      await p.shot('26-satelite');
+
       // El instalador llega intacto aunque el service worker ya controle la página.
       await p.reload();
       await p.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -154,7 +180,8 @@ const scenarios = {
       await p.locator('.barra').getByText('Op Sitio').waitFor();
       await p.getByText('± 6 m').waitFor();
       await p.waitForTimeout(2500);
-      await p.shot('25-sitio-sin-senal');
+      await p.shot('25-sitio-sin-senal'); // satélite sin conexión
+      await p.walk(HOME.latitude, HOME.longitude); // la app rechaza lecturas de más de 30 s
       await p.btn('Marcar').click();
       await p.type_('Nombre', 'Refugio sin señal');
       await p.getByText(altitud, { exact: true }).first().waitFor(); // la misma altitud, desde la copia guardada

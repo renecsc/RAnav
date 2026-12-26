@@ -32,6 +32,9 @@ pub struct Source {
     pub maxzoom: u8,
     #[serde(default)]
     pub attribution: String,
+    /// Detalle que se muestra al elegir la capa.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
     /// Si la licencia de la fuente permite descargar zonas completas.
     #[serde(default)]
     pub bulk: bool,
@@ -253,7 +256,7 @@ fn open_mbtiles(p: &Path, id: &str) -> Result<Mb> {
     let name = meta("name")?.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| id.trim_start_matches("mb-").to_string());
     let source = Source {
         id: id.into(), name, kind: raster(), url: String::new(), minzoom: z0, maxzoom: z1,
-        attribution: meta("attribution")?.unwrap_or_default(), bulk: true, bounds,
+        attribution: meta("attribution")?.unwrap_or_default(), note: String::new(), bulk: true, bounds,
     };
     Ok(Mb { source, conn: Arc::new(Mutex::new(conn)) })
 }

@@ -1,10 +1,10 @@
 // Service worker: la app abre completa sin señal y las teselas vistas o
 // descargadas quedan disponibles. El build completa la versión y la lista.
-const SHELL = 'ranav-app-46b34781dc79';
+const SHELL = 'ranav-app-bafeb99ee990';
 const TILES = 'ranav-teselas';
-const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-B4v0XaNT.js","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/index-CdG3zCc-.css","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/ranav_wasm_bg-BK_hsmGp.wasm"];
+const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-CmmHjn35.js","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/index-CdG3zCc-.css","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/ranav_wasm_bg-BK_hsmGp.wasm"];
 // Sin servidor propio, los mapas llegan directo de estas fuentes.
-const REMOTE = ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/","https://tile.opentopomap.org/","https://tile.openstreetmap.org/"];
+const REMOTE = ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/","https://tile.opentopomap.org/","https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/","https://tile.openstreetmap.org/"];
 // La app puede vivir en una subcarpeta, como en GitHub Pages.
 const HOME = new URL('./', self.location).href;
 // En la app de Android la interfaz ya viene en el teléfono: aquí solo se guardan mapas.

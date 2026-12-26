@@ -124,8 +124,8 @@ export function Layers() {
   return (
     <Sheet title="Capas">
       <div class="bases" role="radiogroup" aria-label="Mapa base">
-        {[['relieve', 'Topográfico RAnav', 'Relieve y curvas de nivel propias'], ...rasters.map((m) => [m.id, m.name, m.bulk ? 'Mapa del equipo' : 'Necesita señal la primera vez'])].map(([id, n, d]) => (
-          <button type="button" role="radio" key={id} aria-checked={s.base === id} onClick={() => setting({ base: id, contours: id === 'relieve' })}><b>{n}</b><small>{d}</small></button>
+        {[['relieve', 'Topográfico RAnav', 'Relieve y curvas de nivel propias'], ...rasters.map((m) => [m.id, m.name, m.note ? m.note : m.bulk ? 'Mapa del equipo' : 'Necesita señal la primera vez'])].map(([id, n, d]) => (
+          <button type="button" role="radio" key={id} aria-checked={s.base === id} onClick={() => setting({ base: id, contours: id === 'relieve' || id === 'satelite' })}><b>{n}</b><small>{d}</small></button>
         ))}
       </div>
       <Toggle label="Curvas de nivel" hint="Calculadas desde el modelo de elevación (30 m de resolución)" value={s.contours} onChange={(contours) => setting({ contours })} />

@@ -1,5 +1,6 @@
 [
   { "id": "dem", "name": "Relieve", "kind": "dem", "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png", "minzoom": 0, "maxzoom": 13, "attribution": "Relieve: Mapzen/AWS Terrain Tiles, SRTM", "bulk": true },
   { "id": "otm", "name": "OpenTopoMap", "kind": "raster", "url": "https://tile.opentopomap.org/{z}/{x}/{y}.png", "minzoom": 0, "maxzoom": 17, "attribution": "© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)", "bulk": false },
+  { "id": "satelite", "name": "Satélite", "note": "Sentinel-2 de 2025, 10 m por píxel", "kind": "raster", "url": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg", "minzoom": 0, "maxzoom": 14, "attribution": "<a href=\"https://cloudless.eox.at\" target=\"_blank\">EOxCloudless https://cloudless.eox.at</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)", "bulk": true },
   { "id": "osm", "name": "OpenStreetMap", "kind": "raster", "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "minzoom": 0, "maxzoom": 19, "attribution": "© colaboradores de OpenStreetMap", "bulk": false }
 ]

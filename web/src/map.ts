@@ -300,6 +300,8 @@ function renderLayers() {
   const vis = (id: string, v: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
   const own = s.base === 'relieve';
   const night = s.theme === 'noche';
+  // Sobre la imagen satelital, oscura, los trazos usan los colores claros de la noche.
+  const dark = night || s.base === 'satelite';
   vis('tinte', own);
   vis('sombra', own);
   vis('curva', s.contours);
@@ -308,15 +310,15 @@ function renderLayers() {
   map.setPaintProperty('tinte', 'color-relief-color', ramp(night ? TINT_NIGHT : TINT_DAY) as never);
   map.setPaintProperty('sombra', 'hillshade-highlight-color', night ? '#5b6a60' : '#ffffff');
   map.setPaintProperty('sombra', 'hillshade-shadow-color', night ? '#000000' : '#3c4a3f');
-  map.setPaintProperty('curva', 'line-color', night ? '#b58350' : '#8f5a2a');
-  map.setPaintProperty('curva-cota', 'text-color', night ? '#e0b98d' : '#6d3f16');
-  map.setPaintProperty('curva-cota', 'text-halo-color', night ? '#14211c' : '#f3eedb');
-  map.setPaintProperty('malla', 'line-color', night ? '#6fa3cf' : '#1f4e79');
-  map.setPaintProperty('malla-cifra', 'text-color', night ? '#a9cdec' : '#173c5e');
-  map.setPaintProperty('malla-cifra', 'text-halo-color', night ? '#111916' : '#ffffff');
+  map.setPaintProperty('curva', 'line-color', dark ? '#b58350' : '#8f5a2a');
+  map.setPaintProperty('curva-cota', 'text-color', dark ? '#e0b98d' : '#6d3f16');
+  map.setPaintProperty('curva-cota', 'text-halo-color', dark ? '#14211c' : '#f3eedb');
+  map.setPaintProperty('malla', 'line-color', dark ? '#6fa3cf' : '#1f4e79');
+  map.setPaintProperty('malla-cifra', 'text-color', dark ? '#a9cdec' : '#173c5e');
+  map.setPaintProperty('malla-cifra', 'text-halo-color', dark ? '#111916' : '#ffffff');
 
-  const lane = night ? '#d08be0' : '#7a2f8a';
-  const swept = night ? '#5fc97b' : '#1a7a35';
+  const lane = dark ? '#d08be0' : '#7a2f8a';
+  const swept = dark ? '#5fc97b' : '#1a7a35';
   for (const z of ['zonas', 'previa']) {
     map.setPaintProperty(`${z}-relleno`, 'fill-color', ['match', ['get', 'r'], 'cubierto', swept, lane]);
     map.setPaintProperty(`${z}-contorno`, 'line-color', lane);
@@ -326,6 +328,7 @@ function renderLayers() {
     map.setPaintProperty(`${z}-hecho`, 'line-color', swept);
   }
 
+  map.setPaintProperty('areas-borde', 'line-color', ['match', ['get', 'p'], 'alta', dark ? '#ff8a5c' : '#c8370a', 'media', dark ? '#ffd21f' : '#8f6900', dark ? '#e6ece8' : '#33413a']);
   const src = mapSources.value.find((m) => m.id === s.base && m.kind === 'raster');
   const cur = map.getSource('base') as (maplibregl.RasterTileSource & { tiles?: string[] }) | undefined;
   const url = src && tileUrl(src.id);

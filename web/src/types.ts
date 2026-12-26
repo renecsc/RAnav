@@ -42,7 +42,7 @@ export interface PatternGeometry {
   length_m: number; team_length_m: number; area_m2: number; phases: number; summary: string;
 }
 export interface MapSource {
-  id: string; name: string; kind: 'dem' | 'raster'; minzoom: number; maxzoom: number; attribution: string; bulk: boolean; bounds?: number[];
+  id: string; name: string; kind: 'dem' | 'raster'; minzoom: number; maxzoom: number; attribution: string; bulk: boolean; bounds?: number[]; note?: string;
 }
 
 export type LogLevel = 'info' | 'aviso' | 'error';
