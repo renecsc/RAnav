@@ -104,6 +104,7 @@ try {
   failed = true;
   console.error('✗', e, asked);
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
+  try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died' | grep -iE '${PKG}|webview|fatal|lowmemory' | tail -40`)); } catch { /* nada */ }
 }
 await device.close();
 site.closeAllConnections();

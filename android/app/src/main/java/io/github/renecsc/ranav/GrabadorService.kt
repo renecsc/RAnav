@@ -49,9 +49,11 @@ class GrabadorService : Service(), LocationListenerCompat {
             Log.e("RAnav", "No se pudo grabar", e)
             avisos.notify(INTERRUPCION, aviso("La grabación se interrumpió. Toca aquí para seguir.", false))
             stopSelf()
+            responder("Android no permitió grabar: ${e.message}")
             return START_NOT_STICKY
         }
         avisos.cancel(INTERRUPCION)
+        responder(null)
         return START_STICKY
     }
 
@@ -117,7 +119,24 @@ class GrabadorService : Service(), LocationListenerCompat {
         private const val CANAL = "grabacion"
         private const val AVISO = 1
         private const val INTERRUPCION = 2
-        fun iniciar(c: Context, id: String) = ContextCompat.startForegroundService(c, Intent(c, GrabadorService::class.java).putExtra(ID, id))
+        private const val PLAZO_MS = 10_000L
+        private val principal = Handler(Looper.getMainLooper())
+        private var espera: ((String?) -> Unit)? = null
+
+        /** Avisa a quien pidió grabar. Todo ocurre en el hilo principal. */
+        private fun responder(error: String?) {
+            principal.removeCallbacksAndMessages(null)
+            espera?.also { espera = null }?.invoke(error)
+        }
+
+        /** Android inicia el servicio después de esta llamada: [listo] recibe null cuando ya está grabando, o el error. */
+        fun iniciar(c: Context, id: String, listo: ((String?) -> Unit)? = null) {
+            ContextCompat.startForegroundService(c, Intent(c, GrabadorService::class.java).putExtra(ID, id))
+            if (listo == null) return
+            espera = listo
+            principal.removeCallbacksAndMessages(null)
+            principal.postDelayed({ responder("Android no inició la grabación. Inténtalo otra vez") }, PLAZO_MS)
+        }
         fun detener(c: Context) { Registro.terminar(c); c.stopService(Intent(c, GrabadorService::class.java)) }
     }
 }

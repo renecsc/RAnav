@@ -176,10 +176,13 @@ class MainActivity : ComponentActivity() {
     fun evento(nombre: String, d: JSONObject) = web.evaluateJavascript("dispatchEvent(new CustomEvent('$nombre',{detail:$d}))", null)
 
     fun grabar(id: String) = conUbicacion(*(if (Build.VERSION.SDK_INT >= 33) arrayOf(POST_NOTIFICATIONS) else emptyArray())) { permitido ->
-        val error = if (!permitido) "Falta permitir la ubicación precisa en los ajustes del teléfono"
-        else runCatching { Registro.abrir(this, id); GrabadorService.iniciar(this, id) }.exceptionOrNull()?.let { "No se pudo iniciar la grabación: ${it.message}" }
-        if (error != null) GrabadorService.detener(this)
-        evento("ranav-grabacion", JSONObject().put("id", id).put("error", error ?: JSONObject.NULL))
+        // Se responde cuando ya graba: solo entonces es cierto que se puede apagar la pantalla.
+        val responder = { error: String? ->
+            if (error != null) GrabadorService.detener(this)
+            if (!isDestroyed) evento("ranav-grabacion", JSONObject().put("id", id).put("error", error ?: JSONObject.NULL))
+        }
+        if (!permitido) responder("Falta permitir la ubicación precisa en los ajustes del teléfono")
+        else runCatching { Registro.abrir(this, id); GrabadorService.iniciar(this, id, responder) }.exceptionOrNull()?.let { responder("No se pudo iniciar la grabación: ${it.message}") }
     }
 
     private var nueva: JSONObject? = null
