@@ -47,7 +47,7 @@ jobs:
           disable-animations: true
           avd-name: ${{ steps.primera.outcome == 'failure' && 'repuesto' || 'test' }}
           # Si el emulador mismo murió, y solo entonces, se repite en uno nuevo. Con el emulador vivo, una falla es una falla.
-          script: rm -f caido; timeout -k 10 900 node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || matrix.prueba == 'independiente' && 'android-independiente.mjs actual.apk' || matrix.prueba == 'giro' && 'android-giro.mjs actual.apk' || matrix.prueba == 'importar' && 'android-importar.mjs actual.apk' || 'android.mjs actual.apk' }} || { timeout 60 adb shell true || touch caido; exit 1; }
+          script: rm -f caido; timeout -k 10 600 node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || matrix.prueba == 'independiente' && 'android-independiente.mjs actual.apk' || matrix.prueba == 'giro' && 'android-giro.mjs actual.apk' || matrix.prueba == 'importar' && 'android-importar.mjs actual.apk' || 'android.mjs actual.apk' }} || { timeout 60 adb shell true || touch caido; exit 1; }
       - name: Decide si vale la primera corrida
         id: juicio
         if: steps.primera.outcome == 'failure'

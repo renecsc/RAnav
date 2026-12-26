@@ -60,7 +60,8 @@ const attach = async () => {
     try { pid = +sh(`pidof ${PKG}`); } catch { /* aún no parte */ }
     return pid && device.webViews().find((v) => v.pkg() === PKG && v.pid() === pid);
   }, 60_000);
-  const q = await w.page();
+  // Playwright no limita esta espera: si la app se cierra mientras se conecta, quedaría esperando para siempre.
+  const q = await Promise.race([w.page(), wait(30_000).then(() => { throw new Error('la ventana de la app no respondió al conectarse'); })]);
   q.setDefaultTimeout(30_000);
   return q;
 };
