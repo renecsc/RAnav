@@ -14,13 +14,22 @@ const sh = (c) => adb('shell', c);
 const sent = [];
 const problems = [];
 
-/** Camina n pasos de unos 22 m, uno cada 1,5 s. */
+/** Última posición que entregó el GPS según Android, sin pasar por la app. */
+const system = () => [...sh('dumpsys location').matchAll(/Location\[gps (-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]);
+const slow = [];
+/** Camina n pasos de unos 22 m. Avanza cuando Android confirma que entregó la posición. */
 async function walk(n) {
   for (let i = 0; i < n; i++) {
     const p = [START[0] + sent.length * 0.0002, START[1]];
     adb('emu', 'geo', 'fix', String(p[1]), String(p[0]), '1200');
     sent.push(p);
+    const t = Date.now();
     await wait(1500);
+    while (!system().some((q) => meters(p, q) < 1)) {
+      assert.ok(Date.now() - t < 20_000, `Android no entregó la posición ${sent.length - 1}`);
+      await wait(200);
+    }
+    if (Date.now() - t > 2500) slow.push([sent.length - 1, Date.now() - t]);
   }
 }
 const meters = (a, b) => Math.hypot((a[0] - b[0]) * 110_950, (a[1] - b[1]) * 111_320 * Math.cos((a[0] * Math.PI) / 180));
@@ -30,7 +39,7 @@ const step = (t) => console.log(`✓ ${t}`);
 
 const [device] = await _android.devices();
 assert.ok(device, 'no hay un Android conectado');
-console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), WebView ${/Current WebView package[^)]*, ([\d.]+)/.exec(sh('dumpsys webviewupdate'))?.[1]}`);
+console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), WebView ${/\(com[^,)]*webview, ([\d.]+)/.exec(sh('dumpsys webviewupdate'))?.[1]}`);
 
 async function open() {
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
@@ -96,6 +105,7 @@ try {
   assert.ok(service(), 'se retomó al abrir');
   await walk(5);
   await wait(2500);
+  const raw = sh(`run-as ${PKG} sh -c 'cat files/recorrido-*.jsonl'`).split('\n').map((l) => JSON.parse(l));
   await btn(p, 'Detener').click();
   await p.getByRole('heading', { name: /^Recorrido/ }).waitFor();
   await wait(1000);
@@ -112,6 +122,9 @@ try {
   const pts = track.flat().map((q) => [q.lat, q.lon]);
   const missing = sent.map((s, i) => [i, Math.min(...pts.map((q) => meters(s, q)))]).filter(([, d]) => d > 3);
   console.log(`  posiciones enviadas ${sent.length} (${antes} antes del cierre), puntos guardados ${pts.length}, tramos ${track.length}`);
+  const gaps = raw.slice(1).map((r, i) => (r[0] - raw[i][0]) / 1000);
+  console.log(`  lecturas crudas ${raw.length}, mayor pausa ${Math.max(...gaps)} s, posiciones que Android tardó en entregar [número, ms]: ${JSON.stringify(slow)}`);
+  assert.deepEqual(sent.map((s, i) => [i, s]).filter(([, s]) => !raw.some((r) => meters(s, [r[1], r[2]]) <= 3)), [], 'Android las entregó y el servicio no las guardó');
   assert.deepEqual(missing, [], 'posiciones que no quedaron en el recorrido [número, metros]');
   for (let i = 1; i < pts.length; i++) assert.ok(pts[i][0] >= pts[i - 1][0] - 1e-5, `retrocede en ${i}`);
   assert.ok(pts.every((q) => sent.some((s) => meters(s, q) <= 3)), 'hay puntos que el GPS nunca entregó');

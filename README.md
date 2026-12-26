@@ -30,6 +30,24 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 | Sincronizar entre teléfonos | **No**: se comparten archivos | No | Sí |
 | Mapas MBTiles propios | No | Sí | Sí |
 
+### App de Android
+
+Es la misma interfaz, instalada como app, y **graba el recorrido con la pantalla apagada o con otra app abierta**. Un servicio del sistema guarda cada lectura del GPS en el teléfono y muestra una notificación mientras trabaja. Requiere Android 8 o posterior. Trabaja sin servidor, igual que el sitio.
+
+- Permite la ubicación **precisa** y las notificaciones cuando las pida.
+- En **Más → Ajustes** toca «Quitar la restricción de batería». Algunas marcas (Xiaomi, Huawei, Samsung) tienen además su propio ahorro de batería, que hay que desactivar para RAnav.
+- Si se reinicia el teléfono o se fuerza el cierre, la grabación sigue recién al volver a abrir la app. Si pasó más de un minuto, continúa en un tramo nuevo.
+- Los datos no se comparten con los del navegador: pásalos con **Exportar e importar**.
+
+Para compilarla (`JDK 17+` y SDK de Android 36):
+
+```sh
+cd web && npm run build:pages && cd ../android
+RANAV_FIRMA=/ruta/ranav.jks RANAV_FIRMA_CLAVE=… ./gradlew assembleRelease
+```
+
+Las actualizaciones tienen que llevar siempre la misma firma y un `versionCode` mayor. Si se pierde la firma, hay que desinstalar la app, y con ella se borran los datos. La firma nunca va en el repositorio.
+
 ### Sitio de GitHub
 
 La carpeta `docs/` contiene la app ya compilada. Los cálculos en Rust corren en el teléfono y los mapas se piden directo a sus fuentes. No hay servidor: cada registro queda solo en el teléfono que lo hizo.
@@ -96,7 +114,10 @@ cargo run -p ranav-server         # http://localhost:8080; la clave queda en dat
 cargo test                        # núcleo y servidor
 cd web && npm run check           # tipos
 npm run build && npm run test:e2e # jornada completa en teléfonos emulados
+node e2e/android.mjs app-debug.apk # grabación en segundo plano, con un emulador de Android encendido
 ```
+
+GitHub Actions repite la prueba de Android en cada cambio.
 
 ### Cómo se comprueba
 
@@ -118,6 +139,7 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 - `crates/wasm`: el mismo núcleo para el teléfono. Así el cálculo es idéntico con y sin señal.
 - `crates/server`: axum y SQLite. Sincronización, fotos, exportación y caché de mapas.
 - `web`: Preact y MapLibre.
+- `android`: app de Android. El servicio de grabación y lo que el navegador no puede hacer.
 - `docs`: sitio compilado para GitHub Pages. No se edita a mano.
 - `tools`: valores de referencia y revisión independiente de los archivos exportados.
 
@@ -142,7 +164,7 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 
 ## Límites que hay que conocer
 
-- **La grabación exige la pantalla encendida.** Los navegadores detienen el GPS con el teléfono bloqueado o la app en segundo plano. RAnav mantiene la pantalla activa y corta el tramo si hubo una pausa, sin inventar una recta. Lleva batería externa.
+- **En el navegador, la grabación exige la pantalla encendida.** La app de Android no tiene este límite. Los navegadores detienen el GPS con el teléfono bloqueado o la app en segundo plano. RAnav mantiene la pantalla activa y corta el tramo si hubo una pausa, sin inventar una recta. Lleva batería externa.
 - **La brújula del teléfono es referencial.** Contrástala con una de mano. Algunos equipos no tienen magnetómetro.
 - **Las curvas son indicativas.** Vienen de un modelo de elevación de unos 30 m: no muestran quebradas angostas ni farellones chicos.
 - **PSAD56 y SAD69** se convierten con los parámetros publicados para Chile, con exactitud declarada de 17 m y de 4 a 7 m.
