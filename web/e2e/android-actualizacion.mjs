@@ -115,6 +115,7 @@ try {
     const why = sh(`logcat -b events -d | grep am_kill | grep ${PKG} | tail -1 || true`);
     if (!/closed/.test(e.message) || !/dying proc com\.google\.android\.gms/.test(why)) throw e;
     console.log(`  Android cerró la app al reiniciarse Google Play Services; se vuelve a abrir. ${why}`);
+    await wait(4000); // Playwright tarda en soltar la ventana cerrada
     sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
     await check();
   }
