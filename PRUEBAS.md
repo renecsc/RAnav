@@ -14,7 +14,9 @@
 | App de Android: el mapa gira con los sensores, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
-Las corridas de Android son de la revisión 168f288, con el mismo código que la 0.6.0. Una de grabación y una de importación, ambas en Android 14, necesitaron un segundo intento: en el primero el emulador se desconectó o quedó colgado antes de llegar a un resultado.
+Las corridas de Android son de la versión 0.7.0 (corrida 52021036710 de GitHub Actions): pasaron las 14. Una, la del giro en Android 14, se repitió en un emulador nuevo porque el primero dejó de existir a mitad de la prueba. Esa repetición ocurre una sola vez y únicamente si el emulador ya no responde; con el emulador vivo, una falla cuenta.
+
+**Sin resolver:** en las corridas anteriores el emulador murió a menudo segundos después de abrir la app. En una comparación simultánea ocurrió en 9 de 47 aperturas con la 0.6.0 y en 7 de 43 con la 0.7.0, y también con cuatro versiones distintas del emulador. No se conoce la causa. Además, una vez Android 16 cerró la app por no responder durante 5 s al abrirla; no volvió a ocurrir en las 90 aperturas de esa comparación.
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
 
@@ -107,6 +109,8 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
 - **Google Play Services:** Android cerró la app recién abierta, como se explica arriba. La prueba lo acepta solo si el registro del sistema confirma esa causa; entonces la abre otra vez y exige los mismos datos. Ocurrió en una de las cuatro corridas de la revisión 080fbc3.
 - **Falla del emulador, no de la app:** en cuatro corridas con Android 14 la prueba no pudo salir de Ajustes. Al registrar la pantalla se vio la causa: el aviso «Pixel Launcher isn't responding» del propio emulador la tapaba. Ahora esos avisos se desactivan antes de probar y se cierra la pantalla de inicio del emulador si ya estaba colgada.
 - **Error de la prueba, visto dos veces:** en Android 16 no aparecía el instalador. La explicación más probable es que la prueba repetía «Atrás» cada 0,7 s y la segunda pulsación cerraba el instalador recién abierto. Ahora espera 8 s antes de repetir.
+- **Defecto de la app, corregido en la 0.7.0:** tocar «Actualizar» durante una revisión automática no hacía nada. La prueba lo provoca con una revisión de 4 s.
+- **Defecto de la app, corregido en la 0.7.0:** un reintento automático podía borrar el aviso de que la descarga llegó dañada.
 - **Visto una vez, causa probable:** en Android 14 la app volvió a empezar a mitad de la descarga. Android reinicia la pantalla al cambiar de red móvil si la app no declara que lo soporta; ahora lo declara.
 
 ## Sitio de GitHub y Docker
