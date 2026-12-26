@@ -8,9 +8,12 @@
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
 | Jornada completa en teléfonos emulados | 11 de 11 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
-| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 en la revisión 080fbc3 y 3 de 4 en la publicada; ver la falla sin resolver |
+| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 corridas |
 | App de Android: independencia de Google Play Services, en Android 14 y 16 emulados | 2 de 2 corridas |
+| App de Android: importar archivos, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
+
+Las corridas de Android son de la revisión 168f288, con el mismo código que la 0.6.0. Una de grabación y una de importación, ambas en Android 14, necesitaron un segundo intento: en el primero el emulador se desconectó o quedó colgado antes de llegar a un resultado.
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
 
