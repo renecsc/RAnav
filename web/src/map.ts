@@ -167,8 +167,8 @@ const isWide = () => matchMedia('(min-width: 900px)').matches;
 export function fit(pts: Pos[], sheet = !!panel.value) {
   if (!pts.length || !map) return;
   follow.value = 'no';
-  const bottom = !isWide() && sheet ? Math.round(Math.min(innerHeight * 0.54, 620)) + 90 : 130;
-  map.fitBounds(boundsOf(pts), { padding: { top: 128, bottom, left: 45, right: 70 }, maxZoom: 16.5, duration: 500 });
+  const bottom = !isWide() && sheet ? Math.round(Math.min(innerHeight * 0.54, 620)) + 90 : 170;
+  map.fitBounds(boundsOf(pts), { padding: { top: 175, bottom, left: 45, right: 70 }, maxZoom: 16.5, duration: 500 });
 }
 export function goTo(p: Pos, zoom?: number) {
   follow.value = 'no';

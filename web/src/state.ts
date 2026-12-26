@@ -161,3 +161,7 @@ export const PATTERNS: [Pattern['type'], string, string][] = [
   ['corredor', 'Corredor', 'Faja a lo largo de una senda o quebrada'],
 ];
 export const patternName = (t: string) => PATTERNS.find((p) => p[0] === t)?.[1] ?? t;
+
+/** Hasta la versión 0.5.0 la calibración usaba un tamaño de imagen distinto del que se veía: esas cartas quedaron a otra escala. */
+export const BAD_CHART = 'Mal ubicada: bórrala y vuelve a calibrarla';
+export const badCharts = computed(() => ofKind('overlay').filter((e) => !e.data.scale_ok && settings.value.overlays[e.id] !== 0));

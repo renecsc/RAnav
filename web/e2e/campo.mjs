@@ -547,6 +547,65 @@ const scenarios = {
     await p.locator('.rumbo-grande').getByText('060° M').waitFor();
     await p.shot('15-brujula');
     await p.shut();
+    await (await p.context().newCDPSession(p)).send('Emulation.setGeolocationOverride', { ...HOME, altitude: 1187.4 });
+    await p.locator('.dato').getByText('1.187', { exact: true }).waitFor();
+    assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo060° M');
+    // Cinta: lo que quede bajo el índice es el rumbo; la E está a la derecha, a la misma escala que los números.
+    const marks = await p.locator('.cinta').evaluate((el) => {
+      const c = el.getBoundingClientRect();
+      return [...el.querySelectorAll('text')].map((t) => { const b = t.getBoundingClientRect(); return [t.textContent, b.x + b.width / 2 - c.x - c.width / 2]; });
+    });
+    const at = Object.fromEntries(marks);
+    assert.ok(Math.abs(at['60']) < 1.5, JSON.stringify(marks));
+    assert.ok(at.E > 35 && Math.abs(at.E + at['30']) < 2, JSON.stringify(marks));
+    // Escala: la regla mide en pantalla lo que dice, comparada con la distancia entre dos coordenadas del propio mapa.
+    const ruler = async () => {
+      const text = await p.locator('.escala').textContent();
+      const [, n, u] = /^([\d.,]+) (k?m)/.exec(text);
+      const width = (await p.locator('.regla').boundingBox()).width;
+      return { width, perPx: (Number(n.replace('.', '').replace(',', '.')) * (u === 'km' ? 1000 : 1)) / width };
+    };
+    const { width, perPx } = await ruler();
+    assert.ok(width > 40, `regla de ${width} px`);
+    await p.touchscreen.tap(130, 420);
+    const east = async () => Number(/ (\d{6}) E/.exec(await p.locator('.consulta b').textContent())[1]);
+    const e1 = await east();
+    await p.touchscreen.tap(280, 420);
+    await p.waitForFunction((v) => !document.querySelector('.consulta b')?.textContent.includes(` ${v} E`), String(e1));
+    const measured = ((await east()) - e1) / 150;
+    assert.ok(Math.abs(measured / perPx - 1) < 0.02, `regla ${perPx} m/px, mapa ${measured} m/px`);
+    await p.locator('.consulta').getByRole('button', { name: 'Cerrar' }).click();
+    await p.btn('Acercar el mapa').click();
+    await p.waitForTimeout(800);
+    assert.ok(Math.abs((await ruler()).perPx / perPx - 0.5) < 0.02, 'acercar un nivel duplica la escala');
+    await p.btn('Alejar el mapa').click();
+    await p.waitForTimeout(800);
+    await p.shot('33-pantalla');
+    // Nada tapa a nada y todo se puede tocar con guantes, también en un teléfono angosto.
+    const size = p.viewportSize();
+    for (const width of [size.width, 360]) for (const coord of ['utm', 'mgrs', 'dd', 'dm', 'dms']) {
+      await p.setViewportSize({ width, height: 740 });
+      const bad = await p.evaluate(() => {
+        const out = [];
+        const all = [...document.querySelectorAll('.superior button, .controles button, .registrar button, .acciones button')].map((b) => [b.getAttribute('aria-label') ?? b.textContent, b.getBoundingClientRect(), b]);
+        for (const [n, r, b] of all) {
+          if (r.height < 40 || r.width < 44) out.push(`${n}: ${r.width}×${r.height}`);
+          if (r.left < 0 || r.right > innerWidth) out.push(`${n} se sale`);
+          if (b.scrollWidth > b.clientWidth + 1 && !b.querySelector('svg')) out.push(`${n} se corta`);
+          for (const [m, q, c] of all) if (b !== c && r.left < q.right - 0.5 && q.left < r.right - 0.5 && r.top < q.bottom - 0.5 && q.top < r.bottom - 0.5) out.push(`${n} tapa ${m}`);
+        }
+        return out;
+      });
+      assert.deepEqual(bad, [], `${width} px, ${coord}`);
+      if (width === 360) await p.shot(`34-angosto-${coord}`);
+      await p.btn('Cambiar formato de coordenadas').click();
+    }
+    await p.setViewportSize(size);
+    await p.btn('Pantalla completa').click();
+    await p.btn('Marcar').waitFor({ state: 'hidden' });
+    assert.equal(await p.locator('.acciones').isVisible(), false);
+    await p.shot('35-pantalla-completa');
+    await p.btn('Salir de pantalla completa').click();
     await p.more('Triangular');
     for (const [i, c] of ['19H 300000 6010000', '19H 301000 6010000'].entries()) {
       const f = p.locator('.posicion').nth(i);
@@ -578,13 +637,45 @@ const scenarios = {
       await p.getByLabel(/Coordenada del punto/).fill(`19H ${300000 + x * 10} ${6012000 - y * 10}`);
       await p.btn('Agregar punto de control').click();
     }
+    // Las marcas quedan donde se tocó y siguen a la imagen al acercarla; un quinto punto, ya acercado, calza con los demás.
+    const box = async (s) => { const b = await p.locator(s).boundingBox(); return b; };
+    const shown = await box('.hoja-carta img');
+    const mark = await box('.cruz >> nth=1');
+    assert.ok(Math.abs(mark.x - shown.x - 300) < 1.5 && Math.abs(mark.y - shown.y - 30) < 1.5, JSON.stringify({ mark, shown }));
+    await p.btn('Acercar').click();
+    const near = await box('.hoja-carta img');
+    assert.ok(Math.abs(near.width / shown.width - 1.5) < 0.01, `${shown.width} → ${near.width}`);
+    await p.locator('.hoja-carta > div').click({ position: { x: 240, y: 180 } });
+    await p.btn('WGS84 / SIRGAS').click();
+    await p.getByLabel(/Coordenada del punto/).fill('19H 301600 6010800');
+    await p.btn('Agregar punto de control').click();
     const rms = parseFloat((await p.fact('Error medio')).replace(',', '.'));
     assert.ok(rms < 6, `error medio ${rms} m`);
     await p.shot('20-calibrar');
     await p.btn('Agregar al mapa').click();
     await p.getByText('Carta calibrada y agregada al mapa').waitFor();
+    // La hoja mide en el terreno lo que mide su imagen: 10 m por cada píxel de la primera vista.
+    const chart = (change) => p.evaluate((change) => new Promise((ok) => {
+      const r = indexedDB.open('ranav');
+      r.onsuccess = () => {
+        const s = r.result.transaction('entities', 'readwrite').objectStore('entities');
+        const g = s.getAll();
+        g.onsuccess = () => { const e = g.result.find((x) => x.data.kind === 'overlay'); if (change) { Object.assign(e.data, change); s.put(e); } s.transaction.oncomplete = () => { r.result.close(); ok(e.data); }; };
+      };
+    }), change);
+    const { corners: [nw, ne, se] } = await chart();
+    const M = 111_320, cos = Math.cos(36.02 * Math.PI / 180);
+    const [wide, high] = [Math.hypot((ne.lon - nw.lon) * M * cos, (ne.lat - nw.lat) * M), Math.hypot((se.lon - ne.lon) * M * cos, (se.lat - ne.lat) * M)];
+    assert.ok(Math.abs(wide / (shown.width * 10) - 1) < 0.015 && Math.abs(high / (shown.height * 10) - 1) < 0.015, `la carta mide ${wide}×${high} m y su imagen ${shown.width}×${shown.height} px`);
+    assert.equal(await p.getByText('Mal ubicada').count(), 0);
     await p.waitForTimeout(1200);
     await p.shot('17-carta');
+    // Las cartas calibradas con versiones anteriores se señalan: quedaron a otra escala.
+    await chart({ scale_ok: undefined });
+    await p.reload();
+    await p.getByText(/carta quedó mal ubicada/).waitFor();
+    await p.btn('Capas del mapa').click();
+    await p.getByText('Mal ubicada: bórrala y vuelve a calibrarla').waitFor();
   },
 
   async equipo(log) {

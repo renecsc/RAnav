@@ -185,6 +185,9 @@ function UploadMap() {
 
 // ---------- Calibrar una carta escaneada ----------
 
+/** Preact 11 ya no agrega la unidad a los números: sin ella el navegador descarta la medida. */
+const px = (n: number) => `${n}px`;
+
 export function ChartForm() {
   const [img, setImg] = useState<{ blob: Blob; url: string; width: number; height: number; name: string } | null>(null);
   const [zoom, setZoom] = useState(0.25);
@@ -216,7 +219,7 @@ export function ChartForm() {
       await db.putBlob(id, img.blob, false);
       await put({
         kind: 'overlay', name: img.name, mime: 'image/jpeg', width: img.width, height: img.height, control: pts.map(({ text: _t, ...p }) => p),
-        corners: cal.corners, rms_m: cal.rms_m, created_at: Date.now(),
+        corners: cal.corners, rms_m: cal.rms_m, created_at: Date.now(), scale_ok: true,
       }, id);
       setting({ overlays: { ...settings.value.overlays, [id]: 0.85 } });
       panel.value = { t: 'layers' };
@@ -232,11 +235,11 @@ export function ChartForm() {
       </> : <>
         <div class="botones"><button type="button" onClick={() => setZoom(Math.max(0.05, zoom / 1.5))}><Icon n="menos" />Alejar</button><button type="button" onClick={() => setZoom(Math.min(3, zoom * 1.5))}><Icon n="mas" />Acercar</button></div>
         <div class="hoja-carta">
-          <div style={{ width: img.width * zoom, height: img.height * zoom }}
+          <div style={{ width: px(img.width * zoom), height: px(img.height * zoom) }}
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setCur({ x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom }); }}>
             <img src={img.url} alt="Carta a calibrar" draggable={false} />
-            {pts.map((p, i) => <i key={i} class="cruz" style={{ left: p.x * zoom, top: p.y * zoom }}><b>{i + 1}</b></i>)}
-            {cur && <i class="cruz actual" style={{ left: cur.x * zoom, top: cur.y * zoom }} />}
+            {pts.map((p, i) => <i key={i} class="cruz" style={{ left: px(p.x * zoom), top: px(p.y * zoom) }}><b>{i + 1}</b></i>)}
+            {cur && <i class="cruz actual" style={{ left: px(cur.x * zoom), top: px(cur.y * zoom) }} />}
           </div>
         </div>
         {!cur ? <p class="nota">Toca con precisión un cruce de la cuadrícula. Acerca la imagen para afinar.</p> : <>

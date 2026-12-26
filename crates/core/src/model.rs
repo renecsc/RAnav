@@ -218,6 +218,9 @@ pub enum Payload {
         #[serde(default)]
         rms_m: f64,
         created_at: i64,
+        /// Falta en las cartas calibradas hasta la versión 0.5.0, que quedaron a otra escala.
+        #[serde(default)]
+        scale_ok: bool,
     },
 }
 

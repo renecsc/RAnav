@@ -53,6 +53,7 @@ console.log(`Android ${sh('getprop ro.build.version.release')}`);
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }).first();
 const attach = async () => { const p = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page(); p.setDefaultTimeout(30_000); return p; };
 let failed = false;
+let p;
 try {
   try { adb('uninstall', PKG); } catch { /* no estaba */ }
   adb('install', '-g', process.argv[2]);
@@ -63,7 +64,7 @@ try {
   sh('settings put secure location_mode 3');
   adb('emu', 'geo', 'fix', '-71.2', '-36.02', '1200');
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
-  let p = await attach();
+  p = await attach();
   // La app reintenta a los 10 s y luego a los 60 s. Con el teléfono recién encendido, la primera consulta
   // puede fallar antes de llegar al sitio; entonces la que se corta aquí es la segunda y avisa la tercera.
   try { await p.getByText('Hay una versión nueva: 9.9.9').waitFor({ timeout: 100_000 }); } finally { console.log(await journal(p)); }
@@ -99,7 +100,13 @@ try {
   await until('pantalla de permiso', () => /settings/i.test(front()));
   sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`);
   // Android pierde la pulsación si Ajustes aún no termina de abrir.
-  await until('salir de Ajustes', () => { if (!/settings/i.test(front())) return true; sh('input keyevent KEYCODE_BACK'); return false; });
+  // No se repite hasta darle tiempo a cerrar: un segundo «Atrás» caería sobre el instalador que la app abre al volver.
+  let pressed = 0;
+  await until('salir de Ajustes', () => {
+    if (!/settings/i.test(front())) return true;
+    if (Date.now() - pressed > 8000) { sh('input keyevent KEYCODE_BACK'); pressed = Date.now(); }
+    return false;
+  });
   step('pide a Android el permiso para instalar');
   await until('instalador', () => /packageinstaller/i.test(front()));
   await tap(/^(update|install|actualizar|instalar)$/i);
@@ -129,12 +136,13 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e, asked);
+  try { console.error(await Promise.race([journal(p), wait(8000).then(() => '  registro de la app: no responde')])); } catch (e) { console.error(`  registro de la app: ${e.message}`); }
   console.error(`  pantalla: ${screen}`);
   try { console.error(`  foco: ${sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|Application Not Responding'")}`); } catch { /* nada */ }
   try { sh('uiautomator dump /sdcard/f.xml'); console.error(`  textos: ${[...sh('cat /sdcard/f.xml').matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}`); } catch (e) { console.error(`  textos: no se pudo leer: ${e.stderr || e.message}`); }
   try { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 })); } catch { /* sin captura */ }
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
-  try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died' | grep -iE '${PKG}|webview|fatal|lowmemory' | tail -40`)); } catch { /* nada */ }
+  try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died|wm_relaunch|configuration_changed|wm_destroy_activity' | grep -v lowmemorykiller | grep -iE '${PKG}|webview|fatal|configuration_changed' | tail -40`)); } catch { /* nada */ }
 }
 await device.close();
 site.closeAllConnections();

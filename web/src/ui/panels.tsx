@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { fit, pickLine, pointsOf, startDraw } from '../map';
 import {
-  ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
+  BAD_CHART, ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
 } from '../state';
 import { checkUpdate, installUpdate, megas, update, updateError, updateProgress, updateStep } from '../actualizar';
 import { nativo } from '../nativo';
@@ -67,7 +67,7 @@ export function List() {
   const present = ORDER.filter((x) => items.value.some((e) => e.data.kind === x));
   return (
     <Sheet title="Elementos" back={{ t: 'menu' }}>
-      {!items.value.length && <p class="nota">Aún no hay nada registrado. Marca un punto, toma una foto o planifica una búsqueda desde la barra inferior.</p>}
+      {!items.value.length && <p class="nota">Aún no hay nada registrado. Marca un punto, toma una foto o planifica una búsqueda desde el mapa.</p>}
       {present.length > 1 && <Choice label="Mostrar" value={k} options={[['', 'Todo'], ...present.map((x) => [x, KIND[x].plural] as const)]} onChange={setK} />}
       {groups.map(([x, l]) => (
         <section key={x}><h3>{KIND[x].plural} <span class="cuenta">{l.length}</span></h3>
@@ -136,6 +136,7 @@ export function Layers() {
       {charts.map((c) => {
         const v = s.overlays[c.id] ?? 0.85;
         return <label class="campo" key={c.id}><span>{c.data.name}: {v === 0 ? 'oculta' : `${Math.round(v * 100)}%`}</span>
+          {!c.data.scale_ok && <small class="error">{BAD_CHART}</small>}
           <input type="range" min={0} max={1} step={0.05} value={v} onInput={(e) => setting({ overlays: { ...settings.value.overlays, [c.id]: Number(e.currentTarget.value) } })} /></label>;
       })}
       <button type="button" onClick={open({ t: 'chart' })}><Icon n="carta" />Agregar carta escaneada</button>

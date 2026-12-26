@@ -25,7 +25,7 @@ export interface Photo {
 export interface ControlPoint { x: number; y: number; lat: number; lon: number }
 export interface Overlay {
   kind: 'overlay'; name: string; mime: string; width: number; height: number; control: ControlPoint[];
-  corners: Pos[]; rms_m: number; created_at: number;
+  corners: Pos[]; rms_m: number; created_at: number; scale_ok?: boolean;
 }
 export type Payload = Operation | Waypoint | Route | Track | Area | Search | Photo | Overlay;
 export type Kind = Payload['kind'];

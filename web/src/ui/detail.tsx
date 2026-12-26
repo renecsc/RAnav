@@ -5,7 +5,7 @@ import { Icon } from '../icons';
 import { fit, goTo, pickLine, pickPoint, pointsOf, searchGeometry } from '../map';
 import { fix } from '../sensors';
 import {
-  areaText, bearingText, CATEGORIES, categoryName, dist, ents, fmtCoord, hours, NORTH_NAME, num, ofKind, panel, patch, patternName, probe, remove, settings, STATUS,
+  BAD_CHART, areaText, bearingText, CATEGORIES, categoryName, dist, ents, fmtCoord, hours, NORTH_NAME, num, ofKind, panel, patch, patternName, probe, remove, settings, STATUS,
   statusName, target, toast, when, type Of,
 } from '../state';
 import { nativo } from '../nativo';
@@ -34,7 +34,7 @@ export function subtitle(d: Payload): string {
     case 'track': return `${dist(stats(d.segments).distance_m)} · ${when(d.created_at)}`;
     case 'area': return `${areaText(areaOf(d.ring).m2)} · ${statusName(d.status)}${d.team ? ` · ${d.team}` : ''}`;
     case 'search': return `${patternName(d.pattern.type)} · ${statusName(d.status)} · ${Math.round(d.progress)}%`;
-    case 'overlay': return `Carta calibrada · error ${num(d.rms_m, 1)} m`;
+    case 'overlay': return !d.scale_ok ? BAD_CHART : `Carta calibrada · error ${num(d.rms_m, 1)} m`;
     default: return '';
   }
 }

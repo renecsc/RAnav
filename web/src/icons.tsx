@@ -46,6 +46,8 @@ export const P: Record<string, string> = {
   invertir: 'M7 4L4 7l3 3M4 7h13M17 14l3 3-3 3M20 17H7',
   mas: 'M12 5v14M5 12h14',
   menos: 'M5 12h14',
+  ampliar: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 4l6 6M20 4l-6 6M20 20l-6-6M4 20l6-6',
+  reducir: 'M10 5v5H5M14 5v5h5M19 14h-5v5M10 19v-5H5M10 10L4 4M14 10l6-6M14 14l6 6M10 14l-6 6',
   deshacer: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3',
   listo: 'M5 12l5 5 9-10',
   medir: 'M4 16L16 4l4 4L8 20zM8 12l2 2M11 9l2 2M14 6l2 2',

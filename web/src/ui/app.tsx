@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { area, leg, stats } from '../core';
 import { closeMap, startWeather } from '../clima';
@@ -5,7 +6,7 @@ import { Icon } from '../icons';
 import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, refreshTiles, view } from '../map';
 import { fix, freshFix, gpsError, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
 import {
-  areaText, bearingText, coordLabel, dismiss, dist, fmtCoord, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
+  areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
 } from '../state';
 import { nativo } from '../nativo';
 import { SOLO } from '../site';
@@ -20,6 +21,8 @@ import { SearchForm } from './search';
 import { Compass, Coords, ScaleTool, Triangulate } from './tools';
 
 const COORD_CYCLE = ['utm', 'mgrs', 'dd', 'dm', 'dms'];
+/** Pantalla completa: quedan el mapa, las lecturas y los botones del mapa. */
+const clear = signal(false);
 const guard = (f: () => unknown) => async () => { try { await f(); } catch (e) { toast(msg(e), 'error'); } };
 
 export function App() {
@@ -28,24 +31,28 @@ export function App() {
     void createMap(box.current!).then(startWeather).catch((e) => toast(`No se pudo iniciar el mapa: ${msg(e)}`, 'error'));
     setOnReconnect(refreshTiles);
     startGps();
+    // En iPhone el permiso de la brújula solo se puede pedir desde un toque.
+    if (!('requestPermission' in (globalThis.DeviceOrientationEvent ?? {}))) void startCompass();
     if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
     else if (!operation.value) panel.value = { t: 'ops' };
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
     addEventListener('ranav-atras', () => {
       if (draw.value) return;
-      if (weather.value) closeMap(); else if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else nativo?.minimizar();
+      if (weather.value) closeMap(); else if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else if (clear.value) clear.value = false; else nativo?.minimizar();
     });
   }, []);
+  const bad = badCharts.value.length;
+  useEffect(() => { if (bad) toast(`${bad === 1 ? 'Una carta quedó mal ubicada' : `${bad} cartas quedaron mal ubicadas`} por un error de versiones anteriores. No las uses: revísalas en Capas.`, 'error'); }, [bad]);
   // Los patrones se dibujan sin la hoja encima.
   const p = draw.value ? null : panel.value;
   return (
-    <div class={`app${p ? ' con-hoja' : ''}`}>
+    <div class={`app${p ? ' con-hoja' : ''}${clear.value && !p ? ' despejado' : ''}${recording.value ? ' con-cinta' : ''}`}>
       <div class="mapa" ref={box} />
       <TopBar />
       {!draw.value && !weather.value && <MapButtons />}
-      {!weather.value && <ScaleBar />}
       {(draw.value || (weather.value && weather.value !== 'nubes')) && <Crosshair />}
-      {draw.value ? <DrawBar /> : weather.value ? <WeatherBar /> : <><Probe /><Actions /></>}
+      {draw.value ? <DrawBar /> : weather.value ? <WeatherBar /> : <><Probe /><MainActions /></>}
+      {!draw.value && !weather.value && <Tabs />}
       {/* La hoja sigue montada al dibujar: no se pierde lo escrito en el formulario. */}
       <div class="panel" hidden={!!draw.value || !panel.value}><PanelView /></div>
       <Toasts />
@@ -78,18 +85,29 @@ function PanelView() {
   }
 }
 
+/** Tarjeta superior: lo que se mira y se dicta por radio, sin tapar el mapa. */
 function TopBar() {
   const c = link.value;
   return (
-    <header class="barra">
-      <div class="operacion-actual">
-        <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={20} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
-        <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'settings' } : { t: 'login' }; }}><i />{syncText()}</button>
-      </div>
-      {target.value ? <NavReadout /> : <PositionReadout />}
-      {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
-    </header>
+    <div class="superior">
+      <header class="barra">
+        <div class="lecturas"><RecordButton />{target.value ? <NavReadout /> : <PositionReadout />}</div>
+        {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
+        <div class="operacion-actual">
+          <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
+          <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'settings' } : { t: 'login' }; }}><i />{syncText()}</button>
+        </div>
+      </header>
+      {!weather.value && <div class="instrumentos"><ScaleBar /><Tape /></div>}
+    </div>
   );
+}
+
+/** Parte la coordenada donde se dicta: primero el este o la latitud, después el norte o la longitud. */
+function halves(text: string): [string, string] {
+  const at = settings.value.coord === 'mgrs' ? /^(\S+ \S+) (.+)$/ : settings.value.coord.startsWith('utm') ? /^(.*? E),? (.+)$/ : /^(.*?,|.*?[NS],?) (.+)$/;
+  const m = at.exec(text);
+  return m ? [m[1], m[2]] : [text, ''];
 }
 
 function PositionReadout() {
@@ -101,14 +119,49 @@ function PositionReadout() {
     const i = COORD_CYCLE.indexOf(settings.value.coord);
     setting({ coord: COORD_CYCLE[(i + 1) % COORD_CYCLE.length] });
   };
+  const [a, b] = halves(fmtCoord(p));
+  const label = coordLabel(settings.value.coord);
   return (
-    <button type="button" class="lectura-pos" onClick={next} aria-label="Cambiar formato de coordenadas">
-      <span class="coordenada">{fmtCoord(p)}</span>
-      <span class="meta">
-        <span>{mira ? 'Mira' : f ? 'Tu posición' : 'Centro del mapa'} · {coordLabel(settings.value.coord)}</span>
-        {!mira && (f ? <span class={old || (f.acc ?? 0) > 30 ? 'aviso' : ''}>{old ? 'Lectura antigua · ' : ''}± {f.acc} m{f.ele !== undefined ? ` · ${num(f.ele)} m s.n.m.` : ''}</span>
-          : <span class="aviso">{gpsError.value ?? 'Buscando señal GPS…'}</span>)}
-      </span>
+    <>
+      <button type="button" class="lectura-pos" onClick={next} aria-label="Cambiar formato de coordenadas">
+        <span class={`coordenada${Math.max(a.length, b.length) > 13 ? ' larga' : ''}`}><span>{a}</span>{b && <> <span>{b}</span></>}</span>
+        <span class="meta">
+          {mira ? <b>Mira</b> : f ? <span class={old || (f.acc ?? 0) > 30 ? 'aviso' : ''}>{old ? 'Antigua · ' : ''}± {f.acc} m</span>
+            : <span class="aviso">{gpsError.value ?? 'Centro del mapa · buscando GPS…'}</span>}
+          {(mira || f) && <span> · {label}</span>}
+        </span>
+      </button>
+      <div class="dato"><small>Altitud m</small><b>{!mira && f?.ele !== undefined ? num(f.ele) : '—'}</b></div>
+      <Heading />
+    </>
+  );
+}
+
+function Heading() {
+  const at = fix.value ?? view.value.center;
+  const h = trueHeading();
+  return <button type="button" class="dato" aria-label="Abrir brújula" onClick={() => { panel.value = { t: 'compass' }; }}><small>Rumbo</small><b>{h === null ? '—' : bearingText(h, at)}</b></button>;
+}
+
+/** Brújula de cinta: 90° de horizonte con el rumbo al centro. */
+function Tape() {
+  const h = trueHeading();
+  if (h === null) return null;
+  const at = fix.value ?? view.value.center;
+  const v = fromTrue(h, at);
+  const marks = Array.from({ length: 11 }, (_, i) => Math.round(v / 10) * 10 + (i - 5) * 10);
+  const name = (d: number) => ({ 0: 'N', 90: 'E', 180: 'S', 270: 'O' })[d] ?? (settings.value.mils ? '' : String(d));
+  return (
+    <button type="button" class="cinta" aria-label="Brújula" onClick={() => { panel.value = { t: 'compass' }; }}>
+      <svg viewBox="-66 0 132 41" width="132" height="41" aria-hidden="true">
+        {marks.map((m) => {
+          const d = ((m % 360) + 360) % 360;
+          const x = (m - v) * 1.45;
+          const big = d % 30 === 0;
+          return <g key={m} transform={`translate(${x.toFixed(1)})`}><path d={big ? 'M0 0V7M0 34V41' : 'M0 0V4M0 37V41'} />{big && <text y="21" class={d % 90 ? '' : 'cardinal'}>{name(d)}</text>}</g>;
+        })}
+        <path class="indice" d="M0 0V10M0 31V41" />
+      </svg>
     </button>
   );
 }
@@ -143,12 +196,16 @@ function MapButtons() {
   };
   return (
     <div class="controles">
+      <button type="button" aria-label={clear.value ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-pressed={clear.value} onClick={() => { probe.value = null; clear.value = !clear.value; }}><Icon n={clear.value ? 'reducir' : 'ampliar'} /></button>
       <button type="button" aria-label="Norte arriba" onClick={() => { if (follow.value === 'rumbo') follow.value = 'norte'; map.easeTo({ bearing: 0 }); }}>
         <svg width="28" height="28" viewBox="-14 -14 28 28" style={{ transform: `rotate(${-b}deg)` }} aria-hidden="true"><path d="M0-12L5 0H-5z" class="n" /><path d="M0 12L5 0H-5z" class="s" /></svg>
       </button>
       <button type="button" aria-label="Seguir mi posición" aria-pressed={follow.value !== 'no'} onClick={cycle}><Icon n={follow.value === 'rumbo' ? 'ir' : 'ubicar'} /></button>
-      <button type="button" aria-label="Clima" onClick={() => { probe.value = null; panel.value = { t: 'weather' }; }}><Icon n="parcial" /></button>
       <button type="button" aria-label="Capas del mapa" onClick={() => { panel.value = { t: 'layers' }; }}><Icon n="capas" /></button>
+      <div class="acercar">
+        <button type="button" aria-label="Alejar el mapa" onClick={() => map.zoomOut()}><Icon n="menos" /></button>
+        <button type="button" aria-label="Acercar el mapa" onClick={() => map.zoomIn()}><Icon n="mas" /></button>
+      </div>
     </div>
   );
 }
@@ -164,8 +221,9 @@ function ScaleBar() {
   const mag = 10 ** (Math.floor(Math.log10(raw)) - 1);
   return (
     <button type="button" class="escala" onClick={() => { panel.value = { t: 'scale' }; }} aria-label="Abrir calculadora de escalas">
-      <span class="regla" style={{ width: len / mpp }}><i /><i /><i /><i /></span>
-      <span>{dist(len)} · ≈ 1:{num(Math.round(raw / mag) * mag)}{settings.value.contours && contourStep.value ? ` · curvas cada ${contourStep.value} m` : ''}</span>
+      <span class="regla" style={{ width: `${len / mpp}px` }}><i /><i /><i /><i /></span>
+      <span>{dist(len)} · ≈ 1:{num(Math.round(raw / mag) * mag)}</span>
+      {settings.value.contours && !!contourStep.value && <span> Curvas cada {contourStep.value} m</span>}
     </button>
   );
 }
@@ -214,9 +272,21 @@ function Probe() {
   );
 }
 
-function Actions() {
+const need = (f: () => unknown) => guard(() => { if (!operation.value) { panel.value = { t: 'ops' }; throw new Error('Primero crea o elige una operación'); } return f(); });
+
+function RecordButton() {
   const rec = !!recording.value;
-  const need = (f: () => unknown) => guard(() => { if (!operation.value) { panel.value = { t: 'ops' }; throw new Error('Primero crea o elige una operación'); } return f(); });
+  const toggle = need(async () => {
+    if (!rec) { await startRecording(); toast(nativo ? 'Grabando recorrido. Sigue aunque apagues la pantalla.' : 'Grabando recorrido. Mantén la app visible.'); return; }
+    const pts = livePoints.value.flat();
+    const id = await stopRecording();
+    if (id) { panel.value = { t: 'detail', id }; fit(pts); } else toast('Recorrido sin movimiento: no se guardó');
+  });
+  return <button type="button" class={`grabar${rec ? ' activo' : ''}`} onClick={toggle}><i aria-hidden="true" />{rec ? 'Detener' : 'Grabar'}</button>;
+}
+
+/** Lo que se registra en el lugar, a un toque del pulgar. */
+function MainActions() {
   const mark = need(async () => {
     const f = freshFix();
     if (f) { await quickMark(f); goTo(f); return; }
@@ -225,19 +295,29 @@ function Actions() {
     const p = await pickPoint('Marcar un punto');
     if (p) await quickMark(p);
   });
-  const toggle = need(async () => {
-    if (!rec) { await startRecording(); toast(nativo ? 'Grabando recorrido. Sigue aunque apagues la pantalla.' : 'Grabando recorrido. Mantén la app visible.'); return; }
-    const pts = livePoints.value.flat();
-    const id = await stopRecording();
-    if (id) { panel.value = { t: 'detail', id }; fit(pts); } else toast('Recorrido sin movimiento: no se guardó');
-  });
   return (
-    <nav class="acciones" aria-label="Acciones">
-      <button type="button" onClick={mark}><Icon n="marcar" />Marcar</button>
+    <div class="registrar">
       <button type="button" onClick={need(() => takePhoto(true))}><Icon n="foto" />Foto</button>
-      <button type="button" onClick={need(() => { probe.value = null; panel.value = { t: 'search' }; })}><Icon n="busqueda" />Búsqueda</button>
-      <button type="button" class={rec ? 'activo' : ''} onClick={toggle}><Icon n={rec ? 'detener' : 'grabar'} />{rec ? 'Detener' : 'Grabar'}</button>
-      <button type="button" onClick={() => { probe.value = null; panel.value = panel.value?.t === 'menu' ? null : { t: 'menu' }; }}><Icon n="menu" />Más</button>
+      <button type="button" class="acento" onClick={mark}><Icon n="marcar" />Marcar</button>
+    </div>
+  );
+}
+
+const TAB_OF: Partial<Record<NonNullable<typeof panel.value>['t'], string>> = { list: 'Elementos', detail: 'Elementos', photo: 'Elementos', search: 'Búsqueda', weather: 'Clima', layers: 'Mapa' };
+function Tabs() {
+  const p = panel.value;
+  const now = p ? TAB_OF[p.t] ?? 'Más' : 'Mapa';
+  const go = (t: 'list' | 'weather' | 'menu') => () => { probe.value = null; panel.value = t === 'menu' && p?.t === 'menu' ? null : { t }; };
+  const tabs: [string, string, () => unknown][] = [
+    ['Mapa', 'carta', () => { probe.value = null; panel.value = null; }],
+    ['Elementos', 'lista', go('list')],
+    ['Búsqueda', 'busqueda', need(() => { probe.value = null; panel.value = { t: 'search' }; })],
+    ['Clima', 'parcial', go('weather')],
+    ['Más', 'menu', go('menu')],
+  ];
+  return (
+    <nav class="acciones" aria-label="Secciones">
+      {tabs.map(([n, i, f]) => <button type="button" key={n} aria-current={now === n ? 'page' : undefined} onClick={f}><Icon n={i} />{n}</button>)}
     </nav>
   );
 }
