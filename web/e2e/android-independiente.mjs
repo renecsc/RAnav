@@ -31,6 +31,7 @@ try {
   adb('install', '-g', process.argv[2]);
   // El emulador se satura al partir y su pantalla de inicio «no responde»: ese aviso tapa todo y no es de la app.
   sh('settings put global hide_error_dialogs 1');
+  sh('am force-stop com.google.android.apps.nexuslauncher'); // cierra el aviso si ya había salido
   sh('settings put secure location_mode 3');
   adb('emu', 'geo', 'fix', '-71.2', '-36.02', '1200');
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);

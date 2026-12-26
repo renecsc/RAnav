@@ -10,7 +10,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 |---|---|
 | Mapa topográfico | Relieve y curvas de nivel calculados en el teléfono, OpenTopoMap, OpenStreetMap, mapas MBTiles propios y cartas escaneadas que se calibran con puntos de control |
 | Vista satelital | Sentinel-2 de 2025, 10 m por píxel, con curvas de nivel encima. Se descarga para usarla sin señal |
-| Clima | Pronóstico hora a hora a 5 días: viento, ráfagas, lluvia, nieve, tormentas, visibilidad e isoterma 0 °C, con avisos para terreno |
+| Clima | Pronóstico hora a hora a 5 días: viento, ráfagas, lluvia, nieve, tormentas, visibilidad e isoterma 0 °C, con avisos para terreno. La lluvia compara cinco modelos y muestra el rango entre el más seco y el más lluvioso |
 | Mapa del tiempo | Lluvia y viento animados (pronóstico a 48 h) y nubes reales del satélite GOES de las últimas 3 h. Se conserva lo último consultado para verlo sin señal |
 | Horas de luz y luna | Primera y última luz, salida y puesta del sol y fase lunar, calculadas en el teléfono sin señal |
 | Coordenadas | UTM, MGRS, grados decimales, minutos y segundos. Lee y muestra WGS84, PSAD56 y SAD69 |
@@ -21,7 +21,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 | Áreas de trabajo | Sectores con equipo, prioridad, estado y superficie |
 | Tipos de búsqueda | **Rastrillo** (líneas paralelas), **espiral**, **abanico** (con el ángulo recorrido), cuadrado expansivo y corredor. Lo hecho se pinta en verde |
 | Triangulación | Ubicar un objeto lejano o la propia posición con dos rumbos |
-| Exportar | GPX, KML, KMZ con fotos, GeoJSON y CSV, también sin señal. Importa GPX, KML, KMZ y GeoJSON |
+| Exportar | GPX, KML, KMZ con fotos, GeoJSON y CSV, también sin señal. Importa GPX, KML, KMZ, GeoJSON y CSV con columnas de latitud y longitud |
 
 ## Ponerla en marcha
 

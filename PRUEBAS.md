@@ -4,7 +4,7 @@
 
 | Conjunto | Resultado |
 |---|---|
-| Núcleo: coordenadas, datums, declinación, patrones, archivos | 37 de 37 |
+| Núcleo: coordenadas, datums, declinación, patrones, archivos | 40 de 40 |
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
 | Jornada completa en teléfonos emulados | 11 de 11 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
@@ -52,7 +52,25 @@ Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
 - **Horas de luz y luna:** 54 casos, de Arica a la Antártica, contra PyEphem (`tools/generar_cielo.py`). Diferencia menor a 1 minuto y a 1% de luna iluminada.
 - **Servicio verdadero:** `web/e2e/clima-real.mjs` hace las mismas consultas que la app a Open-Meteo y NASA GIBS y revisa unidades, rangos, horas y que cada punto del mapa quede en su lugar. Pasó en GitHub Actions; en el equipo de desarrollo la cuota gratuita estaba agotada.
 - **Interfaz:** con un tiempo inventado de valores conocidos se revisan avisos, colores de la lluvia, interpolación bajo la mira, dirección de las partículas, cuota agotada y uso sin señal ocho horas después. Las nubes se prueban con imágenes reales.
-- **Falta:** contrastar el pronóstico con mediciones en terreno.
+- **Mapa de lluvia:** los cinco modelos se consultan de verdad cada 0,1° en Linares y en Aysén. Se exige que llueva en alguna parte y que el valor de cada punto sea igual al pedirlo solo.
+
+### ¿Qué tan bueno es el pronóstico de lluvia?
+
+`tools/comparar_lluvia.py` compara la lluvia diaria de cada modelo con la medida en seis estaciones (Curicó, Chillán, Talcahuano, Temuco, Santiago y Valdivia), de marzo a septiembre de 2025: 998 días-estación, 254 con lluvia.
+
+| | Error medio diario | Acierto con 1 mm o más | Con 10 mm o más |
+|---|---|---|---|
+| Mapa anterior: un modelo cada 0,5° (aproximado con el europeo) | 1,82 mm | 0,74 | 0,65 |
+| Mejor modelo por sí solo (GFS) | 1,42 mm | 0,82 | 0,69 |
+| **Mediana de los cinco, la que muestra RAnav** | **1,35 mm** | **0,82** | **0,75** |
+
+El acierto es la parte de los días con lluvia, pronosticada o medida, en que ambos coinciden. Cuando los cinco modelos dieron lluvia, llovió en 198 de 211 días; cuando no la dio ninguno, en 1 de 649.
+
+Límites: son pronósticos de pocas horas, totales diarios y estaciones en valles. No hay datos de cordillera ni de la hora exacta, así que ahí el error puede ser mayor. La mejora viene de comparar modelos; la cuadrícula más fina da más detalle visual, no más acierto comprobado.
+
+## Importar archivos en Android
+
+`web/e2e/android-importar.mjs` abre el selector verdadero de Android y elige un archivo local, uno de otra app que no declara su tamaño y uno vacío. Con la 0.5.0 el segundo fallaba en silencio: así se reprodujo la falla informada desde un teléfono real. El instalador publicado no incluye la app de prueba que entrega esos archivos.
 
 ## Grabación en segundo plano (Android)
 
@@ -71,7 +89,7 @@ Falta probar en teléfonos reales, sobre todo de marcas con ahorro de batería p
 
 ## Actualización de la app
 
-`web/e2e/android-actualizacion.mjs` pasa de una versión a otra con el instalador real de Android y un sitio simulado. En la revisión 080fbc3 avisó sola, se negó a actualizar durante una grabación, rechazó y borró un archivo con un solo bit cambiado, pidió el permiso, instaló y abrió con la operación intacta. Falta confirmar en un teléfono real una actualización desde el sitio público.
+`web/e2e/android-actualizacion.mjs` pasa de una versión a otra con el instalador real de Android y un sitio simulado. En la revisión 080fbc3 avisó sola, se negó a actualizar durante una grabación, rechazó y borró un archivo con un solo bit cambiado, pidió el permiso, instaló y abrió con la operación intacta. En un teléfono real (Xiaomi con Android 17) la actualización desde el sitio público funcionó de la 0.3.0 a la 0.4.0 y a la 0.5.0.
 
 Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las causas:
 
@@ -79,8 +97,9 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
 - **Defecto de la app, corregido:** al grabar, anunciaba «puedes apagar la pantalla» antes de que el servicio estuviera activo.
 - **Espera corta de la prueba:** aguardaba 30 s, menos que el segundo reintento de la app. Ahora aguarda 100 s.
 - **Google Play Services:** Android cerró la app recién abierta, como se explica arriba. La prueba lo acepta solo si el registro del sistema confirma esa causa; entonces la abre otra vez y exige los mismos datos. Ocurrió en una de las cuatro corridas de la revisión 080fbc3.
-- **Falla del emulador, no de la app:** en cuatro corridas con Android 14 la prueba no pudo salir de Ajustes. Al registrar la pantalla se vio la causa: el aviso «Pixel Launcher isn't responding» del propio emulador la tapaba. Ahora esos avisos se desactivan antes de probar.
-- **Sin causa conocida, visto una vez:** en Android 16 la prueba no encontró el botón del instalador del sistema en 40 s.
+- **Falla del emulador, no de la app:** en cuatro corridas con Android 14 la prueba no pudo salir de Ajustes. Al registrar la pantalla se vio la causa: el aviso «Pixel Launcher isn't responding» del propio emulador la tapaba. Ahora esos avisos se desactivan antes de probar y se cierra la pantalla de inicio del emulador si ya estaba colgada.
+- **Error de la prueba, visto dos veces:** en Android 16 no aparecía el instalador. La explicación más probable es que la prueba repetía «Atrás» cada 0,7 s y la segunda pulsación cerraba el instalador recién abierto. Ahora espera 8 s antes de repetir.
+- **Visto una vez, causa probable:** en Android 14 la app volvió a empezar a mitad de la descarga. Android reinicia la pantalla al cambiar de red móvil si la app no declara que lo soporta; ahora lo declara.
 
 ## Sitio de GitHub y Docker
 
@@ -103,6 +122,9 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 
 - **Se perdían los ajustes tras un apagón.** El norte de referencia, la operación elegida y la sesión tardaban segundos en llegar al disco. Ahora se confirman al escribirlos, igual que puntos, fotos y recorridos.
 - **La atribución del mapa** quedaba tapada por la barra inferior.
+- **La calibración de cartas las dejaba a otra escala** (todas las versiones hasta la 0.5.0). Preact 11 dejó de completar las medidas numéricas con «px»: la imagen se veía a un tamaño y el cálculo usaba otro. El error medio salía bajo igual, y la prueba solo miraba ese número. Ahora se mide la carta en el terreno, se comprueba dónde quedan las marcas y se agrega un punto con la imagen acercada. La app señala las cartas calibradas antes: hay que borrarlas y repetirlas.
+- **La barra de escala medía el largo del texto**, no la distancia escrita, por la misma causa. La escala numérica estaba bien. Ahora se compara con dos coordenadas tomadas del propio mapa.
+- **El registro guardaba el nombre de los archivos** con extensión desconocida. Ahora se tacha cualquiera.
 
 ## Valores de prueba que cambiaron, y por qué
 
