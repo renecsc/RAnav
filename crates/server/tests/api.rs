@@ -171,3 +171,28 @@ async fn sube_y_sirve_mbtiles() {
     }
     assert_eq!(std::fs::read_dir(d.0.join("mapas")).unwrap().count(), 1);
 }
+
+#[tokio::test]
+async fn registro_exportable_solo_para_el_equipo() {
+    let d = tmp();
+    let a = app(&d.0, KEY);
+    assert_eq!(call(&a, "GET", "/api/registro", "", "").await.0, 401);
+    let c = login(&a, "Ana").await;
+    // Sin registros todavía: vacío, no un error.
+    assert_eq!(call(&a, "GET", "/api/registro", &c, "").await, (StatusCode::OK, vec![], String::new()));
+
+    let dir = d.0.join("registros");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ranav.2026-01-02.log"), "dos\ntres\n").unwrap();
+    std::fs::write(dir.join("ranav.2026-01-01.log"), "uno\n").unwrap();
+    std::fs::write(dir.join("otro.txt"), "ajeno\n").unwrap();
+    let get = async || String::from_utf8(call(&a, "GET", "/api/registro", &c, "").await.1).unwrap();
+    assert_eq!(get().await, "uno\ndos\ntres\n");
+
+    // Con archivos grandes entrega el final, en líneas completas y sin pasar de 1 MiB.
+    let big: String = (0..200_000).map(|i| format!("linea {i:06}\n")).collect();
+    std::fs::write(dir.join("ranav.2026-01-03.log"), &big).unwrap();
+    let t = get().await;
+    assert!(t.len() <= 1 << 20 && t.len() > (1 << 20) - 14, "{}", t.len());
+    assert!(t.starts_with("linea ") && t.ends_with("linea 199999\n") && big.ends_with(&t));
+}

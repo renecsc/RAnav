@@ -47,6 +47,7 @@ export const Menu = () => (
       <Row icon="descarga" title="Mapas sin señal" onClick={open({ t: 'offline' })} />
       <Row icon="carta" title="Calibrar carta" onClick={open({ t: 'chart' })} />
       <Row icon="operacion" title="Operaciones" onClick={open({ t: 'ops' })} />
+      <Row icon="lista" title="Registros" sub="Para revisar fallas" onClick={open({ t: 'logs' })} />
       <Row icon="ajustes" title="Ajustes" sub={syncText()} onClick={open({ t: 'settings' })} />
     </div>
   </Sheet>

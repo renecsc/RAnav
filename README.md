@@ -38,6 +38,14 @@ Luego, en cada teléfono: abrir `https://tu-dominio`, ingresar con el nombre y l
 2. Encuadrar la zona y descargarla en **Más → Mapas sin señal**.
 3. Comprobar en modo avión que el mapa abre.
 
+## Si algo falla
+
+En **Más → Registros** queda lo que hizo la app y lo que falló: GPS, grabación, enlace con el servidor, mapas y errores del programa. Se guarda en el teléfono, funciona sin señal y sobrevive a un cierre. «Compartir» o «Descargar» entrega un archivo de texto para quien da soporte, con el registro del servidor incluido si hay conexión.
+
+El archivo no lleva la clave, posiciones ni nombres de personas, operaciones o elementos.
+
+El servidor guarda además un archivo por día en `registros/`, dentro de su carpeta de datos, durante 14 días.
+
 ## Desarrollo
 
 Requiere Rust estable con el destino `wasm32-unknown-unknown`, `wasm-bindgen-cli` (la misma versión que fija `Cargo.lock`) y Node 22.
@@ -55,13 +63,27 @@ cd web && npm run check           # tipos
 npm run build && npm run test:e2e # jornada completa en teléfonos emulados
 ```
 
+### Cómo se comprueba
+
+Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los valores esperados vienen de fuera del programa, y una prueba que falla se resuelve corrigiendo la causa, no el valor.
+
+1. **Núcleo contra referencias.** `tools/generar_vectores.py` y `tools/generar_patrones.py` calculan los valores con PROJ, Shapely, mgrs, pygeomag y Pillow. `cargo test` los contrasta.
+2. **Archivos contra otros programas.** La jornada emulada guarda lo que exporta la app, y GDAL, gpxpy, PROJ, Shapely y el esquema oficial de KML lo vuelven a medir:
+
+   ```sh
+   cd web && EVIDENCIA=/tmp/evidencia npm run test:e2e && cd ..
+   pip install pyproj mgrs shapely lxml pyogrio fastkml gpxpy pillow
+   python tools/verificar.py /tmp/evidencia
+   ```
+3. **Las pruebas contra fallas inyectadas.** `cargo mutants -p ranav-core --shard 3/8` cambia el código a propósito y cuenta cuántos cambios detectan las pruebas.
+
 ### Estructura
 
 - `crates/core`: geodesia, coordenadas, declinación, patrones de búsqueda, importación y exportación. Sin entrada ni salida.
 - `crates/wasm`: el mismo núcleo para el teléfono. Así el cálculo es idéntico con y sin señal.
 - `crates/server`: axum y SQLite. Sincronización, fotos, exportación y caché de mapas.
 - `web`: Preact y MapLibre.
-- `tools/generar_vectores.py`: genera con PROJ los valores contra los que se prueba el núcleo.
+- `tools`: valores de referencia y revisión independiente de los archivos exportados.
 
 ### Variables del servidor
 

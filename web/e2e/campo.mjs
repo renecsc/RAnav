@@ -2,9 +2,10 @@
 // independientes y corren a la vez.
 // Uso: npm run build && cargo build && npm run test:e2e [-- nombre-de-escenario]
 // CHROMIUM=/ruta/al/navegador si no se usa el de Playwright. CAPTURAS=carpeta guarda imágenes.
+// VIDEO=carpeta graba cada teléfono. EVIDENCIA=carpeta guarda lo que exporta la app para revisarlo con tools/verificar.py.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, devices } from 'playwright-core';
@@ -19,12 +20,22 @@ const bin = process.env.RANAV_BIN ?? ['release', 'debug'].map((p) => `${root}tar
 let browser;
 let picture;
 
+const profile = (name, options) => ({ ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1, locale: 'es-CL', geolocation: HOME, permissions: ['geolocation', 'clipboard-read', 'clipboard-write', 'accelerometer', 'gyroscope', 'magnetometer'], acceptDownloads: true, recordVideo: process.env.VIDEO && { dir: join(process.env.VIDEO, name), size: { width: 412, height: 838 } }, ...options });
+
 async function phone(name, log, options = {}, local = false) {
-  const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1, locale: 'es-CL', geolocation: HOME, permissions: ['geolocation', 'clipboard-read', 'clipboard-write', 'accelerometer', 'gyroscope', 'magnetometer'], acceptDownloads: true, ...options });
+  const p = await page(await browser.newContext(profile(name, options)), name, log);
+  await p.goto(BASE);
+  if (local) await p.btn('Trabajar solo en este teléfono').click();
+  else await p.enter();
+  await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+  return p;
+}
+async function page(ctx, name, log) {
   ctx.setDefaultTimeout(12_000);
+  await ctx.addInitScript(() => { window.__gps = []; navigator.geolocation?.watchPosition((x) => window.__gps.push([x.coords.latitude, x.coords.longitude])); });
   const p = await ctx.newPage();
   log.pages.push(p);
-  p.on('pageerror', (e) => log.problems.push(e.message));
+  p.on('pageerror', (e) => { if (e.message !== log.expected) log.problems.push(e.message); });
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) log.problems.push(m.text()); });
   p.shot = async (n) => { if (process.env.CAPTURAS) await p.screenshot({ path: join(process.env.CAPTURAS, `${n}.png`) }); };
   p.btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
@@ -36,15 +47,35 @@ async function phone(name, log, options = {}, local = false) {
   p.taps = async (pts) => { for (const [x, y] of pts) { await p.touchscreen.tap(x, y); await p.waitForTimeout(350); } };
   p.fact = (n) => p.locator('.datos div', { hasText: n }).first().locator('dd').textContent();
   p.file = async (button, path) => { const w = p.waitForEvent('filechooser'); await p.btn(button).click(); await (await w).setFiles(path); };
+  // Descarga la operación en todos los formatos. Devuelve el contenido de cada archivo.
+  p.exports = async (folder, expected) => {
+    const out = {};
+    for (const f of ['GPX', 'KMZ', 'GeoJSON', 'CSV', 'KML']) {
+      const w = p.waitForEvent('download');
+      await p.btn(`Descargar ${f}`).click();
+      const file = await w;
+      out[f] = { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
+      if (!process.env.EVIDENCIA) continue;
+      const dir = join(process.env.EVIDENCIA, folder);
+      mkdirSync(dir, { recursive: true });
+      copyFileSync(await file.path(), join(dir, `datos.${f.toLowerCase()}`));
+      writeFileSync(join(dir, 'esperado.json'), JSON.stringify(expected));
+    }
+    return out;
+  };
+  // Un segundo receptor, ajeno a la app, anota lo que el navegador entrega de verdad.
+  // Una posición no cuenta como simulada hasta que ese receptor la confirma.
+  p.walk = async (latitude, longitude, ms = 1000) => {
+    const n = await p.evaluate(() => window.__gps.length);
+    await ctx.setGeolocation({ ...HOME, latitude, longitude });
+    await p.waitForFunction((k) => window.__gps.length > k, n);
+    await p.waitForTimeout(ms); // un GPS real entrega una lectura por segundo
+  };
   p.enter = async () => {
     await p.getByLabel('Tu nombre').fill(name);
     await p.getByLabel('Clave del equipo').fill(KEY);
     await p.btn('Ingresar').click();
   };
-  await p.goto(BASE);
-  if (local) await p.btn('Trabajar solo en este teléfono').click();
-  else await p.enter();
-  await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
   return p;
 }
 async function operate(p, op) {
@@ -63,6 +94,8 @@ const scenarios = {
     assert.equal(await ana.locator('.coordenada').textContent(), '19H 301754 E 6011594 N');
     await ana.waitForTimeout(2500);
     await ana.shot('01-mapa');
+    // La atribución debe quedar a la vista, no detrás de la barra.
+    assert.ok(await ana.locator('.maplibregl-ctrl-attrib').evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.right - 8, r.top + r.height / 2)); }), 'atribución visible');
     await ana.btn('Marcar').click();
     await ana.type_('Nombre', 'Mochila roja');
     await ana.getByLabel('Tipo').selectOption('indicio');
@@ -133,6 +166,10 @@ const scenarios = {
     await p.shot('08-espiral');
     await p.btn('Guardar búsqueda').click();
     await p.getByRole('heading', { name: 'Espiral 1' }).waitFor();
+    await p.shut();
+    await p.more('Exportar e importar');
+    // Lo que se escribió en pantalla: con esto se contrasta el archivo.
+    await p.exports('busquedas', { centro: [HOME.latitude, HOME.longitude], rastrillo: { separacion: 20, avance: 40 }, abanico: { angulo: 120, avance: 60 }, espiral: { separacion: 15 } });
   },
 
   async sin_senal(log) {
@@ -166,10 +203,8 @@ const scenarios = {
     await p.waitForTimeout(3000);
     await p.shot('11-sin-senal');
     await p.btn('Grabar').click();
-    for (let i = 1; i <= 8; i++) {
-      await p.context().setGeolocation({ ...HOME, latitude: HOME.latitude + i * 0.0002, longitude: HOME.longitude + i * 0.0001 });
-      await p.waitForTimeout(350);
-    }
+    await p.btn('Detener').waitFor();
+    for (let i = 0; i <= 8; i++) await p.walk(HOME.latitude + i * 0.0002, HOME.longitude + i * 0.0001);
     await p.shot('12-grabando');
     await p.reload(); // un cierre inesperado no debe perder el recorrido
     await p.getByText('Se retomó la grabación del recorrido').waitFor();
@@ -180,13 +215,10 @@ const scenarios = {
     await p.shut();
 
     await p.more('Exportar e importar');
-    for (const f of ['GPX', 'KMZ', 'GeoJSON', 'CSV', 'KML']) {
-      const w = p.waitForEvent('download');
-      await p.btn(`Descargar ${f}`).click();
-      const file = await w;
-      const b = readFileSync(await file.path());
-      assert.ok(file.suggestedFilename().startsWith('op-sin-se'), file.suggestedFilename());
-      if (f === 'KMZ') assert.ok(b.includes('fotos/'), 'el KMZ lleva las fotos'); else assert.ok(b.includes('Campamento'), `${f} lleva el punto`);
+    const files = await p.exports('sin-senal', { punto: ['Campamento', HOME.latitude, HOME.longitude], posiciones: Array.from({ length: 9 }, (_, i) => [HOME.latitude + i * 0.0002, HOME.longitude + i * 0.0001]), largo_mostrado: largo });
+    for (const [f, { name, bytes }] of Object.entries(files)) {
+      assert.ok(name.startsWith('op-sin-se'), name);
+      if (f === 'KMZ') assert.ok(bytes.includes('fotos/'), 'el KMZ lleva las fotos'); else assert.ok(bytes.includes('Campamento'), `${f} lleva el punto`);
     }
     await p.shot('13-exportar');
     await p.shut();
@@ -245,7 +277,7 @@ const scenarios = {
       await p.btn('Agregar punto de control').click();
     }
     const rms = parseFloat((await p.fact('Error medio')).replace(',', '.'));
-    assert.ok(rms < 15, `error medio ${rms} m`);
+    assert.ok(rms < 6, `error medio ${rms} m`);
     await p.shot('20-calibrar');
     await p.btn('Agregar al mapa').click();
     await p.getByText('Carta calibrada y agregada al mapa').waitFor();
@@ -302,6 +334,131 @@ const scenarios = {
     assert.equal(await b.locator('.fila', { hasText: 'Ruta 1' }).count(), 1);
   },
 
+  async registros(log) {
+    // Perfil en disco: lo guardado debe sobrevivir a que maten el navegador completo.
+    const disk = join(data, 'perfil-iris');
+    const boot = async () => page(await chromium.launchPersistentContext(disk, { executablePath: process.env.CHROMIUM, ...profile('Iris') }), 'Iris', log);
+    const p = await boot();
+    await p.goto(BASE);
+    await p.enter();
+    await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+    await operate(p, 'Op Reservada');
+    await p.btn('Marcar').click();
+    await p.type_('Nombre', 'Hallazgo secreto');
+    await p.shut();
+    await p.idle();
+
+    await p.more('Ajustes');
+    await p.btn('Cuadrícula').click();
+    await p.shut();
+
+    // Fallas reales: archivo dañado, GPS sin posición, servidor caído, error del programa y cierre brusco.
+    const bad = join(data, 'familia-perez.gpx');
+    writeFileSync(bad, '<gpx><wpt lat="-36.02');
+    await p.more('Exportar e importar');
+    await p.file('Elegir archivos', bad);
+    await p.locator('.tostadas .error').first().waitFor();
+    await p.shut();
+    await p.context().setGeolocation(null);
+    await p.waitForTimeout(500);
+    await p.context().setGeolocation(HOME);
+    await p.route('**/api/sync', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Falla del servidor"}' }));
+    await p.btn('Marcar').click();
+    await p.shut();
+    await p.locator('.enlace.error').waitFor({ timeout: 20_000 });
+    await p.unroute('**/api/sync');
+    log.expected = 'Falla en -36.0201234, -71.2001234';
+    await p.evaluate((m) => { setTimeout(() => { throw new Error(m); }); }, log.expected);
+    await p.btn('Grabar').click();
+    await p.btn('Detener').waitFor();
+    for (let i = 0; i <= 2; i++) await p.walk(HOME.latitude + i * 0.0005, HOME.longitude);
+
+    // El teléfono se apaga de golpe: nada alcanza a despedirse. Se abre de nuevo y sin señal.
+    const gone = p.context().waitForEvent('close');
+    execFileSync('pkill', ['-9', '-f', disk]);
+    await gone;
+    const q = await boot();
+    await q.context().setOffline(true);
+    await q.goto(BASE);
+    await q.getByText('Se retomó la grabación del recorrido').waitFor();
+    await q.locator('.barra').getByText('Op Reservada').waitFor();
+    await q.more('Ajustes');
+    assert.equal(await q.btn('Cuadrícula').getAttribute('aria-pressed'), 'true', 'la referencia de norte sobrevive');
+    await q.shut();
+    const open = async () => { await q.more('Registros'); await q.getByRole('heading', { name: 'Registros' }).waitFor(); };
+    const get = async () => { const w = q.waitForEvent('download'); await q.btn('Descargar').click(); const f = await w; assert.match(f.suggestedFilename(), /^ranav-registro-\d{4}-\d\d-\d\d\.txt$/); return readFileSync(await f.path(), 'utf8'); };
+    await open();
+    await q.getByText(/^Avisos y fallas \([1-9]/).click();
+    await q.locator('.registro li.error').first().waitFor();
+    assert.equal(await q.locator('.registro li.info').count(), 0);
+    await q.shot('23-registros');
+    const text = await get();
+    for (const x of [/ERROR aviso .*XML no válido/, /AVISO gps .*Sin lectura: código 2/, /ERROR enlace .*500 Falla del servidor/, /ERROR app .*Error: Falla en \[coord\], \[coord\]/, /INFO +recorrido Comienza la grabación/, /AVISO recorrido Se retoma tras un cierre, con 3 puntos/, /INFO +datos +Crea waypoint/, /Navegador: Mozilla/]) assert.match(text, x);
+    // El conteo informado es el de la base de datos del teléfono, leída aparte.
+    const n = await q.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('entities').objectStore('entities').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result.filter((e) => e.data.kind === 'waypoint').length); }; }; }));
+    assert.ok(n >= 2 && new RegExp(`\\nFichas: .*waypoint ${n}(,|\\n)`).test(text), `el registro debe informar ${n} puntos`);
+    // Debe poder salir del equipo sin exponer la búsqueda.
+    for (const x of [KEY, 'Reservada', 'secreto', 'perez', '36.02', '71.20', '301754', '6011594', 'Iris']) assert.ok(!text.includes(x), `el registro no debe incluir «${x}»`);
+    assert.ok(text.includes('== SERVIDOR ==\nNo se pudo obtener'), 'sin señal lo dice');
+    if (process.env.EVIDENCIA) writeFileSync(join(process.env.EVIDENCIA, 'registro.txt'), text);
+
+    // La sesión venció mientras estaba sin señal: pide ingresar, sin perder ni ocultar nada.
+    await q.context().clearCookies();
+    await q.context().setOffline(false);
+    await q.getByText('La sesión terminó. Tus datos siguen en el teléfono').waitFor({ timeout: 40_000 });
+    await q.shut();
+    await q.locator('.barra').getByText('Op Reservada').waitFor();
+    await q.locator('.enlace').click();
+    await q.enter();
+    await q.idle();
+    if (!await q.getByRole('heading', { name: 'Registros' }).isVisible()) await open();
+    const full = await get();
+    assert.match(full, /== SERVIDOR ==\n[^]*INFO sincronización: \d+ recibidos/);
+    for (const x of [KEY, 'Reservada', 'secreto', '36.02', 'Iris']) assert.ok(!full.includes(x), `el registro del servidor no debe incluir «${x}»`);
+    await q.getByRole('button', { name: 'Borrar registro' }).click();
+    await q.locator('.confirmar').getByRole('button', { name: 'Borrar registro' }).click();
+    await q.getByText('Registro borrado por el usuario').waitFor();
+    assert.equal(await q.locator('.registro li').count(), 1);
+  },
+
+  async actualizacion(log) {
+    // Un teléfono con los datos y ajustes de la primera versión conserva todo al actualizar.
+    const p = await page(await browser.newContext(profile('Juan')), 'Juan', log);
+    await p.goto(`${BASE}/api/salud`);
+    await p.evaluate(() => new Promise((ok, no) => {
+      const r = indexedDB.open('ranav', 1);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        d.createObjectStore('entities', { keyPath: 'id' });
+        d.createObjectStore('blobs', { keyPath: 'id' });
+        d.createObjectStore('kv');
+        d.createObjectStore('live', { autoIncrement: true });
+      };
+      r.onerror = () => no(r.error);
+      r.onsuccess = () => {
+        const op = crypto.randomUUID();
+        localStorage.setItem('operacion', op);
+        localStorage.setItem('ajustes', JSON.stringify({ north: 'verdadero', local: true }));
+        const t = r.result.transaction(['entities', 'kv'], 'readwrite');
+        const add = (id, data) => t.objectStore('entities').put({ id, op_id: op, updated_at: 1, updated_by: 'Juan', deleted: false, rev: 0, dirty: true, data });
+        add(op, { kind: 'operation', name: 'Op Antigua', notes: '', closed: false, created_at: 1 });
+        add(crypto.randomUUID(), { kind: 'waypoint', name: 'Punto antiguo', pos: { lat: -36.02, lon: -71.2 }, category: 'otro', notes: '', created_at: 1 });
+        t.oncomplete = () => { r.result.close(); ok(); };
+        t.onerror = () => no(t.error);
+      };
+    }));
+    await p.goto(BASE);
+    for (const again of [false, true]) {
+      if (again) await p.reload();
+      await p.locator('.barra').getByText('Op Antigua').waitFor();
+      await p.more('Elementos');
+      await p.locator('.fila', { hasText: 'Punto antiguo' }).waitFor();
+      await p.shut();
+      await p.more('Ajustes');
+      assert.equal(await p.btn('Verdadero').getAttribute('aria-pressed'), 'true');
+    }
+  },
+
   async mando(log) {
     const p = await phone('Mando', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false });
     await operate(p, 'Op Mando');
@@ -315,7 +472,7 @@ const scenarios = {
   },
 };
 
-const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'warn' }, stdio: 'inherit' });
+const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'info' }, stdio: ['ignore', 'ignore', 'inherit'] });
 let failed = 0;
 try {
   for (let i = 0; !(await fetch(`${BASE}/api/salud`).then((r) => r.ok).catch(() => false)); i++) {
@@ -344,7 +501,7 @@ try {
         console.error(`✗ ${name}\n${e.stack?.split('\n').filter((l) => !/node_modules|node:/.test(l)).slice(0, 14).join('\n')}`, log.problems.slice(0, 5));
         for (const [i, p] of log.pages.entries()) await p.shot(`fallo-${name}-${i}`).catch(() => {});
       }
-      for (const p of log.pages) await p.context().close();
+      for (const p of log.pages) await p.context().close().catch(() => {});
     }
   };
   // El mapa se dibuja por software en la prueba: más de un teléfono por núcleo falsea los tiempos.

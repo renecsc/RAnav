@@ -1,19 +1,15 @@
 /** Cola de sincronización: envía lo pendiente y recibe lo que registró el equipo. */
 import { signal } from '@preact/signals';
 import * as db from './db';
+import { describe, log } from './log';
 import { ents, mapSources, merge, msg, opId, operations, pending, setOnLocalChange, setting, toast } from './state';
 import type { Entity, MapSource } from './types';
 
 export type Link = 'local' | 'sin_senal' | 'sincronizando' | 'al_dia' | 'error';
 export const link = signal<Link>('local');
-export const session = signal<string | null>(localStorage.getItem('sesion'));
+export const session = signal<string | null>(null);
+db.keep('sesion', session, (v) => v as string | null);
 export const pendingPhotos = signal(0);
-
-function setSession(name: string | null) {
-  session.value = name;
-  if (name) localStorage.setItem('sesion', name);
-  else localStorage.removeItem('sesion');
-}
 
 class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -33,7 +29,8 @@ const gzip = (s: string) => new Response(new Blob([s]).stream().pipeThrough(new 
 export async function login(name: string, key: string) {
   const r = await req('/api/entrar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, key }) });
   const me = (await r.json()).name as string;
-  setSession(me);
+  session.value = me;
+  log('info', 'sesión', 'Ingreso correcto');
   setting({ name: me, local: false });
   await refreshMaps();
   void run();
@@ -41,8 +38,9 @@ export async function login(name: string, key: string) {
 
 export async function logout() {
   await req('/api/salir', { method: 'POST' }).catch(() => {});
-  setSession(null);
+  session.value = null;
   link.value = 'local';
+  log('info', 'sesión', 'Cierre de sesión');
 }
 
 export async function refreshMaps() {
@@ -86,21 +84,24 @@ export async function run(): Promise<void> {
   if (!session.value) return;
   if (running) { again = true; return; }
   running = true;
+  const wasSynced = link.value === 'al_dia';
   const wasOff = link.value === 'local' || link.value === 'sin_senal';
   link.value = 'sincronizando';
   try {
     await syncEntities();
-    if (wasOff) onReconnect();
+    if (wasOff) { log('info', 'enlace', 'Conectado al servidor'); onReconnect(); }
     await syncPhotos();
     link.value = [...ents.value.values()].some((e) => e.error && e.dirty) ? 'error' : 'al_dia';
   } catch (e) {
     if (e instanceof HttpError && e.status === 401) {
-      setSession(null);
+      session.value = null;
       link.value = 'local';
+      log('aviso', 'sesión', 'El servidor ya no reconoce la sesión');
       toast('La sesión terminó. Tus datos siguen en el teléfono; ingresa de nuevo para enviarlos.', 'error');
     } else {
       link.value = e instanceof HttpError ? 'error' : 'sin_senal';
-      if (e instanceof HttpError) console.warn('sincronización:', msg(e));
+      if (e instanceof HttpError) log('error', 'enlace', `Falló la sincronización: ${e.status} ${msg(e)}`);
+      else if (wasSynced) log('aviso', 'enlace', `Sin respuesta del servidor: ${describe(e).split('\n')[0]}`);
     }
   } finally {
     running = false;
@@ -152,6 +153,7 @@ async function syncEntities() {
       await db.markBlobsPending();
       left = true;
     }
+    if (batch.length || res.changes.length) log(rejected.size ? 'error' : 'info', 'enlace', `Enviados ${batch.length}, recibidos ${res.changes.length}, rechazados ${rejected.size}${[...rejected].map(([id, m]) => `; ${id.slice(0, 8)}: ${m}`).join('')}`);
     await db.kvSet('server_id', res.server_id);
     await db.kvSet('cursor', res.cursor);
     if (rejected.size) toast(`El servidor rechazó ${rejected.size} elemento(s): ${res.rejected[0].error}`, 'error');
@@ -170,6 +172,7 @@ async function syncPhotos() {
     if (!b) continue;
     await req(`/api/archivos/${id}`, { method: 'PUT', body: b.blob, headers: { 'content-type': b.blob.type || 'image/jpeg' }, ms: 180_000 });
     await db.putBlob(id, b.blob, true);
+    log('info', 'enlace', `Foto enviada ${id.slice(0, 8)}, ${Math.round(b.blob.size / 1024)} KB`);
     pendingPhotos.value--;
   }
 }
@@ -187,6 +190,16 @@ export function startSync() {
   setInterval(() => { if (!document.hidden) void run(); }, 30_000);
   void refreshMaps();
   void run();
+}
+
+/** Registro del servidor; undefined si no hay cuenta o no responde. */
+export async function serverLog(): Promise<string | undefined> {
+  if (!session.value) return undefined;
+  try {
+    return await (await req('/api/registro', { ms: 10_000 })).text();
+  } catch (e) {
+    return `No se pudo obtener: ${msg(e)}`;
+  }
 }
 
 export const syncText = () => {

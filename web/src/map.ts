@@ -2,6 +2,7 @@ import { effect, signal, untracked } from '@preact/signals';
 import mlcontour from 'maplibre-contour';
 import type * as GeoJSON from 'geojson';
 import * as maplibregl from 'maplibre-gl';
+import { log } from './log';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as core from './core';
@@ -418,7 +419,13 @@ export async function createMap(container: HTMLElement) {
     attributionControl: { compact: true }, maxPitch: 0, pitchWithRotate: false, touchPitch: false, fadeDuration: 0,
   });
   // Las teselas ausentes son normales sin señal: no deben ensuciar la consola.
-  map.on('error', (e) => { if (!/AJAX|fetch|50\d|40[14]|timeout|abort/i.test(String(e.error?.message))) console.warn(e.error); });
+  let failures = 0;
+  map.on('error', (e) => {
+    const text = String(e.error?.message ?? e.error);
+    // Sin señal faltan teselas a montones: basta con dejar constancia de las primeras.
+    if (!/AJAX|fetch|50\d|40[14]|timeout|abort/i.test(text)) log('error', 'mapa', text);
+    else if (!/abort|401/i.test(text) && ++failures <= 5) log('aviso', 'mapa', `No llega una parte del mapa: ${text}`);
+  });
   const onMove = () => {
     const c = map.getCenter();
     const z = map.getZoom();

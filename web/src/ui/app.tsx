@@ -9,6 +9,7 @@ import {
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Detail, navigate } from './detail';
 import { ChartForm, ExportImport, Offline } from './io';
+import { Logs } from './logs';
 import { Layers, List, Login, Menu, Ops, Settings } from './panels';
 import { PhotoForm, quickMark, takePhoto } from './photo';
 import { SearchForm } from './search';
@@ -62,6 +63,7 @@ function PanelView() {
     case 'settings': return <Settings />;
     case 'layers': return <Layers />;
     case 'login': return <Login />;
+    case 'logs': return <Logs />;
     case 'photo': return <PhotoForm key={p.files[0].name + p.files[0].size} files={p.files} waypoint={p.waypoint} at={p.at} heading={p.heading} />;
   }
 }

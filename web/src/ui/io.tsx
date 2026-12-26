@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { calibrate, exportAs, importFile, parseCoord, type Calibration } from '../core';
 import * as db from '../db';
+import { download, shareFile, toFile } from '../files';
+import { log } from '../log';
 import { Icon } from '../icons';
 import { fit, mapBounds, pointsOf, view } from '../map';
 import { fmtCoord, items, mapSources, msg, num, operation, opId, panel, put, setting, settings, toast } from '../state';
@@ -43,15 +45,9 @@ export function ExportImport() {
       }
       const bytes = exportAs(fmt, [operation.value!, ...list], photos);
       const slug = operation.value!.data.name.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'ranav';
-      const file = new File([bytes as BlobPart], `${slug}-${new Date().toISOString().slice(0, 10)}.${fmt}`, { type: MIME[fmt] });
-      if (viaShare && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }).catch(() => {});
-      else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(file);
-        a.download = file.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-      }
+      const file = toFile(bytes as BlobPart, fmt, slug, MIME[fmt]);
+      log('info', 'archivos', `Exporta ${fmt}: ${list.length} elementos, ${Math.round(bytes.length / 1024)} KB${missing ? `, faltan ${missing} fotos` : ''}`);
+      if (viaShare) await shareFile(file); else download(file);
       if (missing) toast(`${missing} foto(s) no están en este teléfono y no se incluyeron`, 'error');
     } catch (e) { toast(msg(e), 'error'); }
     setBusy('');
@@ -60,6 +56,7 @@ export function ExportImport() {
     for (const f of files) try {
       const list = importFile(f.name, new Uint8Array(await f.arrayBuffer()));
       for (const p of list) await put(p);
+      log('info', 'archivos', `Importa ${f.name.split('.').pop()}: ${list.length} elementos`);
       fit(list.flatMap(pointsOf));
       toast(`${f.name}: ${list.length} elemento(s) importados`);
     } catch (e) { toast(`${f.name}: ${msg(e)}`, 'error'); }
@@ -145,6 +142,7 @@ export function Offline() {
     };
     await Promise.all(Array.from({ length: 6 }, worker));
     await refresh();
+    log(fail ? 'aviso' : 'info', 'mapa', `Descarga de zona ${src.id}: ${done} de ${jobs.length} teselas, ${fail} con error${ac.signal.aborted ? ', detenida' : ''}`);
     if (ac.signal.aborted) return;
     setProg(null);
     toast(fail ? `Faltaron ${fail} teselas: repite la descarga con mejor señal` : 'Zona guardada en el teléfono', fail ? 'error' : 'info');

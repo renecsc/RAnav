@@ -40,7 +40,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .app { position: relative; height: 100dvh; overflow: hidden; }
 .app .mapa { position: absolute; inset: 0; }
-.maplibregl-ctrl-bottom-right { bottom: var(--barra-inf); }
+/* Las licencias de los mapas exigen que la atribución se vea. */
+.app .maplibregl-ctrl-bottom-right { bottom: var(--barra-inf); }
 .maplibregl-ctrl-attrib { font: 11px B612, sans-serif; color: #14211c; }
 
 /* Lectura superior: la posición es lo primero que se mira y se dicta por radio. */
@@ -76,7 +77,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .controles .n { fill: var(--acento); }
 .controles .s { fill: var(--tinta2); }
 
-.escala { position: absolute; z-index: 2; left: 10px; bottom: calc(var(--barra-inf) + 8px); display: block; min-height: 0; padding: 6px 9px; font-size: 12px; text-align: left; border: 0; background: color-mix(in srgb, var(--panel) 88%, transparent); max-width: calc(100% - 90px); }
+.escala { position: absolute; z-index: 2; left: 10px; bottom: calc(var(--barra-inf) + 44px); display: block; min-height: 0; padding: 6px 9px; font-size: 12px; text-align: left; border: 0; background: color-mix(in srgb, var(--panel) 88%, transparent); max-width: calc(100% - 90px); }
 .regla { display: flex; height: 6px; margin-bottom: 3px; border: 1px solid var(--tinta); }
 .regla i { flex: 1; }
 .regla i:nth-child(odd) { background: var(--tinta); }
@@ -234,11 +235,15 @@ progress { width: 100%; height: 14px; accent-color: var(--acento); }
 .tostadas .error { background: #a81e0f; font-weight: 400; }
 .tostadas button { min-height: 40px; background: none; border: 0; padding: 0 10px; font-weight: 700; color: inherit; }
 
+.registro li { display: grid; padding: 7px 0 7px 10px; border-bottom: 1px solid var(--linea); border-left: 4px solid transparent; font-size: 14px; overflow-wrap: anywhere; }
+.registro .aviso { border-left-color: var(--alto); }
+.registro .error { border-left-color: var(--error); font-weight: 400; color: inherit; }
+
 /* Puesto de mando: panel lateral en pantallas anchas. */
 @media (min-width: 900px) {
   .panel { inset: 106px auto calc(var(--barra-inf) + 12px) 12px; width: 392px; display: flex; flex-direction: column; justify-content: flex-start; pointer-events: none; }
   .hoja, .hoja.alta { max-height: 100%; border-radius: 12px; pointer-events: auto; }
-  .escala { left: 416px; }
+  .escala { left: 416px; bottom: calc(var(--barra-inf) + 8px); }
   .app:not(.con-hoja) .escala { left: 12px; }
   .barra { display: flex; justify-content: space-between; flex-wrap: wrap; }
   .operacion-actual { border: 0; align-items: center; }

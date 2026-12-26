@@ -44,3 +44,6 @@ export interface PatternGeometry {
 export interface MapSource {
   id: string; name: string; kind: 'dem' | 'raster'; minzoom: number; maxzoom: number; attribution: string; bulk: boolean; bounds?: number[];
 }
+
+export type LogLevel = 'info' | 'aviso' | 'error';
+export interface LogEntry { t: number; level: LogLevel; area: string; text: string }

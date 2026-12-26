@@ -1,5 +1,6 @@
 use anyhow::{ensure, Context, Result};
 use std::{env, path::{Path, PathBuf}};
+use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
 fn var(k: &str, def: &str) -> String {
     env::var(k).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| def.into())
@@ -29,11 +30,13 @@ fn team_key(data: &Path) -> Result<String> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
     let data = PathBuf::from(var("RANAV_DATOS", "data"));
     std::fs::create_dir_all(&data).with_context(|| format!("no se puede crear {}", data.display()))?;
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with(fmt::layer())
+        .with(fmt::layer().with_ansi(false).with_target(false).with_writer(ranav_server::logs::appender(&data)?))
+        .init();
     let addr = var("RANAV_DIRECCION", "127.0.0.1:8080");
     let app = ranav_server::router(ranav_server::Config {
         team_key: team_key(&data)?,
@@ -42,7 +45,7 @@ async fn main() -> Result<()> {
         data,
     })?;
     let listener = tokio::net::TcpListener::bind(&addr).await.with_context(|| format!("no se puede escuchar en {addr}"))?;
-    tracing::info!("RAnav en http://{addr}");
+    tracing::info!("RAnav {} en http://{addr}", env!("CARGO_PKG_VERSION"));
     axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
     Ok(())
 }

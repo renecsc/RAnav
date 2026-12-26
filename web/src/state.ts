@@ -1,6 +1,7 @@
 import { computed, effect, signal } from '@preact/signals';
 import { formatAll, norths } from './core';
 import * as db from './db';
+import { log } from './log';
 import type { Entity, Kind, MapSource, Pattern, Payload, Pos } from './types';
 
 // ---------- Ajustes del dispositivo ----------
@@ -14,28 +15,16 @@ const DEFAULTS: Settings = {
   coord: 'utm', north: 'magnetico', mils: false, theme: 'sol', base: 'relieve', contours: true,
   grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false,
 };
-function readSettings(): Settings {
-  try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('ajustes') ?? '{}') };
-  } catch {
-    return DEFAULTS;
-  }
-}
-export const settings = signal<Settings>(readSettings());
+export const settings = signal<Settings>(DEFAULTS);
+db.keep('ajustes', settings, (v) => ({ ...DEFAULTS, ...(v as Partial<Settings>) }));
 export const setting = (p: Partial<Settings>) => { settings.value = { ...settings.value, ...p }; };
-effect(() => {
-  localStorage.setItem('ajustes', JSON.stringify(settings.value));
-  document.documentElement.dataset.theme = settings.value.theme;
-});
+effect(() => { document.documentElement.dataset.theme = settings.value.theme; });
 
 // ---------- Datos de la operación ----------
 
 export const ents = signal<Map<string, Entity>>(new Map());
-export const opId = signal<string | null>(localStorage.getItem('operacion'));
-effect(() => {
-  if (opId.value) localStorage.setItem('operacion', opId.value);
-  else localStorage.removeItem('operacion');
-});
+export const opId = signal<string | null>(null);
+db.keep('operacion', opId, (v) => v as string | null);
 export const operations = computed(() =>
   [...ents.value.values()].filter((e) => !e.deleted && e.data.kind === 'operation').sort((a, b) => b.data.created_at - a.data.created_at));
 export const operation = computed(() => operations.value.find((o) => o.id === opId.value));
@@ -52,6 +41,7 @@ export let onLocalChange = () => {};
 export const setOnLocalChange = (f: () => void) => { onLocalChange = f; };
 
 export async function loadLocal() {
+  await db.restore();
   ents.value = new Map((await db.allEntities()).map((e) => [e.id, e]));
 }
 
@@ -78,6 +68,7 @@ export async function put(data: Payload, id: string = crypto.randomUUID(), op?: 
     toast(`No se pudo guardar en el teléfono: ${msg(e)}`, 'error');
     throw e;
   }
+  log('info', 'datos', `${prev ? 'Edita' : 'Crea'} ${data.kind} ${id.slice(0, 8)}`);
   onLocalChange();
   return id;
 }
@@ -88,6 +79,7 @@ export async function remove(id: string) {
   const e = ents.value.get(id);
   if (!e) return;
   await merge([{ ...e, deleted: true, updated_at: stamp(e), dirty: true, error: undefined }]);
+  log('info', 'datos', `Elimina ${e.data.kind} ${id.slice(0, 8)}`);
   onLocalChange();
 }
 
@@ -96,7 +88,7 @@ export async function remove(id: string) {
 export type Panel =
   | { t: 'menu' } | { t: 'ops' } | { t: 'list' } | { t: 'detail'; id: string } | { t: 'search'; id?: string; pattern?: Pattern }
   | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'offline' } | { t: 'chart' }
-  | { t: 'settings' } | { t: 'layers' } | { t: 'login' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
+  | { t: 'settings' } | { t: 'layers' } | { t: 'login' } | { t: 'logs' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
 export const panel = signal<Panel | null>(null);
 export const mapSources = signal<MapSource[]>([]);
 
@@ -104,6 +96,7 @@ export interface Toast { id: number; text: string; kind: 'info' | 'error'; actio
 export const toasts = signal<Toast[]>([]);
 let tid = 0;
 export function toast(text: string, kind: Toast['kind'] = 'info', action?: Toast['action']) {
+  if (kind === 'error') log('error', 'aviso', text);
   const t = { id: ++tid, text, kind, action };
   toasts.value = [...toasts.value.slice(-2), t];
   setTimeout(() => dismiss(t.id), action ? 9000 : kind === 'error' ? 7000 : 3500);

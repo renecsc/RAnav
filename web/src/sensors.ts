@@ -2,6 +2,7 @@
 import { effect, signal } from '@preact/signals';
 import { leg, norths } from './core';
 import * as db from './db';
+import { log } from './log';
 import { ents, msg, opId, put, settings, target, toast } from './state';
 import type { Pos, Track } from './types';
 
@@ -11,16 +12,30 @@ export const fix = signal<(Pos & { t: number }) | null>(null);
 export const gpsError = signal<string | null>(null);
 let watch: number | null = null;
 
+let weak = false;
+/** Anota los cambios de estado del GPS, no cada lectura. */
+function logFix(t: number, acc: number) {
+  const prev = fix.value;
+  if (!prev) log('info', 'gps', `Primera lectura, ± ${Math.round(acc)} m`);
+  else if (t - prev.t > 60_000) log('aviso', 'gps', `Vuelve tras ${Math.round((t - prev.t) / 1000)} s sin lecturas, ± ${Math.round(acc)} m`);
+  if (weak !== acc > MAX_ACC_M) {
+    weak = !weak;
+    log(weak ? 'aviso' : 'info', 'gps', weak ? `Exactitud baja: ± ${Math.round(acc)} m, el recorrido no se graba` : `Exactitud recuperada: ± ${Math.round(acc)} m`);
+  }
+}
+
 export function startGps() {
   if (watch !== null) return;
   if (!('geolocation' in navigator) || !isSecureContext) {
     gpsError.value = 'El GPS requiere abrir la app con HTTPS';
+    log('error', 'gps', 'No disponible: falta HTTPS o el navegador no lo ofrece');
     return;
   }
   watch = navigator.geolocation.watchPosition(
     (p) => {
-      gpsError.value = null;
       const c = p.coords;
+      logFix(p.timestamp, c.accuracy);
+      gpsError.value = null;
       const f = {
         lat: c.latitude, lon: c.longitude, t: Math.round(p.timestamp), acc: Math.round(c.accuracy),
         ...(c.altitude != null ? { ele: Math.round(c.altitude * 10) / 10 } : {}),
@@ -29,6 +44,7 @@ export function startGps() {
       void onFix(f);
     },
     (e) => {
+      if (!gpsError.value) log(e.code === e.PERMISSION_DENIED ? 'error' : 'aviso', 'gps', `Sin lectura: código ${e.code}, ${['', 'permiso denegado', 'posición no disponible', 'tiempo agotado'][e.code]}`);
       gpsError.value = e.code === e.PERMISSION_DENIED ? 'Permiso de ubicación denegado' : 'Buscando señal GPS…';
     },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
@@ -154,6 +170,7 @@ export async function startRecording() {
   livePoints.value = [];
   lastFlush = now;
   recording.value = r;
+  log('info', 'recorrido', 'Comienza la grabación');
   if (freshFix()) await onFix(freshFix()!);
 }
 
@@ -162,6 +179,7 @@ export async function stopRecording(): Promise<string | null> {
   if (!r) return null;
   const has = livePoints.value.some((s) => s.length > 1);
   if (has) await flush();
+  log('info', 'recorrido', `Termina la grabación: ${livePoints.value.flat().length} puntos en ${livePoints.value.length} tramos${has ? '' : ', sin movimiento'}`);
   recording.value = null;
   livePoints.value = [];
   await db.kvSet('grabando', null);
@@ -178,6 +196,7 @@ export async function resumeRecording() {
   livePoints.value = segs.filter(Boolean);
   recording.value = r;
   startGps();
+  log('aviso', 'recorrido', `Se retoma tras un cierre, con ${livePoints.value.flat().length} puntos guardados`);
   toast('Se retomó la grabación del recorrido');
 }
 
@@ -205,8 +224,12 @@ async function keepAwake() {
   try {
     if (want && !document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock?.request('screen') ?? null;
     if (!want && lock) { await lock.release(); lock = null; }
-  } catch { /* batería baja: el sistema puede negarlo */ }
+  } catch (e) {
+    // Con batería baja el sistema puede negarlo.
+    log('aviso', 'pantalla', `No se pudo mantener encendida: ${msg(e)}`);
+  }
 }
+effect(() => { if (compassState.value !== 'apagada') log(compassState.value === 'activa' ? 'info' : 'aviso', 'brújula', compassState.value); });
 effect(() => { void recording.value; void target.value; void keepAwake(); });
 document.addEventListener('visibilitychange', () => {
   void keepAwake();

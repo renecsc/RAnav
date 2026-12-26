@@ -1,6 +1,7 @@
 //! Servidor de RAnav: sincroniza los teléfonos del equipo y sirve mapas.
 
 pub mod db;
+pub mod logs;
 pub mod tiles;
 
 use anyhow::Context;
@@ -112,9 +113,11 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/archivos/{id}", get(get_blob).put(put_blob).layer(DefaultBodyLimit::max(64 << 20)))
         .route("/api/operaciones/{id}/exportar/{format}", get(export_op))
         .route("/api/mapas", get(list_maps).post(upload_map).layer(DefaultBodyLimit::disable()))
+        .route("/api/registro", get(server_log))
         .route("/api/{*rest}", get(|| async { ApiError::new(StatusCode::NOT_FOUND, "No existe") }))
         .route("/teselas/{source}/{z}/{x}/{y}", get(tile))
         .with_state(app)
+        .layer(axum::middleware::from_fn(logs::requests))
         .fallback_service(site)
         .layer(RequestDecompressionLayer::new())
         .layer(CompressionLayer::new())
@@ -201,7 +204,12 @@ struct SyncReq {
 }
 
 async fn sync(State(app): State<Shared>, User(name): User, Json(r): Json<SyncReq>) -> Res<Json<db::SyncResult>> {
-    Ok(Json(app.db(move |c| db::sync(c, &name, r.server_id.as_deref(), r.cursor, r.changes, now())).await?))
+    let sent = r.changes.len();
+    let res = app.db(move |c| db::sync(c, &name, r.server_id.as_deref(), r.cursor, r.changes, now())).await?;
+    if sent > 0 || !res.changes.is_empty() {
+        tracing::info!("sincronización: {sent} recibidos, {} entregados, {} rechazados", res.changes.len(), res.rejected.len());
+    }
+    Ok(Json(res))
 }
 
 fn blob_path(app: &App, id: &str) -> Res<PathBuf> {
@@ -259,6 +267,11 @@ async fn export_op(State(app): State<Shared>, _: User, Path((id, format)): Path<
     let (bytes, mime) = r.map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, e.to_string()))?;
     let cd = format!("attachment; filename=\"ranav.{format}\"");
     Ok(([(header::CONTENT_TYPE, mime.to_string()), (header::CONTENT_DISPOSITION, cd)], bytes).into_response())
+}
+
+async fn server_log(State(app): State<Shared>, _: User) -> Res<Response> {
+    let text = tokio::task::spawn_blocking(move || logs::tail(&app.data)).await??;
+    Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
 }
 
 // ---------- Mapas ----------
