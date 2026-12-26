@@ -34,6 +34,11 @@ pub fn norths(lat: f64, lon: f64, alt: f64, time_ms: f64) -> R<String> {
 }
 
 #[wasm_bindgen]
+pub fn sky(lat: f64, lon: f64, midnight_ms: f64) -> R<String> {
+    to(&ranav_core::sky::sky(lat, lon, midnight_ms))
+}
+
+#[wasm_bindgen]
 pub fn leg(from_pos: &str, to_pos: &str, time_ms: f64) -> R<String> {
     to(&navigation::leg(&from(from_pos)?, &from(to_pos)?, time_ms))
 }

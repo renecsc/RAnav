@@ -43,6 +43,7 @@ export const Menu = () => (
       <Row icon="ruta" title="Crear ruta" onClick={needOp(newRoute)} />
       <Row icon="area" title="Crear área" onClick={needOp(newArea)} />
       <Row icon="medir" title="Medir" onClick={() => { panel.value = null; startDraw({ mode: 'linea', title: 'Medir distancia', done: () => {} }); }} />
+      <Row icon="parcial" title="Clima" sub="Pronóstico, horas de luz y mapa del tiempo" onClick={open({ t: 'weather' })} />
       <Row icon="brujula" title="Brújula" onClick={open({ t: 'compass' })} />
       <Row icon="coordenadas" title="Coordenadas" onClick={open({ t: 'coords' })} />
       <Row icon="triangular" title="Triangular" onClick={open({ t: 'triangulate' })} />

@@ -10,6 +10,7 @@ const J = JSON.stringify;
 export interface Formatted { id: string; label: string; text: string }
 export interface Parsed { lat: number; lon: number; detected: string; precision_m: number; warnings: string[] }
 export interface Norths { declination: number; convergence: number; model_valid: boolean; zone: number }
+export interface Sky { dawn: number | null; sunrise: number | null; noon: number; sunset: number | null; dusk: number | null; moon: number; waxing: boolean }
 export interface Leg { distance_m: number; true_bearing: number; magnetic_bearing: number; grid_bearing: number; back_bearing: number }
 export interface Stats {
   distance_m: number; ascent_m: number; descent_m: number; min_ele: number | null; max_ele: number | null;
@@ -22,6 +23,8 @@ export interface PhotoMeta { lat: number | null; lon: number | null; ele: number
 export const parseCoord = (t: string, datum = 'wgs84', zone = 19): Parsed => JSON.parse(w.parse_coord(t, J({ datum, zone })));
 export const formatAll = (p: Pos, zone?: number): Formatted[] => JSON.parse(w.format_coord(p.lat, p.lon, zone));
 export const norths = (p: Pos, t = Date.now()): Norths => JSON.parse(w.norths(p.lat, p.lon, p.ele ?? 0, t));
+/** Horas de luz del día local que contiene `t`. */
+export const sky = (p: Pos, t: number): Sky => JSON.parse(w.sky(p.lat, p.lon, new Date(t).setHours(0, 0, 0, 0)));
 export const leg = (a: Pos, b: Pos): Leg => JSON.parse(w.leg(J(a), J(b), Date.now()));
 export const project = (p: Pos, bearing: number, m: number): Pos => JSON.parse(w.project(J(p), bearing, m));
 export const intersect = (a: Pos, ba: number, b: Pos, bb: number): { pos: Pos; cut_angle: number; warnings: string[] } =>

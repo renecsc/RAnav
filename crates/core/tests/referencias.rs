@@ -2,7 +2,7 @@
 //! (Shapely, PROJ y Pillow, ver tools/generar_patrones.py) y con fórmulas cerradas.
 
 use ranav_core::{
-    calibrate, coords::{self, ParseOptions}, datum::{Datum, WGS84}, dem, export, geodesy, geomag, grid, import, model::*, navigation, patterns, photo, utm,
+    calibrate, coords::{self, ParseOptions}, datum::{Datum, WGS84}, dem, export, geodesy, geomag, grid, import, model::*, navigation, patterns, photo, sky, utm,
 };
 use serde_json::{json, Value};
 use std::f64::consts::PI;
@@ -471,4 +471,25 @@ fn valida_lo_que_llega_por_la_red() {
     assert!(chart(3).is_err() && chart(5).is_err() && chart(4).is_ok());
     assert!(v(json!({"kind":"waypoint","name":"x".repeat(201),"pos":{"lat":-35,"lon":-71},"created_at":1})).is_err());
     assert!(v(json!({"kind":"waypoint","name":"x","pos":{"lat":-91,"lon":-71},"created_at":1})).is_err());
+}
+
+/// Contra PyEphem (tools/generar_cielo.py): 6 lugares, de Arica a la Antártica, y 9 fechas.
+#[test]
+fn horas_de_luz_y_luna() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("data/cielo.json")).unwrap();
+    assert_eq!(cases.len(), 54);
+    for c in &cases {
+        let s = sky::sky(f(&c["lat"]), f(&c["lon"]), f(&c["medianoche"]));
+        for (name, ours) in [("alba", s.dawn), ("salida", s.sunrise), ("mediodia", Some(s.noon)), ("puesta", s.sunset), ("ocaso", s.dusk)] {
+            assert_eq!(ours.is_some(), !c[name].is_null(), "{name} {c}");
+            if let Some(t) = ours {
+                assert!((t - f(&c[name])).abs() < 60_000.0, "{name}: {} s, {c}", (t - f(&c[name])) / 1000.0);
+            }
+        }
+        assert!((s.moon - f(&c["luna"])).abs() < 0.01, "luna {} {c}", s.moon);
+        // A menos de medio día de la luna nueva o llena el sentido no se distingue.
+        if (0.01..0.99).contains(&s.moon) {
+            assert_eq!(s.waxing, c["creciente"].as_bool().unwrap(), "{c}");
+        }
+    }
 }

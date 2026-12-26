@@ -103,7 +103,152 @@ async function pages() {
   return { url: `http://localhost:${site.address().port}/RAnav/`, missing, close: () => { site.closeAllConnections(); site.close(); } };
 }
 
+// Tiempo inventado para probar la interfaz con valores conocidos; clima-real.mjs prueba el servicio verdadero.
+// Las horas se cuentan desde la hora en punto en curso. Viento del suroeste en todas partes; lluvia al este de 71,1° O.
+const HOUR = 3600_000;
+function fakeWeather(url, start) {
+  const q = new URL(url).searchParams;
+  const names = q.get('hourly').split(',');
+  const lats = q.get('latitude').split(','), lons = q.get('longitude').split(',').map(Number);
+  const total = Number(q.get('forecast_hours')) + Number(q.get('past_hours'));
+  const calm = { temperature_2m: 8.2, apparent_temperature: 3.4, relative_humidity_2m: 71, precipitation_probability: 5, snowfall: 0, weather_code: 3, cloud_cover: 90, visibility: 24000, wind_direction_10m: 225, wind_gusts_10m: 45, freezing_level_height: 3200, pressure_msl: 1012, is_day: 1, precipitation: 0, wind_speed_10m: 30 };
+  const special = { '-2': { pressure_msl: 1016 }, 3: { weather_code: 95, precipitation: 6.4, wind_gusts_10m: 62 }, 5: { snowfall: 1.2, freezing_level_height: 1100, visibility: 400, temperature_2m: -1 } };
+  const all = lats.map((_, k) => {
+    const hourly = { time: [] };
+    for (const n of names) hourly[n] = [];
+    for (let i = 0; i < total; i++) {
+      const h = i - Number(q.get('past_hours'));
+      hourly.time.push((start + h * HOUR) / 1000);
+      const v = lats.length === 1 ? { ...calm, ...special[h] } : { ...calm, precipitation: lons[k] > -71.1 ? 6.4 : 0 };
+      for (const n of names) hourly[n].push(v[n]);
+    }
+    return { latitude: Number(lats[k]), longitude: lons[k], elevation: Number(q.get('elevation')), hourly };
+  });
+  return all.length === 1 ? all[0] : all;
+}
+
 const scenarios = {
+  async clima(log) {
+    const ctx = await browser.newContext(profile('Rosa', { reducedMotion: 'no-preference' }));
+    // Anota cada trazo de las partículas: la dirección dibujada se compara con la pedida.
+    await ctx.addInitScript(() => {
+      window.__trazos = [];
+      const { moveTo, lineTo } = CanvasRenderingContext2D.prototype;
+      let from;
+      CanvasRenderingContext2D.prototype.moveTo = function (x, y) { from = [x, y]; moveTo.call(this, x, y); };
+      CanvasRenderingContext2D.prototype.lineTo = function (x, y) { if (this.canvas.className === 'aire' && window.__trazos.length < 5000) window.__trazos.push([x - from[0], y - from[1]]); lineTo.call(this, x, y); };
+    });
+    const start = Math.floor(Date.now() / HOUR) * HOUR;
+    const asked = [];
+    let quota = false;
+    let online = true;
+    await ctx.route('https://api.open-meteo.com/**', (r) => {
+      if (!online) return r.abort('internetdisconnected');
+      asked.push(r.request().url());
+      return quota ? r.fulfill({ status: 429, json: { error: true, reason: 'Daily API request limit exceeded.' }, headers: { 'access-control-allow-origin': '*' } })
+        : r.fulfill({ json: fakeWeather(r.request().url(), start), headers: { 'access-control-allow-origin': '*' } });
+    });
+    const p = await page(ctx, 'Rosa', log);
+    await p.goto(BASE);
+    await p.enter();
+    await operate(p, 'Op Clima');
+    await p.waitForTimeout(1500);
+    await p.btn('Clima').click();
+    await p.locator('.ahora').waitFor();
+    const at = (h) => new Date(start + h * HOUR);
+    const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const since = (h) => `Desde ${at(h).toDateString() === new Date().toDateString() ? 'las' : 'mañana a las'} ${hhmm(at(h))}`;
+    assert.equal(await p.locator('.ahora').textContent(), '8°Nublado · sensación 3°30km/h del SO · ráfagas 45');
+    assert.deepEqual(await p.locator('.avisos li').allTextContents(), [
+      `${since(3)}: tormenta eléctrica. Evita filos, cumbres y árboles aislados`,
+      `${since(3)}: ráfagas de hasta 62 km/h a las ${hhmm(at(3))}`,
+      `${since(5)}: nieve, hasta 1,2 cm por hora a las ${hhmm(at(5))}`,
+      `${since(3)}: lluvia de hasta 6,4 mm por hora a las ${hhmm(at(3))}`,
+      `${since(5)}: visibilidad reducida a 400 m a las ${hhmm(at(5))}`,
+      `${since(5)}: bajo 0 °C a tu altura. Isoterma en 1.100 m a las ${hhmm(at(5))}`,
+    ]);
+    assert.equal(await p.fact('Presión a nivel del mar'), '1.012 hPa · baja 4,0 en 3 h');
+    assert.match(await p.fact('Isoterma 0 °C'), /^3\.200 m \(sobre este lugar\)$/);
+    assert.match(await p.fact('Se pone el sol'), /^\d\d:\d\d$/);
+    // Sale la posición redondeada, nunca la exacta.
+    const one = new URL(asked[0]).searchParams;
+    assert.equal(asked.length, 1);
+    assert.deepEqual([one.get('latitude'), one.get('longitude')], ['-36.02', '-71.20']);
+    assert.ok(Number(one.get('elevation')) > 1100, `altura del relieve: ${one.get('elevation')}`);
+    await p.shot('27-clima');
+    await p.locator('.dias').scrollIntoViewIfNeeded();
+    await p.getByRole('tab').nth(1).click();
+    assert.equal(await p.locator('.horas tbody tr').count(), 24);
+    await p.getByRole('tab').first().click();
+    await p.locator('.horas').scrollIntoViewIfNeeded();
+    await p.shot('28-clima-horas');
+
+    // Mapa: colores donde hay lluvia y partículas hacia donde sopla.
+    await p.locator('.hoja .cuerpo').evaluate((e) => { e.scrollTop = 0; });
+    await p.btn('Mapa del tiempo').click();
+    await p.locator('.leyenda').waitFor();
+    await p.waitForTimeout(1500);
+    // La mira está entre dos columnas de la cuadrícula: se interpola a mano desde los puntos pedidos.
+    const cols = [...new Set(new URL(asked[1]).searchParams.get('longitude').split(',').map(Number))].sort((a, b) => a - b);
+    const right = cols.find((c) => c > HOME.longitude), left = cols.findLast((c) => c <= HOME.longitude);
+    assert.ok(left <= -71.1 && right > -71.1, `${left} ${right}`);
+    const mm = (6.4 * (HOME.longitude - left)) / (right - left);
+    const rain = `Bajo la mira: ${mm.toFixed(1).replace('.', ',')} mm por hora`;
+    await p.locator('.tiempo').getByText(rain, { exact: true }).waitFor();
+    const pixels = async () => {
+      const png = (await p.screenshot({ scale: 'css' })).toString('base64');
+      return p.evaluate(async (b64) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const c = new OffscreenCanvas(img.width, img.height).getContext('2d');
+        c.drawImage(img, 0, 0);
+        return [0.2, 0.8].map((x) => [...c.getImageData(Math.round(img.width * x), Math.round(img.height * 0.34), 1, 1).data.slice(0, 3)]);
+      }, png);
+    };
+    const [west, east] = await pixels();
+    // 6,4 mm/h es naranjo (#ff9a2e): al este domina el rojo sobre el azul; al oeste no hay color encima.
+    assert.ok(east[0] - east[2] > 90, `este ${east}`);
+    assert.ok(west[0] - west[2] < 60, `oeste ${west}`);
+    await p.shot('29-mapa-lluvia');
+    await p.locator('.tiempo').getByRole('button', { name: 'Viento' }).click();
+    await p.locator('.tiempo').getByText('Bajo la mira: 30 km/h del SO, ráfagas 45').waitFor();
+    await p.waitForFunction(() => window.__trazos.length > 2000);
+    const [dx, dy] = await p.evaluate(() => window.__trazos.reduce(([a, b], [x, y]) => [a + x / window.__trazos.length, b + y / window.__trazos.length], [0, 0]));
+    assert.ok(dx > 0 && dy < 0 && Math.abs(dx + dy) < 0.05 * dx, `las partículas van hacia el noreste: ${dx}, ${dy}`);
+    await p.waitForTimeout(1200);
+    await p.shot('30-mapa-viento');
+    const grids = asked.slice(1);
+    assert.equal(grids.length, 1);
+    assert.ok(new URL(grids[0]).searchParams.get('latitude').split(',').length <= 96);
+    const label = () => p.locator('.tiempo p b').first().textContent();
+    const first = await label();
+    await p.btn('Reproducir').click();
+    await p.waitForFunction((t) => document.querySelector('.tiempo p b').textContent !== t, first);
+    await p.btn('Pausar').click();
+    assert.equal(asked.length, 2, 'reproducir no vuelve a consultar');
+    await p.btn('Cerrar mapa del tiempo').click();
+    await p.btn('Marcar').waitFor();
+
+    // Cuota agotada: lo dice y conserva lo guardado.
+    quota = true;
+    await p.btn('Clima').click();
+    await p.btn('Actualizar pronóstico').click();
+    await p.getByText(/límite gratuito.*Se muestra el pronóstico guardado/).waitFor();
+    assert.match(await p.locator('.ahora').textContent(), /^8°Nublado/);
+
+    // Sin señal, tras cerrar la app y ocho horas después: avisa la antigüedad.
+    await p.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+    await ctx.setOffline(true);
+    online = false; // las respuestas simuladas no pasan por la red: se cortan aparte
+    await p.clock.install({ time: start + 8 * HOUR + 60_000 });
+    await p.reload();
+    await p.btn('Clima').click();
+    await p.locator('.ahora').waitFor();
+    await p.getByText(/^Pronóstico de hace [78] h.*actualízalo cuando tengas señal$/).waitFor();
+    await p.btn('Mapa del tiempo').click();
+    await p.locator('.tiempo').getByText('Sin conexión con el servicio del clima. Se muestra lo último guardado.').waitFor();
+    await p.locator('.tiempo').getByText(rain).waitFor();
+    await p.shot('31-mapa-sin-senal');
+  },
   async sitio(log) {
     // GitHub Pages: sin servidor propio, en una subcarpeta y con mapas pedidos directo a sus fuentes.
     const site = await pages();
@@ -139,6 +284,25 @@ const scenarios = {
       await p.shut();
       await p.waitForTimeout(2500);
       await p.shot('24-sitio');
+
+      // Nubes: imágenes reales y recientes de la NASA.
+      const clouds = [];
+      p.on('response', (r) => { if (r.url().includes('GOES-East') && r.url().endsWith('.png')) clouds.push([r.status(), Date.parse(r.url().split('/').at(-5))]); });
+      await p.btn('Clima').click();
+      await p.btn('Mapa del tiempo').click();
+      await p.locator('.tiempo').getByRole('button', { name: 'Nubes' }).click();
+      await p.locator('.tiempo').getByText('Imagen real del satélite GOES').waitFor();
+      await p.waitForFunction(() => /^Satélite · .* · hace /.test(document.querySelector('.tiempo p b')?.textContent ?? ''), null, { timeout: 20_000 });
+      await p.waitForTimeout(5000);
+      const latest = clouds.filter(([s]) => s === 200).map(([, t]) => t);
+      assert.ok(latest.length > 0 && Date.now() - Math.max(...latest) < 3 * HOUR, JSON.stringify(clouds));
+      assert.equal(new Set(latest).size, 1, 'sin reproducir solo baja la última imagen');
+      await p.shot('32-mapa-nubes');
+      await p.btn('Reproducir').click();
+      await p.waitForTimeout(6000);
+      assert.ok(new Set(clouds.filter(([s]) => s === 200).map(([, t]) => t)).size >= 5, JSON.stringify(clouds));
+      await p.btn('Pausar').click();
+      await p.btn('Cerrar mapa del tiempo').click();
 
       // Satélite: se elige, cita la fuente y se descarga para usarlo sin señal.
       await p.btn('Capas del mapa').click();

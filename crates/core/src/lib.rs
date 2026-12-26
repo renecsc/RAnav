@@ -17,6 +17,7 @@ pub mod model;
 pub mod navigation;
 pub mod patterns;
 pub mod photo;
+pub mod sky;
 pub mod utm;
 
 #[derive(Debug, thiserror::Error)]

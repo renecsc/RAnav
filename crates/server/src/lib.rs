@@ -127,7 +127,7 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
         .layer(set(
             header::CONTENT_SECURITY_POLICY,
             "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; \
-             style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+             style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: https://api.open-meteo.com https://gibs.earthdata.nasa.gov; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
         )))
 }
 

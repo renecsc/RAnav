@@ -9,7 +9,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import * as core from './core';
 import { P, pinSvg } from './icons';
 import { fix, livePoints, trueHeading } from './sensors';
-import { bearingText, items, mapSources, ofKind, panel, preview, probe, settings, target } from './state';
+import { bearingText, items, mapSources, ofKind, panel, preview, probe, settings, target, weather } from './state';
 import { fetchBlob } from './sync';
 import type { Entity, PatternGeometry, Payload, Pos, Search } from './types';
 
@@ -447,6 +447,7 @@ export async function createMap(container: HTMLElement) {
   map.on('click', (e) => {
     const p = { lat: e.lngLat.lat, lon: e.lngLat.lng };
     if (draw.value) return addVertex(p);
+    if (weather.value) { map.easeTo({ center: ll(p) }); return; }
     const { x, y } = e.point;
     const hit = map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: CLICKABLE.filter((l) => map.getLayer(l)) }).find((f) => f.properties.id);
     if (hit) {

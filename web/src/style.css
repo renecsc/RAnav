@@ -21,6 +21,7 @@ h2, h3, p, dl, ul, ol, fieldset { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 [hidden] { display: none !important; }
 svg { flex: none; }
+a { color: var(--agua); }
 
 button, select, input, textarea { font: inherit; color: inherit; }
 button {
@@ -255,3 +256,37 @@ progress { width: 100%; height: 14px; accent-color: var(--acento); }
   .tostadas { top: 86px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Clima */
+.ahora { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.ahora p { display: grid; }
+.ahora p b { font-size: 30px; line-height: 1.15; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.ahora p span { font-size: 14px; color: var(--tinta2); }
+.veleta { fill: currentColor; }
+.luz { font-size: 18px; font-weight: 700; }
+.dias { display: flex; gap: 8px; overflow-x: auto; margin: 0 -14px; padding: 0 14px 4px; }
+.dias button { flex: none; font-size: 15px; }
+.dias button[aria-selected='true'] { background: var(--tinta); border-color: var(--tinta); color: var(--panel); font-weight: 700; }
+.horas { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.horas th, .horas td { padding: 8px 4px; border-bottom: 1px solid var(--linea); text-align: right; white-space: nowrap; }
+.horas th:first-child { text-align: left; padding-left: 0; }
+.horas thead th { font-size: 13px; font-weight: 400; color: var(--tinta2); padding-top: 0; }
+.horas td > span { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.horas small { font-size: 13px; margin-left: 5px; }
+.horas td > span small { margin-left: 0; }
+.horas .mal, .horas .mal small { color: var(--error); font-weight: 700; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.aire { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tiempo { gap: 8px; }
+.tiempo .error { display: block; min-height: 0; }
+.capas-tiempo, .linea { display: flex; align-items: center; gap: 6px; }
+.capas-tiempo button { flex: 1; padding: 0 6px; font-size: 15px; }
+.capas-tiempo .icono, .linea .icono { flex: none; width: 48px; }
+.capas-tiempo button[aria-pressed='true'] { background: var(--tinta); border-color: var(--tinta); color: var(--panel); font-weight: 700; }
+.linea input { flex: 1; min-height: 48px; }
+.dibujar .leyenda { display: flex; min-height: 0; align-items: end; }
+.leyenda span { flex: 1; font-size: 12px; font-variant-numeric: tabular-nums; }
+.leyenda i { display: block; height: 9px; }
+.leyenda span:last-child { text-align: right; }
+.dibujar .credito { display: block; min-height: 0; font-size: 12px; color: var(--tinta2); }

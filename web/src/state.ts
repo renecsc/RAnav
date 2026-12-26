@@ -88,8 +88,10 @@ export async function remove(id: string) {
 export type Panel =
   | { t: 'menu' } | { t: 'ops' } | { t: 'list' } | { t: 'detail'; id: string } | { t: 'search'; id?: string; pattern?: Pattern }
   | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'offline' } | { t: 'chart' }
-  | { t: 'settings' } | { t: 'layers' } | { t: 'login' } | { t: 'logs' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
+  | { t: 'settings' } | { t: 'layers' } | { t: 'login' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
 export const panel = signal<Panel | null>(null);
+/** Capa del mapa del tiempo, si está abierto. */
+export const weather = signal<'lluvia' | 'viento' | 'nubes' | null>(null);
 export const mapSources = signal<MapSource[]>([]);
 
 export interface Toast { id: number; text: string; kind: 'info' | 'error'; action?: { label: string; run: () => void } }

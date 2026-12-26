@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { area, leg, stats } from '../core';
+import { closeMap, startWeather } from '../clima';
 import { Icon } from '../icons';
 import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, refreshTiles, view } from '../map';
 import { fix, freshFix, gpsError, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
 import {
-  areaText, bearingText, coordLabel, dismiss, dist, fmtCoord, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts,
+  areaText, bearingText, coordLabel, dismiss, dist, fmtCoord, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
 } from '../state';
 import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
+import { Weather, WeatherBar } from './clima';
 import { Detail, navigate } from './detail';
 import { ChartForm, ExportImport, Offline } from './io';
 import { Logs } from './logs';
@@ -23,7 +25,7 @@ const guard = (f: () => unknown) => async () => { try { await f(); } catch (e) {
 export function App() {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    void createMap(box.current!).catch((e) => toast(`No se pudo iniciar el mapa: ${msg(e)}`, 'error'));
+    void createMap(box.current!).then(startWeather).catch((e) => toast(`No se pudo iniciar el mapa: ${msg(e)}`, 'error'));
     setOnReconnect(refreshTiles);
     startGps();
     if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
@@ -31,7 +33,7 @@ export function App() {
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
     addEventListener('ranav-atras', () => {
       if (draw.value) return;
-      if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else nativo?.minimizar();
+      if (weather.value) closeMap(); else if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else nativo?.minimizar();
     });
   }, []);
   // Los patrones se dibujan sin la hoja encima.
@@ -40,10 +42,10 @@ export function App() {
     <div class={`app${p ? ' con-hoja' : ''}`}>
       <div class="mapa" ref={box} />
       <TopBar />
-      {!draw.value && <MapButtons />}
-      <ScaleBar />
-      {draw.value && <Crosshair />}
-      {draw.value ? <DrawBar /> : <><Probe /><Actions /></>}
+      {!draw.value && !weather.value && <MapButtons />}
+      {!weather.value && <ScaleBar />}
+      {(draw.value || (weather.value && weather.value !== 'nubes')) && <Crosshair />}
+      {draw.value ? <DrawBar /> : weather.value ? <WeatherBar /> : <><Probe /><Actions /></>}
       {/* La hoja sigue montada al dibujar: no se pierde lo escrito en el formulario. */}
       <div class="panel" hidden={!!draw.value || !panel.value}><PanelView /></div>
       <Toasts />
@@ -71,6 +73,7 @@ function PanelView() {
     case 'layers': return <Layers />;
     case 'login': return <Login />;
     case 'logs': return <Logs />;
+    case 'weather': return <Weather />;
     case 'photo': return <PhotoForm key={p.files[0].name + p.files[0].size} files={p.files} waypoint={p.waypoint} at={p.at} heading={p.heading} />;
   }
 }
@@ -144,6 +147,7 @@ function MapButtons() {
         <svg width="28" height="28" viewBox="-14 -14 28 28" style={{ transform: `rotate(${-b}deg)` }} aria-hidden="true"><path d="M0-12L5 0H-5z" class="n" /><path d="M0 12L5 0H-5z" class="s" /></svg>
       </button>
       <button type="button" aria-label="Seguir mi posición" aria-pressed={follow.value !== 'no'} onClick={cycle}><Icon n={follow.value === 'rumbo' ? 'ir' : 'ubicar'} /></button>
+      <button type="button" aria-label="Clima" onClick={() => { probe.value = null; panel.value = { t: 'weather' }; }}><Icon n="parcial" /></button>
       <button type="button" aria-label="Capas del mapa" onClick={() => { panel.value = { t: 'layers' }; }}><Icon n="capas" /></button>
     </div>
   );
