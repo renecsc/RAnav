@@ -29,11 +29,15 @@ const tap = (re) => until(`botón ${re}`, () => {
 
 const good = readFileSync(process.argv[3]);
 const bad = Buffer.from(good); bad[bad.length >> 1] ^= 1; // un solo bit distinto
+const clock = () => new Date().toISOString().slice(11, 23);
+// Lo que anotó la propia app en Más → Registros, para saber qué hizo y cuándo.
+const journal = (q) => q.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result.map((e) => `  ${new Date(e.t).toISOString().slice(11, 23)} app: ${JSON.stringify(e)}`).join('\n')); }; }; }));
 let served = bad;
 let failures = 1; // señal que aún no llega: la primera consulta muere sin respuesta
 const asked = [];
 const site = createServer((q, r) => {
   asked.push(q.url);
+  console.log(`  ${clock()} el sitio recibe ${q.url}`);
   if (failures > 0) { failures--; q.socket.destroy(); return; }
   if (q.url === '/version.json') r.end(JSON.stringify({ codigo: 99, nombre: '9.9.9', novedades: 'Versión de prueba', bytes: good.length, sha256: createHash('sha256').update(good).digest('hex') }));
   else if (q.url.startsWith('/RAnav.apk')) r.end(served);
@@ -55,7 +59,7 @@ try {
   adb('emu', 'geo', 'fix', '-71.2', '-36.02', '1200');
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
   let p = await attach();
-  await p.getByText('Hay una versión nueva: 9.9.9').waitFor();
+  try { await p.getByText('Hay una versión nueva: 9.9.9').waitFor(); } finally { console.log(await journal(p)); }
   assert.ok(failures === 0 && asked.length === 2, `la primera consulta se corta y la app insiste sola: ${asked}`);
   step('avisa sola al abrir, aunque la primera consulta se corte');
   await p.getByLabel('Nueva operación').fill('Op Conservada');
