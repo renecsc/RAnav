@@ -7,8 +7,11 @@ const FILES = __FILES__;
 const REMOTE = __REMOTE__;
 // La app puede vivir en una subcarpeta, como en GitHub Pages.
 const HOME = new URL('./', self.location).href;
+// En la app de Android la interfaz ya viene en el teléfono: aquí solo se guardan mapas.
+const PACKED = self.location.hostname === 'appassets.androidplatform.net';
 
 self.addEventListener('install', (e) => {
+  if (PACKED) { self.skipWaiting(); return; }
   // 'reload' evita guardar una copia vieja desde la caché HTTP.
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
 });
@@ -45,7 +48,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(tile(e.request));
     return;
   }
-  if (!url.href.startsWith(HOME) || url.href.startsWith(`${HOME}api/`)) return;
+  if (PACKED || !url.href.startsWith(HOME) || url.href.startsWith(`${HOME}api/`)) return;
   const key = e.request.mode === 'navigate' ? HOME : e.request;
   e.respondWith(caches.open(SHELL).then((c) => c.match(key)).then((r) => r || fetch(e.request)));
 });

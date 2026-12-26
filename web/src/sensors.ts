@@ -3,6 +3,7 @@ import { effect, signal } from '@preact/signals';
 import { leg, norths } from './core';
 import * as db from './db';
 import { log } from './log';
+import { grabarNativo, nativo } from './nativo';
 import { ents, msg, opId, put, settings, target, toast } from './state';
 import type { Pos, Track } from './types';
 
@@ -130,17 +131,51 @@ let lastFlush = 0;
 
 const clean = ({ seg: _s, ...p }: Pos & { seg: number }): Pos => p;
 
+/** Decide si una lectura entra al recorrido y si abre un tramo nuevo. */
+function accept(last: Pos | undefined, p: Pos & { t: number }): 'sigue' | 'corta' | null {
+  if ((p.acc ?? 0) > MAX_ACC_M) return null;
+  if (!last) return 'corta';
+  const dt = p.t - (last.t ?? 0);
+  if (dt <= 0 || (dt < MAX_WAIT_MS && leg(last, p).distance_m < MIN_MOVE_M)) return null;
+  return dt > GAP_MS ? 'corta' : 'sigue';
+}
+
+/** Lecturas del servicio de Android ya incorporadas. */
+let taken = 0;
+/** Trae lo que el servicio grabó, también con la pantalla apagada o la app cerrada. */
+function collect() {
+  const r = recording.value;
+  if (!nativo || !r) return;
+  const segs = livePoints.value.slice();
+  if (segs.length) segs.push([...segs.pop()!]);
+  let changed = false;
+  for (;;) {
+    const list = JSON.parse(nativo.puntos(r.id, taken)) as [number, number, number, number, number | null][];
+    if (!list.length) break;
+    taken += list.length;
+    for (const [t, lat, lon, acc, ele] of list) {
+      const p = { lat, lon, t, acc: Math.round(acc), ...(ele != null ? { ele } : {}) };
+      const fits = accept(segs.at(-1)?.at(-1), p);
+      if (!fits) continue;
+      if (fits === 'corta') segs.push([p]); else segs.at(-1)!.push(p);
+      changed = true;
+    }
+  }
+  if (changed) livePoints.value = segs;
+}
+if (nativo) setInterval(() => {
+  if (!recording.value || document.hidden) return;
+  collect();
+  if (Date.now() - lastFlush > FLUSH_MS) void flush().catch((e) => toast(`El recorrido no se está guardando: ${msg(e)}`, 'error'));
+}, 1500);
+
 async function onFix(p: Pos & { t: number }) {
   advance(p);
-  if (!recording.value || (p.acc ?? 0) > MAX_ACC_M) return;
+  if (!recording.value || nativo) return;
   const segs = livePoints.value;
-  const last = segs.at(-1)?.at(-1);
-  if (last) {
-    const dt = p.t - (last.t ?? 0);
-    if (dt <= 0 || (dt < MAX_WAIT_MS && leg(last, p).distance_m < MIN_MOVE_M)) return;
-  }
-  const cut = !last || p.t - (last.t ?? 0) > GAP_MS;
-  livePoints.value = cut ? [...segs, [p]] : [...segs.slice(0, -1), [...segs.at(-1)!, p]];
+  const fits = accept(segs.at(-1)?.at(-1), p);
+  if (!fits) return;
+  livePoints.value = fits === 'corta' ? [...segs, [p]] : [...segs.slice(0, -1), [...segs.at(-1)!, p]];
   try {
     await db.liveAdd({ ...p, seg: livePoints.value.length - 1 });
     if (Date.now() - lastFlush > FLUSH_MS) await flush();
@@ -167,16 +202,22 @@ export async function startRecording() {
   const hhmm = new Date(now).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
   const r = { id: crypto.randomUUID(), op: opId.value, name: `${settings.value.name || 'Recorrido'} ${hhmm}`, since: now };
   await db.kvSet('grabando', r);
+  if (nativo) {
+    try { await grabarNativo(r.id); } catch (e) { await db.kvSet('grabando', null); log('error', 'recorrido', msg(e)); throw e; }
+  }
+  taken = 0;
   livePoints.value = [];
   lastFlush = now;
   recording.value = r;
   log('info', 'recorrido', 'Comienza la grabación');
-  if (freshFix()) await onFix(freshFix()!);
+  if (!nativo && freshFix()) await onFix(freshFix()!);
 }
 
 export async function stopRecording(): Promise<string | null> {
   const r = recording.value;
   if (!r) return null;
+  nativo?.detener();
+  collect();
   const has = livePoints.value.some((s) => s.length > 1);
   if (has) await flush();
   log('info', 'recorrido', `Termina la grabación: ${livePoints.value.flat().length} puntos en ${livePoints.value.length} tramos${has ? '' : ', sin movimiento'}`);
@@ -184,12 +225,25 @@ export async function stopRecording(): Promise<string | null> {
   livePoints.value = [];
   await db.kvSet('grabando', null);
   await db.liveClear();
+  nativo?.olvidar(r.id); // solo después de guardar la ficha
   return has ? r.id : null;
 }
 
 /** Tras un cierre inesperado retoma el recorrido en un tramo nuevo. */
 export async function resumeRecording() {
   const r = await db.kvGet<Recording>('grabando');
+  if (nativo) {
+    if (!r) { nativo.detener(); return; }
+    const running = nativo.activo() === r.id;
+    livePoints.value = [];
+    taken = 0;
+    recording.value = r;
+    collect();
+    startGps();
+    log(running ? 'info' : 'aviso', 'recorrido', `${running ? 'Sigue la grabación' : 'Se retoma la grabación'}, con ${livePoints.value.flat().length} puntos guardados`);
+    await grabarNativo(r.id);
+    return;
+  }
   if (!r) return;
   const segs: Pos[][] = [];
   for (const p of await db.liveAll()) (segs[p.seg] ??= []).push(clean(p));
@@ -220,6 +274,7 @@ function advance(p: Pos) {
 
 let lock: WakeLockSentinel | null = null;
 async function keepAwake() {
+  if (nativo) { nativo.pantalla(!!target.value); return; }
   const want = !!recording.value || !!target.value;
   try {
     if (want && !document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock?.request('screen') ?? null;
@@ -233,5 +288,6 @@ effect(() => { if (compassState.value !== 'apagada') log(compassState.value === 
 effect(() => { void recording.value; void target.value; void keepAwake(); });
 document.addEventListener('visibilitychange', () => {
   void keepAwake();
+  if (!document.hidden) collect();
   if (document.hidden && recording.value) void flush();
 });

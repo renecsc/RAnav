@@ -8,6 +8,7 @@ import {
   areaText, bearingText, CATEGORIES, categoryName, dist, ents, fmtCoord, hours, NORTH_NAME, num, ofKind, panel, patch, patternName, probe, remove, settings, STATUS,
   statusName, target, toast, when, type Of,
 } from '../state';
+import { nativo } from '../nativo';
 import type { Area, Entity, Kind, Payload, Photo, Pos, Route, Search, Status, Track, Waypoint } from '../types';
 import { Choice, CoordTable, Delete, Facts, Row, Select, Sheet, Text } from './bits';
 import { PhotoImg, takePhoto } from './photo';
@@ -48,7 +49,8 @@ export function navigate(name: string, points: Pos[]) {
 export async function share(name: string, p: Pos) {
   const text = `${name}\n${fmtCoord(p)}\n${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}\nhttps://www.google.com/maps?q=${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
   try {
-    if (navigator.share) await navigator.share({ text });
+    if (nativo) nativo.compartirTexto(text);
+    else if (navigator.share) await navigator.share({ text });
     else { await navigator.clipboard.writeText(text); toast('Ubicación copiada'); }
   } catch { /* cancelado por el usuario */ }
 }

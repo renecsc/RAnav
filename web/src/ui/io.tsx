@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { calibrate, exportAs, importFile, parseCoord, type Calibration } from '../core';
 import * as db from '../db';
-import { download, shareFile, toFile } from '../files';
+import { CAN_SHARE, download, shareFile, toFile } from '../files';
 import { log } from '../log';
 import { Icon } from '../icons';
 import { fit, mapBounds, pointsOf, view } from '../map';
@@ -73,7 +73,7 @@ export function ExportImport() {
           <ul class="exportes">{FORMATS.map(([f, n, d]) => (
             <li key={f}><span><b>{n}</b><small>{d}</small></span>
               <button type="button" class="icono" disabled={!!busy} aria-label={`Descargar ${n}`} onClick={() => run(f, false)}><Icon n="descarga" /></button>
-              {'canShare' in navigator && <button type="button" class="icono" disabled={!!busy} aria-label={`Compartir ${n}`} onClick={() => run(f, true)}><Icon n="compartir" /></button>}
+              {CAN_SHARE && <button type="button" class="icono" disabled={!!busy} aria-label={`Compartir ${n}`} onClick={() => run(f, true)}><Icon n="compartir" /></button>}
             </li>))}</ul>
         </>}
         <h3>Importar</h3>

@@ -4,6 +4,7 @@ import { shareFile, download, toFile } from '../files';
 import { Icon } from '../icons';
 import { log, logText } from '../log';
 import { compassState, fix, gpsError, recording } from '../sensors';
+import { nativo } from '../nativo';
 import { ents, msg, num, pending, settings, toast } from '../state';
 import { pendingPhotos, serverLog, session, syncText } from '../sync';
 import type { LogEntry } from '../types';
@@ -22,6 +23,7 @@ async function state(): Promise<[string, string][]> {
     ['GPS', fix.value ? `± ${fix.value.acc} m hace ${Math.round((Date.now() - fix.value.t) / 1000)} s` : gpsError.value ?? 'sin lectura'],
     ['Brújula', compassState.value],
     ['Grabando', recording.value ? 'sí' : 'no'],
+    ...(nativo ? [['App Android', `${nativo.version()}, batería ${nativo.sinRestriccion() ? 'sin restricción' : 'restringida'}`] as [string, string]] : []),
     ['Mapa', `${settings.value.base}, curvas ${settings.value.contours ? 'sí' : 'no'}`],
     ['Almacenamiento', q ? `${num((q.usage ?? 0) / 1e6)} MB de ${num((q.quota ?? 0) / 1e6)} MB, protegido: ${(await navigator.storage.persisted()) ? 'sí' : 'no'}` : 'desconocido'],
     ['Modo sin señal', navigator.serviceWorker?.controller ? 'activo' : 'inactivo'],

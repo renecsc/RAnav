@@ -1,14 +1,17 @@
 // Service worker: la app abre completa sin señal y las teselas vistas o
 // descargadas quedan disponibles. El build completa la versión y la lista.
-const SHELL = 'ranav-app-59f0eff4e6b6';
+const SHELL = 'ranav-app-aeac64ddec39';
 const TILES = 'ranav-teselas';
-const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-CeAkaLcs.js","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/index-CdG3zCc-.css","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/ranav_wasm_bg-BK_hsmGp.wasm"];
+const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-CPZ61Kbn.js","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/index-CdG3zCc-.css","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/ranav_wasm_bg-BK_hsmGp.wasm"];
 // Sin servidor propio, los mapas llegan directo de estas fuentes.
 const REMOTE = ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/","https://tile.opentopomap.org/","https://tile.openstreetmap.org/"];
 // La app puede vivir en una subcarpeta, como en GitHub Pages.
 const HOME = new URL('./', self.location).href;
+// En la app de Android la interfaz ya viene en el teléfono: aquí solo se guardan mapas.
+const PACKED = self.location.hostname === 'appassets.androidplatform.net';
 
 self.addEventListener('install', (e) => {
+  if (PACKED) { self.skipWaiting(); return; }
   // 'reload' evita guardar una copia vieja desde la caché HTTP.
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
 });
@@ -45,7 +48,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(tile(e.request));
     return;
   }
-  if (!url.href.startsWith(HOME) || url.href.startsWith(`${HOME}api/`)) return;
+  if (PACKED || !url.href.startsWith(HOME) || url.href.startsWith(`${HOME}api/`)) return;
   const key = e.request.mode === 'navigate' ? HOME : e.request;
   e.respondWith(caches.open(SHELL).then((c) => c.match(key)).then((r) => r || fetch(e.request)));
 });

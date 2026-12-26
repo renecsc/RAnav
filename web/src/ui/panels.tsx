@@ -1,9 +1,10 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../icons';
 import { fit, pickLine, pointsOf, startDraw } from '../map';
 import {
   ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
 } from '../state';
+import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { login, logout, session, syncText } from '../sync';
 import type { Entity, Kind, Operation } from '../types';
@@ -140,6 +141,22 @@ export function Layers() {
 
 const COORDS = [['utm', 'UTM WGS84'], ['mgrs', 'MGRS'], ['dd', 'Grados decimales'], ['dm', 'Grados y minutos'], ['dms', 'Grados, minutos y segundos'], ['utm_psad56', 'UTM PSAD56 (cartas antiguas)'], ['utm_sad69', 'UTM SAD69 (cartas antiguas)']] as const;
 
+/** Algunas marcas cierran las apps en segundo plano si tienen la batería restringida. */
+function Background() {
+  const [free, setFree] = useState(nativo!.sinRestriccion());
+  useEffect(() => {
+    const f = () => setFree(nativo!.sinRestriccion());
+    addEventListener('focus', f);
+    document.addEventListener('visibilitychange', f);
+    return () => { removeEventListener('focus', f); document.removeEventListener('visibilitychange', f); };
+  }, []);
+  return <>
+    <h3>Grabar con la pantalla apagada</h3>
+    <p class="nota">{free ? 'Listo: el teléfono no restringe la batería de RAnav.' : 'El teléfono puede cerrar RAnav para ahorrar batería y cortar el recorrido.'}</p>
+    {!free && <button type="button" class="acento" onClick={() => nativo!.pedirSinRestriccion()}>Quitar la restricción de batería</button>}
+  </>;
+}
+
 export const Settings = () => {
   const s = settings.value;
   return (
@@ -148,6 +165,7 @@ export const Settings = () => {
       <Select label="Formato de coordenadas" value={s.coord} options={[...COORDS]} onChange={(coord) => setting({ coord })} />
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
       <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />
+      {nativo && <Background />}
       <h3>Equipo</h3>
       {SOLO ? <p class="nota">Esta versión no usa servidor: lo que registras queda solo en este teléfono. Para compartirlo o respaldarlo, usa Exportar.</p>
         : <p class="nota">{session.value ? `Conectado como ${session.value}. ` : ''}{syncText()}.</p>}

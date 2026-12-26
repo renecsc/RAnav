@@ -6,6 +6,7 @@ import { fix, freshFix, gpsError, livePoints, recording, startCompass, startGps,
 import {
   areaText, bearingText, coordLabel, dismiss, dist, fmtCoord, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts,
 } from '../state';
+import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Detail, navigate } from './detail';
@@ -27,6 +28,11 @@ export function App() {
     startGps();
     if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
     else if (!operation.value) panel.value = { t: 'ops' };
+    // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
+    addEventListener('ranav-atras', () => {
+      if (draw.value) return;
+      if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else nativo?.minimizar();
+    });
   }, []);
   // Los patrones se dibujan sin la hoja encima.
   const p = draw.value ? null : panel.value;
@@ -78,7 +84,7 @@ function TopBar() {
         <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'settings' } : { t: 'login' }; }}><i />{syncText()}</button>
       </div>
       {target.value ? <NavReadout /> : <PositionReadout />}
-      {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · mantén la pantalla encendida</p>}
+      {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
     </header>
   );
 }
@@ -216,7 +222,7 @@ function Actions() {
     if (p) await quickMark(p);
   });
   const toggle = need(async () => {
-    if (!rec) { await startRecording(); toast('Grabando recorrido. Mantén la app visible.'); return; }
+    if (!rec) { await startRecording(); toast(nativo ? 'Grabando recorrido. Sigue aunque apagues la pantalla.' : 'Grabando recorrido. Mantén la app visible.'); return; }
     const pts = livePoints.value.flat();
     const id = await stopRecording();
     if (id) { panel.value = { t: 'detail', id }; fit(pts); } else toast('Recorrido sin movimiento: no se guardó');
