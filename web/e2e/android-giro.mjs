@@ -55,8 +55,16 @@ try {
     assert.ok(gap(parseInt((await shown()).replace('Rumbo', '')), h) < 3, await shown());
     console.log(`✓ teléfono hacia ${h}° magnético: el mapa giró a ${b.toFixed(1)}° y la app muestra «${await shown()}»`);
   }
-  await btn('Norte fijo arriba').click();
+  await p.locator('.orientar').click();
+  await p.getByText('Mapa libre').waitFor();
+  const free = await turned();
   face(90);
+  await wait(6000);
+  assert.ok(gap(await turned(), free) < 0.1);
+  console.log(`✓ libre, el mapa no gira solo; la app muestra «${await shown()}»`);
+  await p.locator('.orientar').click();
+  await p.getByText('Norte fijo arriba', { exact: true }).waitFor();
+  face(200);
   await wait(6000);
   assert.equal(await turned(), 0);
   console.log(`✓ con el norte fijo el mapa no gira; la app muestra «${await shown()}»`);

@@ -116,6 +116,7 @@ try {
   await until('versión instalada', () => code() === 99, 90_000);
   step(`Android instaló la versión nueva: ${before} → ${code()}`);
 
+  await until('cierre de la versión anterior', () => p.isClosed()); // si no, la prueba se conectaría a su ventana
   await tap(/^(open|abrir)$/i); // como lo haría una persona: Android ya terminó de reemplazarla
   const check = async () => {
     p = await attach();

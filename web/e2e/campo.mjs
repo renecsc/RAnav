@@ -550,8 +550,8 @@ const scenarios = {
     await (await p.context().newCDPSession(p)).send('Emulation.setGeolocationOverride', { ...HOME, altitude: 1187.4 });
     await p.locator('.dato').getByText('1.187', { exact: true }).waitFor();
     assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo060° M');
-    await p.btn('Norte fijo arriba').click(); // las medidas que siguen comparan coordenadas este
-    await p.getByText('Norte fijo arriba', { exact: true }).waitFor();
+    // Las medidas que siguen comparan coordenadas este: con el norte fijo. De rumbo se pasa por libre.
+    for (const t of ['Mapa libre: muévelo y gíralo con los dedos', 'Norte fijo arriba']) { await p.locator('.orientar').click(); await p.getByText(t, { exact: true }).waitFor(); }
     // Cinta: lo que quede bajo el índice es el rumbo; la E está a la derecha, a la misma escala que los números.
     const marks = await p.locator('.cinta').evaluate((el) => {
       const c = el.getBoundingClientRect();
@@ -704,21 +704,54 @@ const scenarios = {
     assert.equal(await sight(), still);
     await p.btn('Cancelar').click();
     await reaches(230 + D);
-    // Norte fijo: no se mueve con el teléfono ni con los dedos, y se recuerda al volver a abrir.
+    // El sistema avisa una sola vez y calla, como cuando el teléfono se detiene: igual se llega al rumbo final.
     if (await p.locator('.hoja').isVisible()) await p.shut();
-    const lock = p.btn('Norte fijo arriba');
-    assert.equal(await lock.getAttribute('aria-pressed'), 'false');
+    await p.evaluate(() => { clearInterval(window.__sensor); window.__sensor = undefined; dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { absolute: true, alpha: 60, beta: 0, gamma: 0 })); });
+    await reaches(300 + D);
+    assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo300° M');
+    // Libre: no se mueve con el teléfono; gira y se arrastra con los dedos, y así queda al volver a abrir.
+    const lock = p.locator('.orientar');
+    const two = (type, a) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [1, -1].map((s, id) => ({ id, x: 200 + s * 70 * Math.cos(a), y: 420 + s * 70 * Math.sin(a) })) });
+    const twist = async () => { await two('touchStart', 0); for (let a = 0.1; a < 1.2; a += 0.1) await two('touchMove', a); await two('touchEnd'); await p.waitForTimeout(900); };
+    await p.btn('Seguir mi posición').click();
+    await p.waitForTimeout(600);
     await lock.click();
+    await p.getByText('Mapa libre: muévelo y gíralo con los dedos').waitFor();
+    assert.equal(await p.btn('Seguir mi posición').getAttribute('aria-pressed'), 'false');
+    const free = await turned();
+    assert.ok(gap(free, 300 + D) < 1.2, `al soltarlo queda como estaba, no en ${free}`);
+    await face(45);
+    await p.waitForTimeout(700);
+    assert.ok(gap(await turned(), free) < 0.01, 'libre, pero gira con el teléfono');
+    await twist();
+    const twisted = await turned();
+    assert.ok(gap(twisted, free) > 30, `los dedos lo giraron de ${free} a ${twisted}`);
+    const place = () => p.evaluate(() => JSON.parse(localStorage.getItem('vista')).c);
+    const c0 = await place();
+    await touch('touchStart', 200, 500);
+    for (let y = 490; y > 380; y -= 10) await touch('touchMove', 200, y);
+    await touch('touchEnd');
+    await p.waitForTimeout(1200);
+    const c1 = await place();
+    assert.ok(Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) > 0.0005, 'se arrastra');
+    await p.walk(HOME.latitude + 0.0003, HOME.longitude);
+    assert.deepEqual(await place(), c1, 'una posición nueva no lo mueve');
+    await p.shot('38-libre');
+    await p.reload();
+    await p.locator('.barra').getByText('Op Giro').waitFor();
+    await face(200);
+    await p.locator('.dato').getByText('200° M').waitFor();
+    await p.waitForTimeout(700);
+    assert.ok(gap(await turned(), twisted) < 0.1, `se abrió en ${await turned()} y estaba en ${twisted}`);
+    // Norte fijo: no se mueve con el teléfono ni con los dedos, y se recuerda al volver a abrir.
+    await lock.click();
+    await p.getByText('Norte fijo arriba', { exact: true }).waitFor();
     await reaches(0);
     await face(45);
     await p.waitForTimeout(700);
     assert.equal(await turned(), 0);
     assert.ok(gap(await upward(), 360 - C) < 0.7, 'el norte verdadero queda arriba');
-    const two = (type, a) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [1, -1].map((s, id) => ({ id, x: 200 + s * 70 * Math.cos(a), y: 420 + s * 70 * Math.sin(a) })) });
-    await two('touchStart', 0);
-    for (let a = 0.1; a < 1.2; a += 0.1) await two('touchMove', a);
-    await two('touchEnd');
-    await p.waitForTimeout(500);
+    await twist();
     assert.equal(await turned(), 0);
     await p.shot('37-norte-fijo');
     await p.reload();
@@ -727,16 +760,18 @@ const scenarios = {
     await p.locator('.dato').getByText('120° M').waitFor();
     await p.waitForTimeout(700);
     assert.equal(await turned(), 0);
-    assert.equal(await lock.getAttribute('aria-pressed'), 'true');
     await lock.click();
     await p.getByText('El mapa gira con tu rumbo').waitFor();
     await reaches(120 + D);
-    // Sin brújula lo dice y deja el norte arriba.
+    // Sin brújula queda libre, se puede fijar el norte y, si se pide el rumbo, lo dice.
     const q = await phone('Omar', log);
     await operate(q, 'Op Sin Brújula');
-    await q.btn('Norte fijo arriba').click();
-    await q.getByText(/no entrega lectura de brújula: el mapa no puede girar/).waitFor();
-    assert.equal(await q.btn('Norte fijo arriba').getAttribute('aria-pressed'), 'true');
+    assert.equal(await q.locator('.orientar').textContent(), 'Libre');
+    await q.locator('.orientar').click();
+    await q.getByText('Norte fijo arriba', { exact: true }).waitFor();
+    await q.locator('.orientar').click();
+    await q.getByText(/no entrega lectura de brújula: el mapa no puede seguir tu rumbo/).waitFor();
+    assert.equal(await q.locator('.orientar').textContent(), 'Libre');
   },
 
   async cartas(log) {
