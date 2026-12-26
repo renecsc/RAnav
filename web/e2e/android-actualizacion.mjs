@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
 import { _android } from 'playwright-core';
@@ -19,8 +19,9 @@ const until = async (what, f, ms = 40_000) => {
 };
 /** Toca un botón de una pantalla de Android, fuera de la app. */
 const tap = (re) => until(`botón ${re}`, () => {
-  try { sh('uiautomator dump /sdcard/v.xml'); } catch { return false; }
-  const n = sh('cat /sdcard/v.xml').match(/<node [^>]*>/g)?.find((x) => re.test(/ text="([^"]*)"/.exec(x)[1]) && x.includes('enabled="true"'));
+  let xml;
+  try { sh('uiautomator dump /sdcard/v.xml'); xml = sh('cat /sdcard/v.xml'); } catch { return false; } // pantalla a medio dibujar: se mira de nuevo
+  const n = xml.match(/<node [^>]*>/g)?.find((x) => re.test(/ text="([^"]*)"/.exec(x)[1]) && x.includes('enabled="true"'));
   if (!n) return false;
   const [x1, y1, x2, y2] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n).slice(1).map(Number);
   sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`);
@@ -111,6 +112,7 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e, asked);
+  try { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 })); } catch { /* sin captura */ }
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
   try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died' | grep -iE '${PKG}|webview|fatal|lowmemory' | tail -40`)); } catch { /* nada */ }
 }

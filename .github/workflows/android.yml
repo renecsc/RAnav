@@ -40,5 +40,10 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          ram-size: 4096M # con la memoria de fábrica Android cierra procesos del sistema
+          cores: 4
           disable-animations: true
           script: node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || 'android.mjs actual.apk' }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "falla-${{ matrix.api }}-${{ matrix.prueba }}", path: falla.png, if-no-files-found: ignore }
