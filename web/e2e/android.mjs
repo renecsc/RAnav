@@ -9,7 +9,7 @@ import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
 const START = [-36.02, -71.2];
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
+const adb = (...a) => execFileSync('adb', a, { timeout: 60_000, encoding: 'utf8' }).trim();
 const sh = (c) => adb('shell', c);
 const sent = [];
 const problems = [];

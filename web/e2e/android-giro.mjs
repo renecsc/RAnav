@@ -6,7 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }).trim();
+const adb = (...a) => execFileSync('adb', a, { timeout: 60_000, encoding: 'utf8', maxBuffer: 1e8 }).trim();
 const sh = (c) => adb('shell', c);
 const DECLINATION = 2.15; // WMM2025 en este lugar, calculada con pygeomag
 const gap = (a, b) => Math.abs(((a - b + 540) % 360) - 180);

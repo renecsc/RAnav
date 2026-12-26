@@ -9,7 +9,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
+const adb = (...a) => execFileSync('adb', a, { timeout: 60_000, encoding: 'utf8' }).trim();
 const sh = (c) => adb('shell', c);
 const step = (t) => console.log(`✓ ${t}`);
 const code = () => +(/versionCode=(\d+)/.exec(sh(`dumpsys package ${PKG}`))?.[1] ?? NaN); // mientras Android reemplaza la app, no figura
