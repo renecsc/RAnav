@@ -123,7 +123,7 @@ try {
   const missing = sent.map((s, i) => [i, Math.min(...pts.map((q) => meters(s, q)))]).filter(([, d]) => d > 3);
   console.log(`  posiciones enviadas ${sent.length} (${antes} antes del cierre), puntos guardados ${pts.length}, tramos ${track.length}`);
   const gaps = raw.slice(1).map((r, i) => (r[0] - raw[i][0]) / 1000);
-  console.log(`  lecturas crudas ${raw.length}, mayor pausa ${Math.max(...gaps)} s, posiciones que Android tardó en entregar [número, ms]: ${JSON.stringify(slow)}`);
+  console.log(`  lecturas crudas ${raw.length}, pausas de más de 1,5 s: ${JSON.stringify(gaps.filter((g) => g > 1.5))}, posiciones que Android tardó en entregar [número, ms]: ${JSON.stringify(slow)}`);
   assert.deepEqual(sent.map((s, i) => [i, s]).filter(([, s]) => !raw.some((r) => meters(s, [r[1], r[2]]) <= 3)), [], 'Android las entregó y el servicio no las guardó');
   assert.deepEqual(missing, [], 'posiciones que no quedaron en el recorrido [número, metros]');
   for (let i = 1; i < pts.length; i++) assert.ok(pts[i][0] >= pts[i - 1][0] - 1e-5, `retrocede en ${i}`);

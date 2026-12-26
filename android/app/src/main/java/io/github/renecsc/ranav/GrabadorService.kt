@@ -10,10 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -22,11 +20,14 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationListenerCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.core.location.LocationRequestCompat
 import java.text.DateFormat
 import java.util.Date
 
 /** Graba el GPS con la pantalla apagada o con otra app abierta. No depende de la interfaz. */
-class GrabadorService : Service(), LocationListener {
+class GrabadorService : Service(), LocationListenerCompat {
     private val reloj = Handler(Looper.getMainLooper())
     private var bloqueo: PowerManager.WakeLock? = null
     private val gps by lazy { getSystemService(LocationManager::class.java) }
@@ -59,7 +60,9 @@ class GrabadorService : Service(), LocationListener {
         if (bloqueo == null) bloqueo = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ranav:recorrido").apply { setReferenceCounted(false); acquire() }
         gps.removeUpdates(this)
-        gps.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+        // Con un mínimo entre lecturas, Android descarta las que se adelantan unas décimas: se piden todas.
+        val pedido = LocationRequestCompat.Builder(1000L).setMinUpdateIntervalMillis(0L).setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY).build()
+        LocationManagerCompat.requestLocationUpdates(gps, LocationManager.GPS_PROVIDER, pedido, this, Looper.getMainLooper())
         reloj.removeCallbacksAndMessages(null)
         refrescar()
     }
@@ -101,7 +104,6 @@ class GrabadorService : Service(), LocationListener {
     }
     override fun onProviderEnabled(p: String) = avisos.notify(AVISO, aviso(texto()))
     override fun onProviderDisabled(p: String) = avisos.notify(AVISO, aviso(texto()))
-    @Deprecated("Requerido hasta Android 10") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
 
     override fun onDestroy() {
         gps.removeUpdates(this)
