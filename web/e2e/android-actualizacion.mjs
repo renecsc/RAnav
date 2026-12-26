@@ -39,11 +39,12 @@ const journal = (q) => q.evaluate(() => new Promise((ok) => { const r = indexedD
 let served = bad;
 let failures = 1; // señal que aún no llega: la primera consulta muere sin respuesta
 const asked = [];
+let slow = 0; // señal lenta: cuánto demora la próxima revisión
 const site = createServer((q, r) => {
   asked.push(q.url);
   console.log(`  ${clock()} el sitio recibe ${q.url}`);
   if (failures > 0) { failures--; q.socket.destroy(); return; }
-  if (q.url === '/version.json') r.end(JSON.stringify({ codigo: 99, nombre: '9.9.9', novedades: 'Versión de prueba', bytes: good.length, sha256: createHash('sha256').update(good).digest('hex') }));
+  if (q.url === '/version.json') setTimeout((t) => r.end(t), slow, JSON.stringify({ codigo: 99, nombre: '9.9.9', novedades: 'Versión de prueba', bytes: good.length, sha256: createHash('sha256').update(good).digest('hex') }));
   else if (q.url.startsWith('/RAnav.apk')) r.end(served);
   else r.writeHead(404).end();
 });
@@ -101,7 +102,14 @@ try {
 
   await btn(p, 'Más').click();
   await p.locator('.fila', { hasText: 'Ajustes' }).click();
+  // El toque llega mientras una revisión con señal lenta sigue esperando respuesta: no se puede perder.
+  slow = 4000;
+  const checks = asked.length;
+  await p.evaluate(() => RanavNativo.buscarActualizacion());
+  await until('revisión en curso', () => asked.length > checks);
+  assert.ok(!asked.some((u) => u.includes('.apk')));
   await btn(p, 'Actualizar a la 9.9.9').click();
+  slow = 0;
   await p.getByText('El archivo llegó dañado o cambió').waitFor();
   assert.equal(sh(`run-as ${PKG} ls cache/salida`).includes('.apk'), false);
   assert.equal(code(), before);

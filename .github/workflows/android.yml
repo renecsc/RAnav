@@ -35,7 +35,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with:
+        id: primera
+        continue-on-error: true
+        with: &emulador
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
@@ -43,7 +45,16 @@ jobs:
           ram-size: 4096M # con la memoria de fábrica Android cierra procesos del sistema
           cores: 4
           disable-animations: true
-          script: node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || matrix.prueba == 'independiente' && 'android-independiente.mjs actual.apk' || matrix.prueba == 'giro' && 'android-giro.mjs actual.apk' || matrix.prueba == 'importar' && 'android-importar.mjs actual.apk' || 'android.mjs actual.apk' }}
+          avd-name: ${{ steps.primera.outcome == 'failure' && 'repuesto' || 'test' }}
+          # Si el emulador mismo murió, y solo entonces, se repite en uno nuevo. Con el emulador vivo, una falla es una falla.
+          script: rm -f caido; node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || matrix.prueba == 'independiente' && 'android-independiente.mjs actual.apk' || matrix.prueba == 'giro' && 'android-giro.mjs actual.apk' || matrix.prueba == 'importar' && 'android-importar.mjs actual.apk' || 'android.mjs actual.apk' }} || { timeout 60 adb shell true || touch caido; exit 1; }
+      - name: Decide si vale la primera corrida
+        id: juicio
+        if: steps.primera.outcome == 'failure'
+        run: test -f caido && echo '::warning::El emulador murió durante la prueba; se repite en uno nuevo'
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: steps.primera.outcome == 'failure'
+        with: *emulador
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "falla-${{ matrix.api }}-${{ matrix.prueba }}", path: falla.png, if-no-files-found: ignore }
