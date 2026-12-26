@@ -7,6 +7,7 @@
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 36 de 36 |
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
 | Jornada completa en teléfonos emulados | 10 de 10 escenarios, incluido el sitio de GitHub |
+| App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
@@ -43,6 +44,17 @@ Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
 | Búsquedas | Abanico: ángulo recorrido de 72° | Pasa | 72.00° con radio 199.99–200.00 m |
 | Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.049 m |
 | Búsquedas | Las tres búsquedas van también en el GPX | Pasa | Espiral 1, Abanico 1, Rastrillo 1, Sector A |
+
+## Grabación en segundo plano (Android)
+
+`web/e2e/android.mjs` instala la app, inyecta posiciones en el GPS del sistema y espera a que Android confirme cada entrega. Recorre 85 posiciones: 75 s con la pantalla apagada, con otra app abierta, en reposo profundo (Doze) y tras un cierre forzado. En la revisión 667cecb, las 85 quedaron en orden y sin puntos inventados en las cuatro corridas.
+
+La prueba falló antes dos veces, y el margen no se tocó:
+
+- **Android 14:** faltó una posición. No se podía saber si la había entregado el sistema, así que se agregó esa confirmación.
+- **Android 16:** faltó otra que el sistema sí había entregado. La app pedía un mínimo de 1 s entre lecturas y Android descartaba las que se adelantaban. Al pedirlas todas, pasaron de unas 147 a unas 233 por corrida.
+
+Falta probar en teléfonos reales, sobre todo de marcas con ahorro de batería propio, y durante varias horas. Estas corridas usan la compilación de prueba; la versión firmada tiene el mismo código.
 
 ## Sitio de GitHub y Docker
 
