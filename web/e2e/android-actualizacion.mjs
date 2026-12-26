@@ -91,7 +91,8 @@ try {
   await btn(p, 'Actualizar a la 9.9.9').click();
   await until('pantalla de permiso', () => /settings/i.test(front()));
   sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`);
-  sh('input keyevent KEYCODE_BACK');
+  // Android pierde la pulsación si Ajustes aún no termina de abrir.
+  await until('salir de Ajustes', () => { if (!/settings/i.test(front())) return true; sh('input keyevent KEYCODE_BACK'); return false; });
   step('pide a Android el permiso para instalar');
   await until('instalador', () => /packageinstaller/i.test(front()));
   await tap(/^(update|install|actualizar|instalar)$/i);
