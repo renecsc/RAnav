@@ -14,8 +14,10 @@ android {
         applicationId = "io.github.renecsc.ranav"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        // La prueba de actualización compila una segunda versión con -Pcodigo.
+        versionCode = providers.gradleProperty("codigo").orNull?.toInt() ?: 3
+        versionName = providers.gradleProperty("nombre").orNull ?: "0.3.0"
+        buildConfigField("String", "SITIO", "\"https://renecsc.github.io/RAnav/\"")
     }
     buildFeatures { buildConfig = true }
     if (firma != null) signingConfigs.create("equipo") {
@@ -25,7 +27,10 @@ android {
         keyPassword = System.getenv("RANAV_FIRMA_CLAVE")
     }
     buildTypes {
-        debug { applicationIdSuffix = ".prueba" }
+        debug {
+            applicationIdSuffix = ".prueba"
+            buildConfigField("String", "SITIO", "\"http://10.0.2.2:8123/\"")
+        }
         release { signingConfig = signingConfigs.findByName("equipo") }
     }
     compileOptions {
@@ -39,7 +44,7 @@ android {
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
 val web = tasks.register<Sync>("copiaWeb") {
-    from(rootDir.resolve("../docs")) { exclude("*.apk") }
+    from(rootDir.resolve("../docs")) { exclude("*.apk", "version.json") }
     into(layout.buildDirectory.dir("web/www"))
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("web"))

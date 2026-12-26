@@ -15,6 +15,8 @@ interface Puente {
   minimizar(): void;
   sinRestriccion(): boolean;
   pedirSinRestriccion(): void;
+  buscarActualizacion(): void;
+  actualizar(): void;
   version(): string;
 }
 export const nativo = (globalThis as { RanavNativo?: Puente }).RanavNativo;

@@ -21,6 +21,9 @@ class Puente(private val a: MainActivity) {
     @JavascriptInterface fun minimizar() = a.runOnUiThread { a.moveTaskToBack(true) }
     @JavascriptInterface fun sinRestriccion(): Boolean = a.sinRestriccion()
     @JavascriptInterface fun pedirSinRestriccion() = a.runOnUiThread { a.pedirSinRestriccion() }
+    /** Ambas responden con eventos `ranav-actualizacion`. */
+    @JavascriptInterface fun buscarActualizacion() = a.buscarActualizacion()
+    @JavascriptInterface fun actualizar() = a.actualizar()
     @JavascriptInterface fun version(): String = JSONObject().put("app", BuildConfig.VERSION_NAME).put("android", android.os.Build.VERSION.RELEASE)
         .put("modelo", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}").toString()
 }

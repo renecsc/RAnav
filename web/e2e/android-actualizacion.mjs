@@ -1,0 +1,112 @@
+// Actualiza la app desde un sitio simulado, con el instalador real de Android.
+// Uso: node e2e/android-actualizacion.mjs actual.apk nueva.apk   (nueva: -Pcodigo=99 -Pnombre=9.9.9)
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { setTimeout as wait } from 'node:timers/promises';
+import { _android } from 'playwright-core';
+
+const PKG = 'io.github.renecsc.ranav.prueba';
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
+const sh = (c) => adb('shell', c);
+const step = (t) => console.log(`✓ ${t}`);
+const code = () => +/versionCode=(\d+)/.exec(sh(`dumpsys package ${PKG}`))[1];
+const front = () => sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? '';
+const until = async (what, f, ms = 40_000) => {
+  for (const t = Date.now(); ;) { const v = await f(); if (v) return v; assert.ok(Date.now() - t < ms, `no ocurrió: ${what}; al frente: ${front()}`); await wait(700); }
+};
+/** Toca un botón de una pantalla de Android, fuera de la app. */
+const tap = (re) => until(`botón ${re}`, () => {
+  try { sh('uiautomator dump /sdcard/v.xml'); } catch { return false; }
+  const n = sh('cat /sdcard/v.xml').match(/<node [^>]*>/g)?.find((x) => re.test(/ text="([^"]*)"/.exec(x)[1]) && x.includes('enabled="true"'));
+  if (!n) return false;
+  const [x1, y1, x2, y2] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n).slice(1).map(Number);
+  sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`);
+  return true;
+});
+
+const good = readFileSync(process.argv[3]);
+const bad = Buffer.from(good); bad[bad.length >> 1] ^= 1; // un solo bit distinto
+let served = bad;
+const asked = [];
+const site = createServer((q, r) => {
+  asked.push(q.url);
+  if (q.url === '/version.json') r.end(JSON.stringify({ codigo: 99, nombre: '9.9.9', novedades: 'Versión de prueba', bytes: good.length, sha256: createHash('sha256').update(good).digest('hex') }));
+  else if (q.url.startsWith('/RAnav.apk')) r.end(served);
+  else r.writeHead(404).end();
+});
+await new Promise((ok) => site.listen(8123, '127.0.0.1', ok));
+
+const [device] = await _android.devices();
+console.log(`Android ${sh('getprop ro.build.version.release')}`);
+const btn = (p, n) => p.getByRole('button', { name: n, exact: true }).first();
+const attach = async () => { const p = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page(); p.setDefaultTimeout(30_000); return p; };
+let failed = false;
+try {
+  try { adb('uninstall', PKG); } catch { /* no estaba */ }
+  adb('install', '-g', process.argv[2]);
+  const before = code();
+  assert.ok(before < 99);
+  sh('settings put secure location_mode 3');
+  adb('emu', 'geo', 'fix', '-71.2', '-36.02', '1200');
+  sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
+  let p = await attach();
+  await p.getByText('Hay una versión nueva: 9.9.9').waitFor();
+  step('avisa sola al abrir');
+  await p.getByLabel('Nueva operación').fill('Op Conservada');
+  await btn(p, 'Crear operación').click();
+  await p.locator('.barra').getByText('Op Conservada').waitFor();
+
+  await btn(p, 'Grabar').click();
+  await p.locator('.grabando').waitFor();
+  await btn(p, 'Más').click();
+  await p.locator('.fila', { hasText: 'Ajustes' }).click();
+  assert.ok(await btn(p, 'Actualizar a la 9.9.9').isDisabled());
+  await p.evaluate(() => { addEventListener('ranav-actualizacion', (e) => { window.__fase = e.detail; }); RanavNativo.actualizar(); }); // saltándose el botón
+  await p.waitForFunction(() => window.__fase?.error === 'Detén la grabación antes de actualizar');
+  assert.ok(!asked.some((u) => u.includes('.apk')));
+  step('no actualiza durante una grabación');
+  await btn(p, 'Cerrar').click();
+  await btn(p, 'Detener').click();
+  await p.locator('.grabando').waitFor({ state: 'detached' });
+
+  await btn(p, 'Más').click();
+  await p.locator('.fila', { hasText: 'Ajustes' }).click();
+  await btn(p, 'Actualizar a la 9.9.9').click();
+  await p.getByText('El archivo llegó dañado o cambió').waitFor();
+  assert.equal(sh(`run-as ${PKG} ls cache/salida`).includes('.apk'), false);
+  assert.equal(code(), before);
+  step('rechaza un archivo con un solo bit cambiado y lo borra');
+
+  served = good;
+  await btn(p, 'Actualizar a la 9.9.9').click();
+  await until('pantalla de permiso', () => /settings/i.test(front()));
+  sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`);
+  sh('input keyevent KEYCODE_BACK');
+  step('pide a Android el permiso para instalar');
+  await until('instalador', () => /packageinstaller/i.test(front()));
+  await tap(/^(update|install|actualizar|instalar)$/i);
+  await until('versión instalada', () => code() === 99, 90_000);
+  step(`Android instaló la versión nueva: ${before} → ${code()}`);
+
+  await wait(2000);
+  sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
+  p = await attach();
+  await p.locator('.barra').getByText('Op Conservada').waitFor();
+  await btn(p, 'Más').click();
+  await p.locator('.fila', { hasText: 'Ajustes' }).click();
+  await p.getByText('Tienes la 9.9.9').waitFor();
+  await p.getByText('Es la última').waitFor();
+  step('abre con los datos intactos y sabe que está al día');
+} catch (e) {
+  failed = true;
+  console.error('✗', e, asked);
+  try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
+}
+await device.close();
+site.closeAllConnections();
+site.close();
+console.log(failed ? 'Con fallas' : 'Todo correcto');
+process.exit(failed ? 1 : 0);

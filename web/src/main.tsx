@@ -9,6 +9,7 @@ import { describe, log, logText, startLog } from './log';
 import { resumeRecording } from './sensors';
 import { loadLocal, msg, toast } from './state';
 import { save } from './files';
+import { startUpdates } from './actualizar';
 import { startSync } from './sync';
 import { App } from './ui/app';
 
@@ -28,6 +29,7 @@ async function start() {
   }
   render(<App />, root);
   startSync();
+  startUpdates();
   void resumeRecording().catch((e) => toast(msg(e), 'error'));
 
   if ('serviceWorker' in navigator && import.meta.env.PROD) {

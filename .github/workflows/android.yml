@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    paths: ["android/**", "docs/**", "web/e2e/android.mjs", ".github/workflows/android.yml"]
+    paths: ["android/**", "docs/**", "web/e2e/android*.mjs", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,21 +9,24 @@ concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  grabacion:
+  emulador:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         api: [34, 36]
-        vuelta: [1, 2] # una lectura perdida puede no aparecer siempre
+        prueba: [grabacion, grabacion-2, actualizacion] # la grabación va dos veces: una lectura perdida puede no aparecer siempre
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: ./gradlew --no-daemon assembleDebug lintDebug
+      - run: ./gradlew assembleDebug lintDebug && cp app/build/outputs/apk/debug/app-debug.apk ../actual.apk
+        working-directory: android
+      - run: ./gradlew assembleDebug -Pcodigo=99 -Pnombre=9.9.9 && cp app/build/outputs/apk/debug/app-debug.apk ../nueva.apk
+        if: matrix.prueba == 'actualizacion'
         working-directory: android
       - run: npm ci
         working-directory: web
@@ -38,4 +41,4 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: node web/e2e/android.mjs android/app/build/outputs/apk/debug/app-debug.apk
+          script: node web/e2e/${{ matrix.prueba == 'actualizacion' && 'android-actualizacion.mjs actual.apk nueva.apk' || 'android.mjs actual.apk' }}

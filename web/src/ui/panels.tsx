@@ -4,7 +4,9 @@ import { fit, pickLine, pointsOf, startDraw } from '../map';
 import {
   ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
 } from '../state';
+import { checkUpdate, installUpdate, megas, update, updateError, updateProgress, updateStep } from '../actualizar';
 import { nativo } from '../nativo';
+import { recording } from '../sensors';
 import { SOLO } from '../site';
 import { login, logout, session, syncText } from '../sync';
 import type { Entity, Kind, Operation } from '../types';
@@ -158,6 +160,23 @@ function Background() {
   </>;
 }
 
+function AppVersion() {
+  const v = update.value;
+  const step = updateStep.value;
+  return <>
+    <h3>Versión de la app</h3>
+    <p class="nota">Tienes la {(JSON.parse(nativo!.version()) as { app: string }).app}.{step === 'al_dia' ? ' Es la última.' : ''}</p>
+    {v && <p><b>Versión {v.nombre}</b> · {megas(v.bytes)}<br />{v.novedades}</p>}
+    {step === 'bajando' ? <div class="progreso"><progress max={100} value={updateProgress.value} /><p>Descargando: {updateProgress.value}%</p></div>
+      : v ? <>
+        {recording.value && <p class="nota">Detén la grabación antes de actualizar: instalar cierra la app.</p>}
+        <button type="button" class="acento" disabled={!!recording.value} onClick={installUpdate}>Actualizar a la {v.nombre}</button>
+        <p class="nota">Tus operaciones, fotos y mapas se conservan.</p>
+      </> : <button type="button" disabled={step === 'buscando'} onClick={() => checkUpdate()}>{step === 'buscando' ? 'Buscando…' : 'Buscar actualizaciones'}</button>}
+    {updateError.value && step === 'error' && <p class="error" role="alert">{updateError.value}</p>}
+  </>;
+}
+
 export const Settings = () => {
   const s = settings.value;
   return (
@@ -166,7 +185,7 @@ export const Settings = () => {
       <Select label="Formato de coordenadas" value={s.coord} options={[...COORDS]} onChange={(coord) => setting({ coord })} />
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
       <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />
-      {nativo && <Background />}
+      {nativo && <><AppVersion /><Background /></>}
       <h3>Equipo</h3>
       {SOLO ? <p class="nota">Esta versión no usa servidor: lo que registras queda solo en este teléfono. Para compartirlo o respaldarlo, usa Exportar.</p>
         : <p class="nota">{session.value ? `Conectado como ${session.value}. ` : ''}{syncText()}.</p>}

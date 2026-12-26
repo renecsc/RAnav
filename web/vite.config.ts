@@ -25,7 +25,7 @@ function serviceWorker(mode: string): Plugin {
         .replace('__REMOTE__', JSON.stringify((JSON.parse(sources(mode)) as { url: string }[]).map((s) => s.url.split('{')[0])));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: src });
       // Fuera de la lista del service worker: solo lo baja quien lo pide.
-      if (mode === 'pages') this.emitFile({ type: 'asset', fileName: 'RAnav.apk', source: readFileSync('../android/publicado/RAnav.apk') });
+      if (mode === 'pages') for (const f of ['RAnav.apk', 'version.json']) this.emitFile({ type: 'asset', fileName: f, source: readFileSync(`../android/publicado/${f}`) });
     },
   };
 }

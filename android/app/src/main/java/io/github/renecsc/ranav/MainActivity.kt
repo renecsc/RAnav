@@ -38,6 +38,9 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /** Muestra la interfaz web incluida en la app. Lo que no puede hacer un navegador está en [Puente]. */
 class MainActivity : ComponentActivity() {
@@ -71,6 +74,11 @@ class MainActivity : ComponentActivity() {
         if (r.resultCode != RESULT_OK || destino == null || f == null) return@registerForActivityResult
         val ok = runCatching { contentResolver.openOutputStream(destino, "wt")!!.use { o -> f.inputStream().use { it.copyTo(o) } } }.isSuccess
         Toast.makeText(this, if (ok) "Archivo guardado" else "No se pudo guardar el archivo", Toast.LENGTH_LONG).show()
+    }
+
+    private var porInstalar: File? = null
+    private val permisoInstalar = registerForActivityResult(StartActivityForResult()) {
+        if (Actualizador.puedeInstalar(this)) instalar() else version("error", "error" to "Falta permitir que RAnav instale aplicaciones")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -172,6 +180,50 @@ class MainActivity : ComponentActivity() {
         else runCatching { Registro.abrir(this, id); GrabadorService.iniciar(this, id) }.exceptionOrNull()?.let { "No se pudo iniciar la grabación: ${it.message}" }
         if (error != null) GrabadorService.detener(this)
         evento("ranav-grabacion", JSONObject().put("id", id).put("error", error ?: JSONObject.NULL))
+    }
+
+    private var nueva: JSONObject? = null
+    private val ocupado = AtomicBoolean()
+
+    private fun version(fase: String, vararg d: Pair<String, Any>) = runOnUiThread {
+        if (!isDestroyed) evento("ranav-actualizacion", JSONObject(d.toMap()).put("fase", fase))
+    }
+    private fun enFondo(f: () -> Unit) {
+        if (!ocupado.compareAndSet(false, true)) return
+        thread {
+            try { f() } catch (e: Exception) {
+                version("error", "error" to if (e is IOException) "No se pudo descargar: revisa la señal y el espacio del teléfono" else e.message ?: "No se pudo actualizar")
+            } finally { ocupado.set(false) }
+        }
+    }
+
+    fun buscarActualizacion() = enFondo {
+        nueva = Actualizador.buscar()
+        nueva?.let { version("disponible", "version" to it) } ?: version("al_dia")
+    }
+
+    fun actualizar() = enFondo {
+        exigirSinGrabar()
+        val v = checkNotNull(nueva ?: Actualizador.buscar()) { "Ya tienes la última versión" }
+        version("bajando", "avance" to 0)
+        porInstalar = Actualizador.descargar(this, salida(), v) { version("bajando", "avance" to it) }
+        runOnUiThread {
+            if (Actualizador.puedeInstalar(this)) instalar() else {
+                version("permiso")
+                permisoInstalar.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            }
+        }
+    }
+
+    /** Instalar cierra la app: cortaría el recorrido en curso. */
+    private fun exigirSinGrabar() = check(Registro.activo(this) == null) { "Detén la grabación antes de actualizar" }
+
+    private fun instalar() {
+        try {
+            exigirSinGrabar()
+            startActivity(Actualizador.instalador(uri(checkNotNull(porInstalar) { "Descarga la versión otra vez" })))
+            version("instalando")
+        } catch (e: Exception) { version("error", "error" to (e.message ?: "No se pudo abrir el instalador")) }
     }
 
     private fun camara(): Intent {
