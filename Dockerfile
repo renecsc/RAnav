@@ -1,5 +1,4 @@
-FROM rust:1-slim-bookworm AS base
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates build-essential && rm -rf /var/lib/apt/lists/*
+FROM rust:1-bookworm AS base
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
@@ -22,8 +21,8 @@ COPY --from=nucleo /wasm src/wasm
 RUN npm run check && npx vite build
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 10001 ranav && install -d -o ranav /data
+RUN useradd --system --uid 10001 ranav && install -d -o ranav /data
+COPY --from=base /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=servidor /src/target/release/ranav-server /usr/local/bin/
 COPY --from=web /web/dist /web
 ENV RANAV_DATOS=/data RANAV_WEB=/web RANAV_DIRECCION=0.0.0.0:8080

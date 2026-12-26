@@ -43,7 +43,7 @@ Luego, en cada teléfono: abrir `https://tu-dominio`, ingresar con el nombre y l
 Requiere Rust estable con el destino `wasm32-unknown-unknown`, `wasm-bindgen-cli` (la misma versión que fija `Cargo.lock`) y Node 22.
 
 ```sh
-cd web && npm ci && npm run wasm && npm run build && cd ..
+cd web && npm ci && npm run build && cd ..
 cargo run -p ranav-server         # http://localhost:8080; la clave queda en data/clave.txt
 ```
 

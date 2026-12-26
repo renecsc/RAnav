@@ -19,7 +19,7 @@ const bin = process.env.RANAV_BIN ?? ['release', 'debug'].map((p) => `${root}tar
 let browser;
 let picture;
 
-async function phone(name, log, options = {}) {
+async function phone(name, log, options = {}, local = false) {
   const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1, locale: 'es-CL', geolocation: HOME, permissions: ['geolocation', 'clipboard-read', 'clipboard-write', 'accelerometer', 'gyroscope', 'magnetometer'], acceptDownloads: true, ...options });
   ctx.setDefaultTimeout(12_000);
   const p = await ctx.newPage();
@@ -36,10 +36,14 @@ async function phone(name, log, options = {}) {
   p.taps = async (pts) => { for (const [x, y] of pts) { await p.touchscreen.tap(x, y); await p.waitForTimeout(350); } };
   p.fact = (n) => p.locator('.datos div', { hasText: n }).first().locator('dd').textContent();
   p.file = async (button, path) => { const w = p.waitForEvent('filechooser'); await p.btn(button).click(); await (await w).setFiles(path); };
+  p.enter = async () => {
+    await p.getByLabel('Tu nombre').fill(name);
+    await p.getByLabel('Clave del equipo').fill(KEY);
+    await p.btn('Ingresar').click();
+  };
   await p.goto(BASE);
-  await p.getByLabel('Tu nombre').fill(name);
-  await p.getByLabel('Clave del equipo').fill(KEY);
-  await p.btn('Ingresar').click();
+  if (local) await p.btn('Trabajar solo en este teléfono').click();
+  else await p.enter();
   await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
   return p;
 }
@@ -247,6 +251,55 @@ const scenarios = {
     await p.getByText('Carta calibrada y agregada al mapa').waitFor();
     await p.waitForTimeout(1200);
     await p.shot('17-carta');
+  },
+
+  async equipo(log) {
+    // Se empieza sin cuenta y se comparte después.
+    const a = await phone('Gabriela', log, {}, true);
+    await operate(a, 'Op Equipo');
+    await a.btn('Marcar').click();
+    await a.type_('Nombre', 'Puente');
+    await a.shut();
+    await a.more('Crear ruta');
+    await a.taps([[100, 560], [200, 460], [310, 260]]);
+    await a.btn('Listo').click();
+    await a.getByRole('heading', { name: 'Ruta 1' }).waitFor();
+    await a.shut();
+    await a.btn('Búsqueda').click();
+    await a.getByRole('radio', { name: 'Corredor' }).click();
+    assert.ok(await a.btn('Falta elegir la línea').isDisabled());
+    await a.getByLabel(/usar uno guardado/).selectOption({ label: 'Ruta 1' });
+    await a.waitForTimeout(1200);
+    await a.shot('21-corredor');
+    await a.btn('Guardar búsqueda').click();
+    await a.getByRole('heading', { name: 'Corredor 1' }).waitFor();
+    await a.shut();
+    await a.btn('Búsqueda').click();
+    await a.getByRole('radio', { name: 'Cuadrado' }).click();
+    await a.waitForTimeout(1200);
+    await a.shot('22-cuadrado');
+    await a.btn('Guardar búsqueda').click();
+    await a.getByRole('heading', { name: /^Cuadrado/ }).waitFor();
+    await a.shut();
+    assert.equal(await a.locator('.enlace').textContent(), 'Solo en este teléfono');
+    await a.locator('.enlace').click();
+    await a.enter();
+    await a.idle();
+
+    const b = await phone('Hugo', log);
+    await b.locator('.fila', { hasText: 'Op Equipo' }).click();
+    await b.more('Elementos');
+    await b.locator('.fila', { hasText: 'Puente' }).click();
+    await b.type_('Nombre', 'Puente cortado');
+    await b.idle();
+    await a.more('Elementos');
+    await a.locator('.fila', { hasText: 'Puente cortado' }).waitFor({ timeout: 40_000 });
+    await a.locator('.fila', { hasText: 'Corredor 1' }).click();
+    await a.btn('Eliminar búsqueda').click();
+    await a.btn('Eliminar').click();
+    await b.btn('Volver').click();
+    await b.locator('.fila', { hasText: 'Corredor 1' }).waitFor({ state: 'detached', timeout: 40_000 });
+    assert.equal(await b.locator('.fila', { hasText: 'Ruta 1' }).count(), 1);
   },
 
   async mando(log) {
