@@ -302,6 +302,7 @@ fn rows(s: &str) -> Vec<String> {
 
 /// Tabla con encabezado y columnas de latitud y longitud en grados decimales, de RAnav o de otra app.
 /// Con nombres, cada fila es un punto; sin ellos, las filas son un recorrido.
+/// Gaia GPS antepone a cada recorrido una fila `TRACK` con su nombre y numera sus tramos en `SEGMENT`.
 fn csv(s: &str, filename: &str, now: i64) -> Result<Vec<Payload>> {
     let lines = rows(s);
     let clean = |h: &str| h.to_lowercase().replace('í', "i").replace(|c: char| !c.is_ascii_alphanumeric(), "");
@@ -316,20 +317,27 @@ fn csv(s: &str, filename: &str, now: i64) -> Result<Vec<Payload>> {
             let time = col(&["fechautc", "time", "timestamp", "datetime", "fecha", "fechahora", "hora", "date"]);
             let name = col(&["nombre", "name", "title", "titulo", "waypoint"]);
             let notes = col(&["notas", "notes", "description", "descripcion", "desc", "comment"]);
-            Some((i, sep, lat, lon, ele, time, name, notes, col(&["tipo"]), col(&["categoria"])))
+            Some((i, sep, lat, lon, ele, time, name, notes, col(&["tipo", "type"]), col(&["categoria"]), col(&["segment", "segmento", "tramo"])))
         })
     });
-    let Some((head, sep, lat, lon, ele, time, name, notes, tipo, cat)) = found else {
+    let Some((head, sep, lat, lon, ele, time, name, notes, tipo, cat, seg)) = found else {
         return Err(Error::new("El CSV no tiene columnas de latitud y longitud. Exporta el recorrido o los puntos como GPX desde la otra app"));
     };
     let number = |t: &str| t.replace(',', ".").parse::<f64>().ok();
     let mut out: Vec<Payload> = vec![];
-    let mut path: Vec<Pos> = vec![];
+    let stem: String = filename.rsplit_once('.').map_or(filename, |x| x.0).chars().take(200).collect();
+    let stem = if stem.is_empty() { "Recorrido".to_string() } else { stem };
+    let mut paths: Vec<(String, String, Vec<Vec<Pos>>)> = vec![(stem.clone(), String::new(), vec![])]; // nombre, tramo actual, tramos
     for l in &lines[head + 1..] {
         let c = cells(l, sep);
         // El apóstrofo inicial evita que Excel ejecute la celda como fórmula: no es parte del texto.
         let bare = |t: &'_ String| t.strip_prefix('\'').filter(|r| r.starts_with(['=', '+', '-', '@'])).map_or(t.clone(), String::from);
         let get = |i: Option<usize>| i.and_then(|i| c.get(i)).map(bare).unwrap_or_default();
+        if get(Some(lat)).is_empty() && get(tipo).eq_ignore_ascii_case("track") {
+            let title: String = get(name).chars().take(200).collect();
+            paths.push((if title.is_empty() { stem.clone() } else { title }, String::new(), vec![]));
+            continue;
+        }
         let (Some(la), Some(lo)) = (number(&get(Some(lat))), number(&get(Some(lon)))) else { continue };
         if !(-90.0..=90.0).contains(&la) || !(-180.0..=180.0).contains(&lo) || (la == 0.0 && lo == 0.0) {
             continue;
@@ -343,18 +351,26 @@ fn csv(s: &str, filename: &str, now: i64) -> Result<Vec<Payload>> {
                 _ => out.push(Payload::Route { name: base.into(), points: vec![Pos { t: None, ..p }], notes: String::new(), created_at: p.t.unwrap_or(now) }),
             }
         } else if title.is_empty() {
-            path.push(p);
+            let (_, now_in, parts) = paths.last_mut().expect("siempre hay uno");
+            if parts.is_empty() || *now_in != get(seg) {
+                *now_in = get(seg);
+                parts.push(vec![]);
+            }
+            parts.last_mut().expect("recién creado").push(p);
         } else {
             let id = crate::export::CATEGORIES.iter().find(|x| x.1 == get(cat)).map_or("otro", |x| x.0);
             out.push(Payload::Waypoint { name: title, created_at: p.t.unwrap_or(now), pos: Pos { t: None, ..p }, category: id.into(), notes: get(notes) });
         }
     }
-    if path.len() > 1 {
-        let stem = filename.rsplit_once('.').map_or(filename, |x| x.0).chars().take(200).collect::<String>();
-        let created_at = path[0].t.unwrap_or(now);
-        out.push(Payload::Track { name: if stem.is_empty() { "Recorrido".into() } else { stem }, segments: vec![path], search_id: None, notes: String::new(), created_at });
-    } else if let Some(p) = path.pop() {
-        out.push(waypoint("Punto".into(), p, String::new(), now));
+    for (name, _, mut segments) in paths {
+        if segments.len() == 1 && segments[0].len() == 1 {
+            out.push(waypoint(name, segments[0][0], String::new(), now));
+            continue;
+        }
+        segments.retain(|s| s.len() > 1);
+        if let Some(created_at) = segments.first().map(|s| s[0].t.unwrap_or(now)) {
+            out.push(Payload::Track { name, segments, search_id: None, notes: String::new(), created_at });
+        }
     }
     Ok(out)
 }

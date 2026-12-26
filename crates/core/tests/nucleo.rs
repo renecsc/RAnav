@@ -356,6 +356,22 @@ fn importa_csv_de_otras_apps() {
     let [Payload::Track { name, segments, created_at, .. }] = &v[..] else { panic!("{v:?}") };
     assert_eq!((name.as_str(), segments[0].len(), *created_at), ("miércoles Tarde Búsqueda y rescate", 2, 1_798_048_800_000));
     assert_eq!((segments[0][1].lat, segments[0][1].lon, segments[0][1].ele, segments[0][1].t), (-35.84, -71.607, Some(156.0), Some(1_798_048_810_000)));
+    // Gaia GPS: una fila TRACK con el nombre por recorrido y los tramos numerados.
+    let s = r#""TYPE","TIME","LAT","LON","ALT","BEARING","ACCURACY","SPEED","NAME","DESCRIPTION","SEGMENT"
+"TRACK",,,,,,,,"Búsqueda, ladera norte","",
+"P","2026-03-18T19:25:43Z","-35.5","-71.2","768.5","0","0","0",,,"0"
+"P","2026-03-18T19:25:46Z","-35.501","-71.2","768.4","0","0","0",,,"0"
+"P","2026-03-18T19:40:00Z","-35.6","-71.2","790","0","0","0",,,"1"
+"P","2026-03-18T19:40:05Z","-35.601","-71.2","791","0","0","0",,,"1"
+"TRACK",,,,,,,,"Regreso","",
+"P","2026-03-18T20:00:00Z","-35.7","-71.2","700","0","0","0",,,"0"
+"P","2026-03-18T20:00:05Z","-35.701","-71.2","700","0","0","0",,,"0"
+"#;
+    let v = import::import("otro nombre.csv", s.as_bytes(), 5).unwrap();
+    let got: Vec<_> = v.iter().map(|p| match p { Payload::Track { name, segments, .. } => (name.as_str(), segments.iter().map(Vec::len).collect::<Vec<_>>()), _ => panic!("{p:?}") }).collect();
+    assert_eq!(got, [("Búsqueda, ladera norte", vec![2, 2]), ("Regreso", vec![2])]);
+    let Payload::Track { segments, created_at, .. } = &v[0] else { unreachable!() };
+    assert_eq!((segments[1][0].lat, segments[1][0].ele, *created_at), (-35.6, Some(790.0), 1_773_861_943_000));
     // Coma decimal, punto y coma, y tildes de una planilla antigua (Latin-1).
     let v = import::import("a.csv", b"Nombre;Latitud;Longitud\r\nCa\xF1ada;-35,5;-71,25\r\n", 5).unwrap();
     let [Payload::Waypoint { name, pos, .. }] = &v[..] else { panic!("{v:?}") };

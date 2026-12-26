@@ -73,7 +73,9 @@ Límites: son pronósticos de pocas horas, totales diarios y estaciones en valle
 
 ## Importar archivos en Android
 
-`web/e2e/android-importar.mjs` abre el selector verdadero de Android y elige un archivo local, uno de otra app que no declara su tamaño y uno vacío. Con la 0.5.0 el segundo fallaba en silencio: así se reprodujo la falla informada desde un teléfono real. El instalador publicado no incluye la app de prueba que entrega esos archivos.
+`web/e2e/android-importar.mjs` abre el selector verdadero de Android y elige un archivo local, un CSV con el formato de Gaia GPS y tildes en el nombre, uno de otra app que no declara su tamaño y uno vacío. Con la 0.5.0 el segundo fallaba en silencio: así se reprodujo la falla informada desde un teléfono real. El instalador publicado no incluye la app de prueba que entrega esos archivos.
+
+También se importaron cuatro archivos verdaderos de Gaia GPS (dos GPX, un KML y un CSV; de 195 y 422 puntos). Posición, altitud y hora de cada punto se compararon con las leídas por un programa aparte y son idénticas; el KML de Gaia no trae la hora de cada punto. Los archivos no están en el repositorio porque son recorridos reales.
 
 ## Grabación en segundo plano (Android)
 
