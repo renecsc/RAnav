@@ -1,0 +1,75 @@
+# Resultados de las pruebas
+
+Última revisión: 26 de diciembre de 2026, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
+
+| Conjunto | Resultado |
+|---|---|
+| Núcleo: coordenadas, datums, declinación, patrones, archivos | 36 de 36 |
+| Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
+| Jornada completa en teléfonos emulados | 9 de 9 escenarios |
+| Archivos exportados, revisados con otros programas | 26 de 26 |
+
+Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
+
+## Archivos exportados, medidos por programas ajenos
+
+Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
+
+| Prueba | Qué se comprobó | Resultado | Medido |
+|---|---|---|---|
+| Trabajo sin señal | KML cumple el esquema oficial OGC 2.2 | Pasa | sin errores |
+| Trabajo sin señal | KMZ íntegro y su KML cumple el esquema | Pasa | 2 archivos |
+| Trabajo sin señal | La foto del KMZ se abre y está enlazada | Pasa | JPEG 400×300 |
+| Trabajo sin señal | GDAL y gpxpy leen lo mismo en el GPX | Pasa | {'waypoints': 2, 'routes': 1, 'tracks': 1} |
+| Trabajo sin señal | GDAL lee GeoJSON y KML con geometrías válidas | Pasa | 4 y 4 geometrías |
+| Trabajo sin señal | Los puntos coinciden en GPX, KML y GeoJSON | Pasa | 2 puntos |
+| Trabajo sin señal | UTM y MGRS del CSV iguales a PROJ y a la biblioteca mgrs | Pasa | 6 filas, diferencia máxima 0.53 m (la tabla redondea a 1 m) |
+| Trabajo sin señal | El punto quedó donde estaba el GPS | Pasa | a 0.000 m |
+| Trabajo sin señal | Cada punto grabado es una posición que entregó el GPS | Pasa | 9 puntos, error máximo 0.000 m |
+| Trabajo sin señal | Recorrido completo y en orden pese al cierre | Pasa | posiciones [0, 1, 2, 3, 4, 5, 6, 7, 8] |
+| Trabajo sin señal | Las horas avanzan | Pasa | 9 s |
+| Trabajo sin señal | El largo en pantalla es el que mide PROJ | Pasa | 191.6 m, la app muestra 192 m |
+| Búsquedas | KML cumple el esquema oficial OGC 2.2 | Pasa | sin errores |
+| Búsquedas | KMZ íntegro y su KML cumple el esquema | Pasa | 1 archivos |
+| Búsquedas | GDAL y gpxpy leen lo mismo en el GPX | Pasa | {'tracks': 4} |
+| Búsquedas | GDAL lee GeoJSON y KML con geometrías válidas | Pasa | 4 y 10 geometrías |
+| Búsquedas | Los puntos coinciden en GPX, KML y GeoJSON | Pasa | 0 puntos |
+| Búsquedas | Rastrillo: líneas paralelas | Pasa | 53 tramos, desvío máximo 0.0060° |
+| Búsquedas | Rastrillo: separación de 20 m | Pasa | 47 carriles, entre 19.9 y 20.1 m |
+| Búsquedas | Rastrillo: ninguna línea sale del área | Pasa | 0.00 m fuera |
+| Búsquedas | Rastrillo: los carriles cubren el área | Pasa | 99.3% de 73.3 ha (faltan los bordes oblicuos) |
+| Búsquedas | Rastrillo: parte recorrida cercana al avance | Pasa | 38.5% del largo, avance 40% del tiempo del equipo |
+| Búsquedas | Abanico: ángulo total de 120° | Pasa | 120.00° con radio 199.99–200.00 m |
+| Búsquedas | Abanico: ángulo recorrido de 72° | Pasa | 72.00° con radio 199.99–200.00 m |
+| Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.049 m |
+| Búsquedas | Las tres búsquedas van también en el GPX | Pasa | Espiral 1, Abanico 1, Rastrillo 1, Sector A |
+
+## ¿Detectan errores estas pruebas?
+
+`cargo-mutants` cambia el código del núcleo de a un detalle (un signo, un límite, una condición) y ejecuta las pruebas. Si ninguna falla, ese error pasaría inadvertido. Se probaron muestras distintas de un total de 2.311 cambios posibles:
+
+| Muestra | Detectados |
+|---|---|
+| Antes de reforzar las pruebas (parte 0 de 8) | 204 de 281 (73%) |
+| Con las pruebas nuevas (parte 3 de 8) | 254 de 279 (91%) |
+| Final, sobre la revisión 3ad981a (parte 6 de 8) | 256 de 280 (91%) |
+
+De los que escapan, varios no alteran el resultado (milésimas de milímetro, o el caso exacto del límite). Los que sí importaban en las dos primeras muestras tienen ahora su prueba. El 9% restante indica que no toda falla posible está cubierta.
+
+## Defectos encontrados y corregidos
+
+- **Se perdían los ajustes tras un apagón.** El norte de referencia, la operación elegida y la sesión tardaban segundos en llegar al disco. Ahora se confirman al escribirlos, igual que puntos, fotos y recorridos.
+- **La atribución del mapa** quedaba tapada por la barra inferior.
+
+## Valores de prueba que cambiaron, y por qué
+
+- **Punto PSAD56 de la jornada emulada:** se esperaba 299818 E y era un error de quien escribió la prueba. PROJ da 299815,3 E, 6009623,2 N.
+- **Calibración de cartas:** durante el desarrollo el margen se amplió de 6 a 15 m sin necesidad. Volvió a 6 m y pasa.
+- **Triangulación:** los rumbos de la primera versión de la prueba no se cortaban, y la app los rechazaba con razón. Se corrigieron los rumbos.
+- **Recorrido sin señal:** la simulación mandaba lecturas más rápido de lo que el navegador las entrega. Ahora va una por segundo, como un GPS real, y un segundo receptor confirma cada una. Se siguen exigiendo las 9 posiciones, en orden.
+
+## Lo que no se ha probado
+
+- Teléfonos reales, iPhone incluido: cámara, brújula física, consumo de batería y GPS bajo bosque o en quebradas.
+- Corte de energía real. Se probó matando el navegador completo a la fuerza.
+- Varios días de uso seguido con muchos teléfonos a la vez.

@@ -309,6 +309,11 @@ fn interpreta_hemisferios_signos_y_limites() {
     let r = p("19H BA 657 299");
     let u = coords::utm_of(r.lat, r.lon, Datum::Wgs84, None);
     assert!((u.easting - 265_750.0).abs() < 0.01 && (u.northing - 6_029_950.0).abs() < 0.01 && r.precision_m == 100.0);
+    // Hemisferio norte, valores de la biblioteca mgrs.
+    for (t, lat, lon) in [("18N WH 00000 00060", 1.81, -75.0), ("30T VK 40290 74257", 40.4168, -3.7038)] {
+        let r = p(t);
+        assert!(gap(&Pos::new(r.lat, r.lon), &Pos::new(lat, lon)) < 1.5, "{t}: {} {}", r.lat, r.lon);
+    }
     let r = p("19H BA 65768 29948");
     assert!((coords::utm_of(r.lat, r.lon, Datum::Wgs84, None).easting - 265_768.0).abs() < 0.01);
     let u = coords::utm_of(-35.8467, -71.5936, Datum::Wgs84, None);
@@ -408,6 +413,11 @@ fn contenido_exacto_de_las_exportaciones() {
     let get = |id: &str| gj["features"].as_array().unwrap().iter().find(|x| x["id"] == id).unwrap().clone();
     // Un tramo de un solo punto no es una línea válida.
     assert_eq!(get("t")["geometry"]["coordinates"], json!([[[-71.3,-35.9,900.0],[-71.31,-35.9,900.0]],[[-71.3,-35.92,900.0],[-71.3,-35.93,900.0]]]));
+    // La búsqueda lleva su contorno y todas sus líneas, con el resumen legible.
+    let s = get("s");
+    let kinds: Vec<&str> = s["geometry"]["geometries"].as_array().unwrap().iter().map(|g| g["type"].as_str().unwrap()).collect();
+    assert_eq!((kinds, s["geometry"]["geometries"][1]["coordinates"].as_array().unwrap().len()), (vec!["Polygon", "MultiLineString"], 7));
+    assert!(s["properties"]["resumen"].as_str().unwrap().contains("5 carriles cada 20 m"));
     // RFC 7946: anillo exterior antihorario y cerrado, venga como venga.
     for ring in [json!([[-35.9,-71.3],[-35.9,-71.29],[-35.91,-71.29]]), json!([[-35.91,-71.29],[-35.9,-71.29],[-35.9,-71.3]])] {
         let pts: Vec<Value> = ring.as_array().unwrap().iter().map(|q| json!({"lat": q[0], "lon": q[1]})).collect();
