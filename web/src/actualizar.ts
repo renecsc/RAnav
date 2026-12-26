@@ -18,12 +18,22 @@ export const megas = (b: number) => `${num(b / 1e6, 1)} MB`;
 
 const EVERY_MS = 6 * 3_600_000;
 let last = 0;
+/** Tras una revisión fallida no se esperan 6 horas: la señal puede estar por llegar. */
+const RETRY_MS = [10_000, 60_000, 600_000];
+let tries = 0;
+let retry = 0;
+function again() {
+  last = 0;
+  clearTimeout(retry);
+  retry = window.setTimeout(() => checkUpdate(true), RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
+}
 let quiet = true;
 
 /** `silent`: revisión automática; sin señal no debe molestar. */
 export function checkUpdate(silent = false) {
   if (!nativo?.buscarActualizacion || updateStep.value === 'buscando' || updateStep.value === 'bajando') return;
-  if (silent && (!navigator.onLine || Date.now() - last < EVERY_MS)) return;
+  if (silent && Date.now() - last < EVERY_MS) return;
+  if (silent && !navigator.onLine) return again();
   last = Date.now();
   quiet = silent;
   updateStep.value = 'buscando';
@@ -45,6 +55,8 @@ export function startUpdates() {
     if (d.fase === 'bajando') updateProgress.value = d.avance;
     if (d.fase === 'al_dia') update.value = null;
     if (d.fase === 'error') updateError.value = quiet ? '' : d.error;
+    if (d.fase === 'error' && quiet) again();
+    else if (d.fase === 'disponible' || d.fase === 'al_dia') { tries = 0; clearTimeout(retry); }
     if (d.fase === 'disponible') {
       update.value = d.version;
       if (quiet) toast(`Hay una versión nueva: ${d.version.nombre}`, 'info', { label: 'Ver', run: () => { panel.value = { t: 'settings' }; } });

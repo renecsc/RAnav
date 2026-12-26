@@ -30,9 +30,11 @@ const tap = (re) => until(`botón ${re}`, () => {
 const good = readFileSync(process.argv[3]);
 const bad = Buffer.from(good); bad[bad.length >> 1] ^= 1; // un solo bit distinto
 let served = bad;
+let failures = 1; // señal que aún no llega: la primera consulta muere sin respuesta
 const asked = [];
 const site = createServer((q, r) => {
   asked.push(q.url);
+  if (failures > 0) { failures--; q.socket.destroy(); return; }
   if (q.url === '/version.json') r.end(JSON.stringify({ codigo: 99, nombre: '9.9.9', novedades: 'Versión de prueba', bytes: good.length, sha256: createHash('sha256').update(good).digest('hex') }));
   else if (q.url.startsWith('/RAnav.apk')) r.end(served);
   else r.writeHead(404).end();
@@ -54,7 +56,8 @@ try {
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
   let p = await attach();
   await p.getByText('Hay una versión nueva: 9.9.9').waitFor();
-  step('avisa sola al abrir');
+  assert.ok(failures === 0 && asked.length === 2, `la primera consulta se corta y la app insiste sola: ${asked}`);
+  step('avisa sola al abrir, aunque la primera consulta se corte');
   await p.getByLabel('Nueva operación').fill('Op Conservada');
   await btn(p, 'Crear operación').click();
   await p.locator('.barra').getByText('Op Conservada').waitFor();
