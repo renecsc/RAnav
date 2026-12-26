@@ -102,12 +102,22 @@ try {
 
   await wait(2000);
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
-  p = await attach();
-  await p.locator('.barra').getByText('Op Conservada').waitFor();
-  await btn(p, 'Más').click();
-  await p.locator('.fila', { hasText: 'Ajustes' }).click();
-  await p.getByText('Tienes la 9.9.9').waitFor();
-  await p.getByText('Es la última').waitFor();
+  const check = async () => {
+    p = await attach();
+    await p.locator('.barra').getByText('Op Conservada').waitFor();
+    await btn(p, 'Más').click();
+    await p.locator('.fila', { hasText: 'Ajustes' }).click();
+    await p.getByText('Tienes la 9.9.9').waitFor();
+    await p.getByText('Es la última').waitFor();
+  };
+  try { await check(); } catch (e) {
+    // Único cierre ajeno que se acepta, y solo si Android lo confirma: ver android-independiente.mjs.
+    const why = sh(`logcat -b events -d | grep am_kill | grep ${PKG} | tail -1 || true`);
+    if (!/closed/.test(e.message) || !/dying proc com\.google\.android\.gms/.test(why)) throw e;
+    console.log(`  Android cerró la app al reiniciarse Google Play Services; se vuelve a abrir. ${why}`);
+    sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
+    await check();
+  }
   step('abre con los datos intactos y sabe que está al día');
 } catch (e) {
   failed = true;

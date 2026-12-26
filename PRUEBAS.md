@@ -64,6 +64,10 @@ La prueba falló antes dos veces, y el margen no se tocó:
 
 Falta probar en teléfonos reales, sobre todo de marcas con ahorro de batería propio, y durante varias horas. Estas corridas usan la compilación de prueba; la versión firmada tiene el mismo código.
 
+## Independencia de Google Play Services
+
+`web/e2e/android-independiente.mjs` mata Google Play Services durante una grabación: RAnav siguió grabando en Android 14 y 16. Hay una excepción que la app no puede evitar: en los primeros segundos tras abrirla, WebView pide tipografías a Google Play, y si justo entonces ese servicio se reinicia Android cierra RAnav. Lo guardado se conserva y basta con abrirla otra vez.
+
 ## Actualización de la app
 
 `web/e2e/android-actualizacion.mjs` pasa de una versión a otra con el instalador real de Android y un sitio simulado. En la revisión cc925f2 avisó sola, se negó a actualizar durante una grabación, rechazó y borró un archivo con un solo bit cambiado, pidió el permiso, instaló y abrió con la operación intacta. Falta confirmar en un teléfono real el paso de la 0.3.0 a la 0.4.0 desde el sitio público.
