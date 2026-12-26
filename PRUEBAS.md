@@ -8,7 +8,8 @@
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
 | Jornada completa en teléfonos emulados | 11 de 11 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
-| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 2 de 2 corridas |
+| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 corridas, tras varias fallidas que se explican abajo |
+| App de Android: independencia de Google Play Services, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
@@ -55,7 +56,7 @@ Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
 
 ## Grabación en segundo plano (Android)
 
-`web/e2e/android.mjs` instala la app, inyecta posiciones en el GPS del sistema y espera a que Android confirme cada entrega. Recorre 85 posiciones: 75 s con la pantalla apagada, con otra app abierta, en reposo profundo (Doze) y tras un cierre forzado. En la revisión 667cecb, las 85 quedaron en orden y sin puntos inventados en las cuatro corridas.
+`web/e2e/android.mjs` instala la app, inyecta posiciones en el GPS del sistema y espera a que Android confirme cada entrega. Recorre 85 posiciones: 75 s con la pantalla apagada, con otra app abierta, en reposo profundo (Doze) y tras un cierre forzado. En la revisión 080fbc3, las 85 quedaron en orden y sin puntos inventados en las cuatro corridas.
 
 La prueba falló antes dos veces, y el margen no se tocó:
 
@@ -70,7 +71,15 @@ Falta probar en teléfonos reales, sobre todo de marcas con ahorro de batería p
 
 ## Actualización de la app
 
-`web/e2e/android-actualizacion.mjs` pasa de una versión a otra con el instalador real de Android y un sitio simulado. En la revisión cc925f2 avisó sola, se negó a actualizar durante una grabación, rechazó y borró un archivo con un solo bit cambiado, pidió el permiso, instaló y abrió con la operación intacta. Falta confirmar en un teléfono real el paso de la 0.3.0 a la 0.4.0 desde el sitio público.
+`web/e2e/android-actualizacion.mjs` pasa de una versión a otra con el instalador real de Android y un sitio simulado. En la revisión 080fbc3 avisó sola, se negó a actualizar durante una grabación, rechazó y borró un archivo con un solo bit cambiado, pidió el permiso, instaló y abrió con la operación intacta. Falta confirmar en un teléfono real una actualización desde el sitio público.
+
+Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las causas:
+
+- **Defecto de la app, corregido:** si la primera consulta fallaba, no volvía a buscar versiones en 6 horas. Ahora reintenta a los 10 s, a los 60 s y luego cada 10 min. La prueba corta a propósito la primera conexión para comprobarlo.
+- **Defecto de la app, corregido:** al grabar, anunciaba «puedes apagar la pantalla» antes de que el servicio estuviera activo.
+- **Espera corta de la prueba:** aguardaba 30 s, menos que el segundo reintento de la app. Ahora aguarda 100 s.
+- **Google Play Services:** Android cerró la app recién abierta, como se explica arriba. La prueba lo acepta solo si el registro del sistema confirma esa causa; entonces la abre otra vez y exige los mismos datos. Ocurrió en una de las cuatro corridas de la revisión 080fbc3.
+- **Sin causa conocida:** una vez, en Android 16, la prueba no encontró el botón del instalador del sistema en 40 s, y otra vez Ajustes de Android no se cerró al pulsar Atrás. Ninguna se repitió en la última corrida; ahora queda registrado lo que muestra la pantalla.
 
 ## Sitio de GitHub y Docker
 

@@ -1,7 +1,7 @@
 {
-  "codigo": 4,
-  "nombre": "0.4.0",
-  "novedades": "Vista satelital, con descarga para usarla sin señal.",
-  "bytes": 2845668,
-  "sha256": "9fab7e971c191f0d5f46db9d21ef0b2fad037cb98beefed097d27b47cfe8f960"
+  "codigo": 5,
+  "nombre": "0.5.0",
+  "novedades": "Pronóstico del clima, horas de luz y mapa animado de lluvia, viento y nubes.",
+  "bytes": 2857440,
+  "sha256": "17cb4b6cd237fcf302d6f29fb67e17bc3a10b9c1b4dc14a7059b933c592a54da"
 }
