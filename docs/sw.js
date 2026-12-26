@@ -1,8 +1,8 @@
 // Service worker: la app abre completa sin señal y las teselas vistas o
 // descargadas quedan disponibles. El build completa la versión y la lista.
-const SHELL = 'ranav-app-aeac64ddec39';
+const SHELL = 'ranav-app-4a55b05ef462';
 const TILES = 'ranav-teselas';
-const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-CPZ61Kbn.js","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/index-CdG3zCc-.css","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/ranav_wasm_bg-BK_hsmGp.wasm"];
+const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-CwaUIxp1.js","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/index-CdG3zCc-.css","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/ranav_wasm_bg-BK_hsmGp.wasm"];
 // Sin servidor propio, los mapas llegan directo de estas fuentes.
 const REMOTE = ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/","https://tile.opentopomap.org/","https://tile.openstreetmap.org/"];
 // La app puede vivir en una subcarpeta, como en GitHub Pages.
@@ -43,7 +43,7 @@ async function tile(req) {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || url.pathname.endsWith('.apk')) return;
   if (url.href.startsWith(`${HOME}teselas/`) || REMOTE.some((r) => url.href.startsWith(r))) {
     e.respondWith(tile(e.request));
     return;

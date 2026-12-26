@@ -39,12 +39,16 @@ Es la misma interfaz, instalada como app, y **graba el recorrido con la pantalla
 - Si se reinicia el teléfono o se fuerza el cierre, la grabación sigue recién al volver a abrir la app. Si pasó más de un minuto, continúa en un tramo nuevo.
 - Los datos no se comparten con los del navegador: pásalos con **Exportar e importar**.
 
+Se descarga desde el sitio, en **Más → App de Android**, o en `https://renecsc.github.io/RAnav/RAnav.apk`.
+
 Para compilarla (`JDK 17+` y SDK de Android 36):
 
 ```sh
 cd web && npm run build:pages && cd ../android
 RANAV_FIRMA=/ruta/ranav.jks RANAV_FIRMA_CLAVE=… ./gradlew assembleRelease
 ```
+
+Para publicarla, copia el resultado en `android/publicado/RAnav.apk` y ejecuta otra vez `npm run build:pages`.
 
 Las actualizaciones tienen que llevar siempre la misma firma y un `versionCode` mayor. Si se pierde la firma, hay que desinstalar la app, y con ella se borran los datos. La firma nunca va en el repositorio.
 

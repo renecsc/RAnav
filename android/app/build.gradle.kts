@@ -39,7 +39,7 @@ android {
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
 val web = tasks.register<Sync>("copiaWeb") {
-    from(rootDir.resolve("../docs"))
+    from(rootDir.resolve("../docs")) { exclude("*.apk") }
     into(layout.buildDirectory.dir("web/www"))
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("web"))

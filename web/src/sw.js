@@ -43,7 +43,7 @@ async function tile(req) {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || url.pathname.endsWith('.apk')) return;
   if (url.href.startsWith(`${HOME}teselas/`) || REMOTE.some((r) => url.href.startsWith(r))) {
     e.respondWith(tile(e.request));
     return;

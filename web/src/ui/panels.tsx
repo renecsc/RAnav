@@ -50,6 +50,7 @@ export const Menu = () => (
       <Row icon="carta" title="Calibrar carta" onClick={open({ t: 'chart' })} />
       <Row icon="operacion" title="Operaciones" onClick={open({ t: 'ops' })} />
       <Row icon="lista" title="Registros" sub="Para revisar fallas" onClick={open({ t: 'logs' })} />
+      {SOLO && !nativo && /Android/.test(navigator.userAgent) && <Row icon="descarga" title="App de Android" sub="Graba con la pantalla apagada" onClick={() => { location.href = './RAnav.apk'; }} />}
       <Row icon="ajustes" title="Ajustes" sub={syncText()} onClick={open({ t: 'settings' })} />
     </div>
   </Sheet>

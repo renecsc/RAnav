@@ -91,7 +91,7 @@ async function operate(p, op) {
 
 // Se comporta como GitHub Pages: sirve docs/ bajo /RAnav/ y nada más.
 async function pages() {
-  const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', wasm: 'application/wasm', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+  const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', wasm: 'application/wasm', woff2: 'font/woff2', webmanifest: 'application/manifest+json', apk: 'application/vnd.android.package-archive' };
   const missing = [];
   const site = createServer((req, res) => {
     const path = new URL(req.url, 'http://x').pathname;
@@ -139,6 +139,15 @@ const scenarios = {
       await p.shut();
       await p.waitForTimeout(2500);
       await p.shot('24-sitio');
+
+      // El instalador llega intacto aunque el service worker ya controle la página.
+      await p.reload();
+      await p.waitForFunction(() => !!navigator.serviceWorker.controller);
+      await p.btn('Más').click();
+      const apk = p.waitForEvent('download');
+      await p.locator('.fila', { hasText: 'App de Android' }).click();
+      assert.ok(readFileSync(await (await apk).path()).equals(readFileSync(join(root, 'android/publicado/RAnav.apk'))), 'el APK descargado es el firmado');
+      await p.shut();
 
       await p.context().setOffline(true);
       await p.reload();
