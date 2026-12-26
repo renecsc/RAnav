@@ -18,9 +18,11 @@ const until = async (what, f, ms = 40_000) => {
   for (const t = Date.now(); ;) { const v = await f(); if (v) return v; assert.ok(Date.now() - t < ms, `no ocurrió: ${what}; al frente: ${front()}`); await wait(700); }
 };
 /** Toca un botón de una pantalla de Android, fuera de la app. */
+let screen = ''; // lo último que se pudo leer de la pantalla, para explicar una falla
 const tap = (re) => until(`botón ${re}`, () => {
   let xml;
-  try { sh('uiautomator dump /sdcard/v.xml'); xml = sh('cat /sdcard/v.xml'); } catch { return false; } // pantalla a medio dibujar: se mira de nuevo
+  try { sh('uiautomator dump /sdcard/v.xml'); xml = sh('cat /sdcard/v.xml'); } catch (e) { screen = `no se pudo leer: ${e.stderr || e.message}`; return false; } // pantalla a medio dibujar: se mira de nuevo
+  screen = [...xml.matchAll(/ text="([^"]+)".*? class="([^"]*)".*? enabled="(\w+)"/g)].map((m) => `${m[1]} (${m[2].split('.').pop()}, ${m[3]})`).join(' | ') || 'sin textos';
   const n = xml.match(/<node [^>]*>/g)?.find((x) => re.test(/ text="([^"]*)"/.exec(x)[1]) && x.includes('enabled="true"'));
   if (!n) return false;
   const [x1, y1, x2, y2] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n).slice(1).map(Number);
@@ -60,7 +62,9 @@ try {
   adb('emu', 'geo', 'fix', '-71.2', '-36.02', '1200');
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
   let p = await attach();
-  try { await p.getByText('Hay una versión nueva: 9.9.9').waitFor(); } finally { console.log(await journal(p)); }
+  // La app reintenta a los 10 s y luego a los 60 s. Con el teléfono recién encendido, la primera consulta
+  // puede fallar antes de llegar al sitio; entonces la que se corta aquí es la segunda y avisa la tercera.
+  try { await p.getByText('Hay una versión nueva: 9.9.9').waitFor({ timeout: 100_000 }); } finally { console.log(await journal(p)); }
   assert.ok(failures === 0 && asked.length === 2, `la primera consulta se corta y la app insiste sola: ${asked}`);
   step('avisa sola al abrir, aunque la primera consulta se corte');
   await p.getByLabel('Nueva operación').fill('Op Conservada');
@@ -123,6 +127,7 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e, asked);
+  console.error(`  pantalla: ${screen}`);
   try { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 })); } catch { /* sin captura */ }
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
   try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died' | grep -iE '${PKG}|webview|fatal|lowmemory' | tail -40`)); } catch { /* nada */ }
