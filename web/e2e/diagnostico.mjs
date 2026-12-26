@@ -11,7 +11,7 @@ const [device] = await _android.devices();
 for (const c of ['settings put global hide_error_dialogs 1', 'am force-stop com.google.android.apps.nexuslauncher', 'settings put secure location_mode 3']) sh(c);
 adb('emu', 'geo', 'fix', '-71.2', '-36.02', '1200');
 let seen = 0;
-for (let i = 1; i <= 6; i++) {
+for (let i = 1; i <= 8; i++) {
   const joined = i % 2 === 1;
   const label = `APERTURA ${i} ${joined ? 'conectado' : 'suelto'}`;
   try {
@@ -30,6 +30,7 @@ for (let i = 1; i <= 6; i++) {
     } else await wait(15_000);
     const anr = sh(`logcat -b events -d | grep am_anr | grep ${PKG} | wc -l`);
     console.log(`${label}: ${+anr > seen ? 'ANR' : sh(`pidof ${PKG} || true`) ? 'bien' : 'cerrada'}`);
+    if (!sh(`pidof ${PKG} || true`)) console.log(`${label}: ${sh(`logcat -b events -d | grep am_kill | grep ${PKG} | tail -1 || true`)}`);
     if (+anr > seen) { seen = +anr; console.log(sh('dumpsys dropbox --print data_app_anr | tail -n 1200').split('\n').slice(0, 330).map((l) => `TRAZA ${l}`).join('\n')); }
   } catch (e) {
     let alive = 'vivo';
