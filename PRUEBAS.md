@@ -6,11 +6,12 @@
 |---|---|
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 40 de 40 |
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
-| Jornada completa en teléfonos emulados | 11 de 11 escenarios, incluido el sitio de GitHub |
+| Jornada completa en teléfonos emulados | 12 de 12 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
 | App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 corridas |
 | App de Android: independencia de Google Play Services, en Android 14 y 16 emulados | 2 de 2 corridas |
 | App de Android: importar archivos, en Android 14 y 16 emulados | 2 de 2 corridas |
+| App de Android: el mapa gira con los sensores, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
 Las corridas de Android son de la revisión 168f288, con el mismo código que la 0.6.0. Una de grabación y una de importación, ambas en Android 14, necesitaron un segundo intento: en el primero el emulador se desconectó o quedó colgado antes de llegar a un resultado.
@@ -72,6 +73,8 @@ El acierto es la parte de los días con lluvia, pronosticada o medida, en que am
 Límites: son pronósticos de pocas horas, totales diarios y estaciones en valles. No hay datos de cordillera ni de la hora exacta, así que ahí el error puede ser mayor. La mejora viene de comparar modelos; la cuadrícula más fina da más detalle visual, no más acierto comprobado.
 
 ## Importar archivos en Android
+
+`web/e2e/android-giro.mjs` cambia el campo magnético de los sensores del emulador y comprueba que el mapa gire al rumbo correspondiente, con la declinación incluida, y que con el norte fijo no se mueva. En la web, el escenario «giro» compara además la dirección entre dos coordenadas leídas en la pantalla con el rumbo esperado, a menos de 1,5°.
 
 `web/e2e/android-importar.mjs` abre el selector verdadero de Android y elige un archivo local, un CSV con el formato de Gaia GPS y tildes en el nombre, uno de otra app que no declara su tamaño y uno vacío. Con la 0.5.0 el segundo fallaba en silencio: así se reprodujo la falla informada desde un teléfono real. El instalador publicado no incluye la app de prueba que entrega esos archivos.
 

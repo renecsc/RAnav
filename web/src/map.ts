@@ -1,4 +1,4 @@
-import { effect, signal, untracked } from '@preact/signals';
+import { computed, effect, signal, untracked } from '@preact/signals';
 import mlcontour from 'maplibre-contour';
 import type * as GeoJSON from 'geojson';
 import * as maplibregl from 'maplibre-gl';
@@ -8,7 +8,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as core from './core';
 import { P, pinSvg } from './icons';
-import { fix, livePoints, trueHeading } from './sensors';
+import { fix, heading, livePoints, trueHeading } from './sensors';
 import { bearingText, items, mapSources, ofKind, panel, preview, probe, settings, target, weather } from './state';
 import { fetchBlob } from './sync';
 import type { Entity, PatternGeometry, Payload, Pos, Search } from './types';
@@ -27,7 +27,8 @@ const pointF = (q: Pos, p = {}) => feat({ type: 'Point', coordinates: ll(q) }, p
 export let map: maplibregl.Map;
 /** Centro, escala y rotación actuales, para la mira y la barra de escala. */
 export const view = signal({ center: { lat: -35.85, lon: -71.3 } as Pos, zoom: 9, bearing: 0, mpp: 200 });
-export const follow = signal<'no' | 'norte' | 'rumbo'>('no');
+/** El mapa acompaña la posición propia. */
+export const follow = signal(false);
 export const contourStep = signal<number | null>(null);
 
 const FONT = ['B612'];
@@ -166,12 +167,12 @@ export function pointsOf(d: Payload): Pos[] {
 const isWide = () => matchMedia('(min-width: 900px)').matches;
 export function fit(pts: Pos[], sheet = !!panel.value) {
   if (!pts.length || !map) return;
-  follow.value = 'no';
+  follow.value = false;
   const bottom = !isWide() && sheet ? Math.round(Math.min(innerHeight * 0.54, 620)) + 90 : 170;
-  map.fitBounds(boundsOf(pts), { padding: { top: 175, bottom, left: 45, right: 70 }, maxZoom: 16.5, duration: 500 });
+  map.fitBounds(boundsOf(pts), { padding: { top: 175, bottom, left: 45, right: 70 }, maxZoom: 16.5, duration: 500, bearing: map.getBearing() });
 }
 export function goTo(p: Pos, zoom?: number) {
-  follow.value = 'no';
+  follow.value = false;
   map.easeTo({ center: ll(p), zoom: zoom ?? Math.max(map.getZoom(), 14), duration: 500 });
 }
 export const mapBounds = () => {
@@ -386,16 +387,68 @@ function renderMe() {
     me = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(ll(f)).addTo(map);
   }
   me.setLngLat(ll(f));
-  const h = trueHeading();
-  me.getElement().classList.toggle('con-rumbo', h !== null);
-  if (h !== null) me.setRotation(h);
   const acc = f.acc ?? 0;
   setData('exactitud', acc > 8 ? [polyF(circle(f, acc))] : []);
   const t = target.value;
   setData('rumbo', t ? [lineF([f, ...t.points.slice(t.index)])] : []);
-  if (follow.value !== 'no' && !draw.value) {
-    map.easeTo({ center: ll(f), bearing: follow.value === 'rumbo' && h !== null ? h : follow.value === 'norte' ? 0 : map.getBearing(), duration: 300 }, { auto: true });
-  }
+}
+
+/** Aparte de la posición: el rumbo cambia muchas veces por segundo y no debe redibujar el mapa. */
+function renderHeading() {
+  if (!fix.value || !me) return;
+  const h = trueHeading();
+  me.getElement().classList.toggle('con-rumbo', h !== null);
+  if (h !== null) me.setRotation(h);
+}
+
+// ---------- Giro y seguimiento ----------
+
+/** El mapa está girando con el teléfono. */
+export const turning = computed(() => settings.value.rotate && heading.value !== null);
+/** Con la mano sobre el mapa la cámara no se mueve sola: cortaría el gesto. */
+const fingers = new Set<number>();
+let holdUntil = 0;
+let ticking = false, lastTick = 0, swinging = false;
+const EASE_MS = 120;
+/** Un temblor de la mano no redibuja el mapa, que gasta batería: lo chico se corrige una vez por segundo. */
+const SHAKE_DEG = 2, FINE_DEG = 0.5, FINE_MS = 1000;
+let steadySince = 0, recheck: ReturnType<typeof setTimeout> | undefined;
+
+/** El mapa se deja quieto al dibujar, en el del tiempo y al elegir la zona que se descarga. */
+const frozen = () => !!draw.value || !!weather.value || panel.value?.t === 'offline';
+function chase() {
+  if (ticking) return;
+  ticking = true;
+  lastTick = performance.now();
+  requestAnimationFrame(tick);
+}
+function tick(now: number) {
+  ticking = false;
+  if (frozen()) return;
+  if (fingers.size || now < holdUntil || map.isMoving()) { ticking = true; lastTick = now; requestAnimationFrame(tick); return; }
+  const k = 1 - Math.exp(-Math.min(now - lastTick, 100) / EASE_MS);
+  lastTick = now;
+  const at = map.getBearing();
+  const goal = !settings.value.rotate ? 0 : turning.value ? trueHeading()! : at;
+  const left = ((goal - at + 540) % 360 + 360) % 360 - 180;
+  const was = swinging;
+  const fine = now - steadySince > FINE_MS;
+  swinging = Math.abs(left) > (!turning.value ? 0.1 : was ? 0.3 : fine ? FINE_DEG : SHAKE_DEG);
+  if (was && !swinging) steadySince = now;
+  if (!swinging && !fine) { clearTimeout(recheck); recheck = setTimeout(chase, FINE_MS); }
+  const f = follow.value ? fix.value : null;
+  const c = map.getCenter();
+  const px = f ? map.project(ll(f)).dist(map.project(c)) : 0;
+  const sliding = px > 0.5;
+  if (!swinging && !sliding) return;
+  // Lejos se llega de una vez; cerca se desliza.
+  const s = px > innerHeight ? 1 : k;
+  map.jumpTo({
+    ...(swinging ? { bearing: Math.abs(left) < 0.2 ? goal : at + left * k } : {}),
+    ...(sliding && f ? { center: px < 1 ? ll(f) : [c.lng + (f.lon - c.lng) * s, c.lat + (f.lat - c.lat) * s] as [number, number] } : {}),
+  }, { auto: true });
+  ticking = true;
+  requestAnimationFrame(tick);
 }
 function circle(p: Pos, r: number): Pos[] {
   const k = Math.cos((p.lat * Math.PI) / 180);
@@ -438,12 +491,21 @@ export async function createMap(container: HTMLElement) {
     contourStep.value = k ? THRESHOLDS[k][0] : null;
   };
   map.on('move', onMove);
-  map.on('moveend', () => {
+  const settle = () => {
     renderGrid();
     const c = view.value.center;
     localStorage.setItem('vista', JSON.stringify({ c: [c.lon, c.lat], z: view.value.zoom }));
+  };
+  // Al girar termina un movimiento por cuadro: la cuadrícula se rehace unas pocas veces por segundo.
+  let later: ReturnType<typeof setTimeout> | undefined;
+  map.on('moveend', (e) => {
+    if (!('auto' in e)) { clearTimeout(later); later = undefined; settle(); } else later ??= setTimeout(() => { later = undefined; settle(); }, 300);
   });
-  map.on('dragstart', () => { follow.value = 'no'; });
+  map.on('dragstart', () => { follow.value = false; });
+  container.addEventListener('pointerdown', (e) => { fingers.add(e.pointerId); }, true);
+  for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, (e) => {
+    if (fingers.delete(e.pointerId)) holdUntil = performance.now() + 350; // deja pasar el doble toque
+  }, true);
   map.on('click', (e) => {
     const p = { lat: e.lngLat.lat, lon: e.lngLat.lng };
     if (draw.value) return addVertex(p);
@@ -466,6 +528,17 @@ export async function createMap(container: HTMLElement) {
   effect(() => { void settings.value; untracked(renderGrid); });
   effect(() => { void renderOverlays(); });
   effect(renderMe);
+  effect(renderHeading);
+  effect(() => {
+    void settings.value.rotate; void heading.value; void fix.value; void follow.value;
+    if (!frozen()) chase();
+  });
+  // Girar con los dedos solo sirve sin brújula: con ella manda el rumbo, y el norte fijo no se suelta por accidente.
+  effect(() => {
+    const free = settings.value.rotate && !turning.value;
+    for (const h of [map.touchZoomRotate, map.keyboard]) if (free) h.enableRotation(); else h.disableRotation();
+    if (free) map.dragRotate.enable(); else map.dragRotate.disable();
+  });
   effect(() => setData('consulta', probe.value ? [pointF(probe.value)] : []));
   new ResizeObserver(() => map.resize()).observe(container);
 }

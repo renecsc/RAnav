@@ -550,6 +550,8 @@ const scenarios = {
     await (await p.context().newCDPSession(p)).send('Emulation.setGeolocationOverride', { ...HOME, altitude: 1187.4 });
     await p.locator('.dato').getByText('1.187', { exact: true }).waitFor();
     assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo060° M');
+    await p.btn('Norte fijo arriba').click(); // las medidas que siguen comparan coordenadas este
+    await p.getByText('Norte fijo arriba', { exact: true }).waitFor();
     // Cinta: lo que quede bajo el índice es el rumbo; la E está a la derecha, a la misma escala que los números.
     const marks = await p.locator('.cinta').evaluate((el) => {
       const c = el.getBoundingClientRect();
@@ -620,6 +622,123 @@ const scenarios = {
     await p.shot('19-triangular');
   },
 
+  // El rumbo se comprueba contra el terreno: la dirección entre dos coordenadas leídas en la pantalla.
+  async giro(log) {
+    const p = await phone('Iris', log);
+    await operate(p, 'Op Giro');
+    const face = (magnetic) => p.evaluate((m) => {
+      window.__alpha = (360 - m) % 360;
+      window.__sensor ??= setInterval(() => dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { absolute: true, alpha: window.__alpha, beta: 0, gamma: 0 })), 16);
+    }, magnetic);
+    // Giro del mapa según su propia aguja, de 0 a 360.
+    const turned = () => p.locator('.orientar svg').evaluate((e) => (720 - Number(/rotate\((-?[\d.e-]+)deg/.exec(e.style.transform)[1])) % 360);
+    const gap = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+    // Llega al rumbo pedido antes de 4 s y ahí se queda.
+    const reaches = async (goal) => {
+      let b;
+      for (let t = 0, ok = 0; t < 4000; t += 100) { b = await turned(); ok = gap(b, goal) < 1.2 ? ok + 1 : 0; if (ok === 5) return; await p.waitForTimeout(100); }
+      assert.fail(`el mapa quedó en ${b}° y debía quedar en ${goal}°`);
+    };
+    // Azimut de cuadrícula entre un punto de abajo y uno de arriba de la pantalla.
+    const upward = async () => {
+      const read = async (y) => {
+        const old = await p.locator('.consulta b').textContent({ timeout: 300 }).catch(() => '');
+        await p.touchscreen.tap(200, y);
+        await p.waitForFunction((o) => { const t = document.querySelector('.consulta b')?.textContent; return t && t !== o; }, old);
+        return /(\d{6}) E (\d{7}) N/.exec(await p.locator('.consulta b').textContent()).slice(1).map(Number);
+      };
+      const [e1, n1] = await read(480), [e2, n2] = await read(300);
+      await p.locator('.consulta').getByRole('button', { name: 'Cerrar' }).click();
+      return (Math.atan2(e2 - e1, n2 - n1) * 180 / Math.PI + 360) % 360;
+    };
+    // Del norte magnético al de cuadrícula en este lugar: declinación WMM2025 (2,15°, calculada con pygeomag) menos convergencia de meridianos.
+    const D = 2.15, C = Math.atan(Math.tan((HOME.longitude + 69) * Math.PI / 180) * Math.sin(HOME.latitude * Math.PI / 180)) * 180 / Math.PI;
+
+    assert.equal(await turned(), 0);
+    for (const h of [60, 170, 300]) {
+      await face(h);
+      await reaches(h + D);
+      const up = await upward();
+      assert.ok(gap(up, h + D - C) < 1.5, `mirando a ${h}° M, arriba de la pantalla queda ${up}° de cuadrícula; se esperaba ${h + D - C}°`);
+    }
+    // Siguiendo la posición, el mapa pivotea sobre uno.
+    const mine = await p.locator('.yo').boundingBox(), whole = await p.locator('.mapa').boundingBox();
+    const off = Math.hypot(mine.x + mine.width / 2 - whole.x - whole.width / 2, mine.y + mine.height / 2 - whole.y - whole.height / 2);
+    assert.ok(off < 3, `mi posición quedó a ${off} px del centro`);
+    await p.shot('36-gira');
+    // De 350° a 10° se pasa por el norte, no por el sur.
+    await face(350);
+    await reaches(350 + D);
+    await face(10);
+    const path = [];
+    for (let i = 0; i < 25; i++) { path.push(await turned()); await p.waitForTimeout(40); }
+    assert.ok(path.every((b) => gap(b, 0) < 25), path.join(' '));
+    // Arrastrar suelta la posición, no el giro; con el dedo puesto el mapa no gira.
+    const cdp = await p.context().newCDPSession(p);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await reaches(10 + D);
+    await touch('touchStart', 200, 500);
+    for (let y = 490; y > 380; y -= 10) await touch('touchMove', 200, y);
+    const held = await turned();
+    await face(90);
+    await p.waitForTimeout(700);
+    assert.ok(gap(await turned(), held) < 0.01, 'gira con el dedo puesto');
+    await touch('touchEnd');
+    await reaches(90 + D);
+    assert.equal(await p.btn('Seguir mi posición').getAttribute('aria-pressed'), 'false');
+    // El doble toque sigue acercando aunque el mapa esté girando.
+    const scale = () => p.locator('.escala').textContent();
+    const s0 = await scale();
+    await face(140);
+    await p.touchscreen.tap(200, 420); await p.waitForTimeout(80); await p.touchscreen.tap(200, 420);
+    await p.waitForFunction((s) => document.querySelector('.escala').textContent !== s, s0);
+    // Al dibujar el mapa se queda quieto; al terminar vuelve a girar.
+    await reaches(140 + D);
+    await p.more('Medir');
+    await p.touchscreen.tap(200, 300);
+    const sight = () => p.locator('.dibujar').textContent(); // rumbo del punto a la mira: cambia si el mapa gira
+    await p.locator('.dibujar').getByText(/a la mira .*\d{3}°/).waitFor();
+    const still = await sight();
+    await face(230);
+    await p.waitForTimeout(700);
+    assert.equal(await sight(), still);
+    await p.btn('Cancelar').click();
+    await reaches(230 + D);
+    // Norte fijo: no se mueve con el teléfono ni con los dedos, y se recuerda al volver a abrir.
+    if (await p.locator('.hoja').isVisible()) await p.shut();
+    const lock = p.btn('Norte fijo arriba');
+    assert.equal(await lock.getAttribute('aria-pressed'), 'false');
+    await lock.click();
+    await reaches(0);
+    await face(45);
+    await p.waitForTimeout(700);
+    assert.equal(await turned(), 0);
+    assert.ok(gap(await upward(), 360 - C) < 0.7, 'el norte verdadero queda arriba');
+    const two = (type, a) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [1, -1].map((s, id) => ({ id, x: 200 + s * 70 * Math.cos(a), y: 420 + s * 70 * Math.sin(a) })) });
+    await two('touchStart', 0);
+    for (let a = 0.1; a < 1.2; a += 0.1) await two('touchMove', a);
+    await two('touchEnd');
+    await p.waitForTimeout(500);
+    assert.equal(await turned(), 0);
+    await p.shot('37-norte-fijo');
+    await p.reload();
+    await p.locator('.barra').getByText('Op Giro').waitFor();
+    await face(120);
+    await p.locator('.dato').getByText('120° M').waitFor();
+    await p.waitForTimeout(700);
+    assert.equal(await turned(), 0);
+    assert.equal(await lock.getAttribute('aria-pressed'), 'true');
+    await lock.click();
+    await p.getByText('El mapa gira con tu rumbo').waitFor();
+    await reaches(120 + D);
+    // Sin brújula lo dice y deja el norte arriba.
+    const q = await phone('Omar', log);
+    await operate(q, 'Op Sin Brújula');
+    await q.btn('Norte fijo arriba').click();
+    await q.getByText(/no entrega lectura de brújula: el mapa no puede girar/).waitFor();
+    assert.equal(await q.btn('Norte fijo arriba').getAttribute('aria-pressed'), 'true');
+  },
+
   async cartas(log) {
     const p = await phone('Fabián', log);
     await operate(p, 'Op Cartas');
@@ -671,6 +790,7 @@ const scenarios = {
     await p.waitForTimeout(1200);
     await p.shot('17-carta');
     // Las cartas calibradas con versiones anteriores se señalan: quedaron a otra escala.
+    await p.idle(); // si aún sincroniza, la app vuelve a escribir la ficha sobre este cambio
     await chart({ scale_ok: undefined });
     await p.reload();
     await p.getByText(/carta quedó mal ubicada/).waitFor();

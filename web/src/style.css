@@ -104,12 +104,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 .controles { position: absolute; z-index: 2; right: 10px; bottom: calc(var(--barra-inf) + 44px); display: grid; gap: 10px; }
 .controles > button { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 50%; box-shadow: var(--sombra); }
 .controles > button[aria-pressed='true'] { background: var(--agua); color: var(--panel); }
+.controles .orientar { flex-direction: column; gap: 0; }
+.orientar small { font: 700 11px/1.1 B612, sans-serif; color: inherit; }
+.controles .orientar[aria-pressed='true'] path { fill: currentColor; }
+.controles .orientar[aria-pressed='true'] .s { opacity: 0.5; }
 .controles .n { fill: var(--acento); }
 .controles .s { fill: var(--tinta2); }
 .acercar { position: fixed; left: 50%; bottom: calc(var(--barra-inf) + 44px); transform: translateX(-50%); display: flex; gap: 2px; border-radius: 14px; overflow: hidden; box-shadow: var(--sombra); }
 .acercar button { width: 50px; padding: 0; border: 0; border-radius: 0; }
 .registrar { position: absolute; z-index: 2; left: 10px; bottom: calc(var(--barra-inf) + 44px); display: grid; gap: 10px; }
-.registrar button { height: 54px; padding: 0 18px 0 15px; justify-content: flex-start; border: 0; border-radius: 27px; font-weight: 700; box-shadow: var(--sombra); }
+.registrar button { width: 58px; height: 58px; padding: 0; border: 0; border-radius: 50%; box-shadow: var(--sombra); }
 
 .acciones { position: absolute; z-index: 4; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr); height: var(--barra-inf); padding-bottom: env(safe-area-inset-bottom); background: var(--panel); border-top: 1px solid var(--linea); }
 .acciones button { flex-direction: column; gap: 1px; padding: 0; border: 0; border-radius: 0; font-size: 12.5px; background: none; color: var(--tinta2); }

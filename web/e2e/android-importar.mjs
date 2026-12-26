@@ -10,7 +10,8 @@ import { _android } from 'playwright-core';
 const PKG = 'io.github.renecsc.ranav.prueba';
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }).trim();
 const sh = (c) => adb('shell', c);
-const front = () => sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? '';
+// Solo consulta: si el emulador corta la conexión («error: closed»), quien espera vuelve a preguntar.
+const front = () => { try { return sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? ''; } catch (e) { return `sin respuesta: ${e.stderr || e.message}`; } };
 let screen = '';
 /** Toca por texto o descripción en una pantalla de Android, fuera de la app. */
 async function tap(re, ms = 40_000) {

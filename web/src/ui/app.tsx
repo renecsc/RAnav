@@ -3,8 +3,8 @@ import { useEffect, useRef } from 'preact/hooks';
 import { area, leg, stats } from '../core';
 import { closeMap, startWeather } from '../clima';
 import { Icon } from '../icons';
-import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, refreshTiles, view } from '../map';
-import { fix, freshFix, gpsError, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
+import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, refreshTiles, turning, view } from '../map';
+import { compassState, fix, freshFix, gpsError, heading, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
 import {
   areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
 } from '../state';
@@ -31,8 +31,9 @@ export function App() {
     void createMap(box.current!).then(startWeather).catch((e) => toast(`No se pudo iniciar el mapa: ${msg(e)}`, 'error'));
     setOnReconnect(refreshTiles);
     startGps();
-    // En iPhone el permiso de la brújula solo se puede pedir desde un toque.
-    if (!('requestPermission' in (globalThis.DeviceOrientationEvent ?? {}))) void startCompass();
+    // Con el permiso ya dado, la brújula parte sola. Si no, el sistema solo deja pedirlo desde un toque: sirve el primero.
+    void startCompass();
+    addEventListener('click', () => void startCompass(), { once: true });
     if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
     else if (!operation.value) panel.value = { t: 'ops' };
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
@@ -187,20 +188,33 @@ function NavReadout() {
 
 function MapButtons() {
   const b = view.value.bearing;
+  const free = turning.value;
   const cycle = () => {
+    if (follow.value) { follow.value = false; return; }
     if (!fix.value) { toast(gpsError.value ?? 'Buscando señal GPS…', 'error'); startGps(); return; }
     void startCompass();
-    follow.value = follow.value === 'no' ? 'norte' : follow.value === 'norte' ? 'rumbo' : 'norte';
-    map.easeTo({ center: [fix.value.lon, fix.value.lat], zoom: Math.max(map.getZoom(), 14), ...(follow.value === 'norte' ? { bearing: 0 } : {}) }, { auto: true });
-    toast(follow.value === 'rumbo' ? 'El mapa gira con tu rumbo' : 'Siguiendo tu posición, norte arriba');
+    follow.value = true;
+    map.easeTo({ center: [fix.value.lon, fix.value.lat], zoom: Math.max(map.getZoom(), 14) });
+  };
+  const turn = async () => {
+    if (free) { setting({ rotate: false }); toast('Norte fijo arriba'); return; }
+    setting({ rotate: true });
+    await startCompass();
+    for (let i = 0; i < 15 && heading.value === null; i++) await new Promise((ok) => setTimeout(ok, 100));
+    if (turning.value) toast('El mapa gira con tu rumbo');
+    else {
+      map.easeTo({ bearing: 0 });
+      toast(compassState.value === 'denegada' ? 'Sin permiso para usar la brújula: el mapa no puede girar' : 'Este equipo no entrega lectura de brújula: el mapa no puede girar', 'error');
+    }
   };
   return (
     <div class="controles">
       <button type="button" aria-label={clear.value ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-pressed={clear.value} onClick={() => { probe.value = null; clear.value = !clear.value; }}><Icon n={clear.value ? 'reducir' : 'ampliar'} /></button>
-      <button type="button" aria-label="Norte arriba" onClick={() => { if (follow.value === 'rumbo') follow.value = 'norte'; map.easeTo({ bearing: 0 }); }}>
-        <svg width="28" height="28" viewBox="-14 -14 28 28" style={{ transform: `rotate(${-b}deg)` }} aria-hidden="true"><path d="M0-12L5 0H-5z" class="n" /><path d="M0 12L5 0H-5z" class="s" /></svg>
+      <button type="button" class="orientar" aria-label="Norte fijo arriba" aria-pressed={!free} onClick={() => void turn()}>
+        <svg width="24" height="24" viewBox="-13 -13 26 26" style={{ transform: `rotate(${-b}deg)` }} aria-hidden="true"><path d="M0-12L5 0H-5z" class="n" /><path d="M0 12L5 0H-5z" class="s" /></svg>
+        <small aria-hidden="true">{free ? 'Rumbo' : 'N fijo'}</small>
       </button>
-      <button type="button" aria-label="Seguir mi posición" aria-pressed={follow.value !== 'no'} onClick={cycle}><Icon n={follow.value === 'rumbo' ? 'ir' : 'ubicar'} /></button>
+      <button type="button" aria-label="Seguir mi posición" aria-pressed={follow.value} onClick={cycle}><Icon n="ubicar" /></button>
       <button type="button" aria-label="Capas del mapa" onClick={() => { panel.value = { t: 'layers' }; }}><Icon n="capas" /></button>
       <div class="acercar">
         <button type="button" aria-label="Alejar el mapa" onClick={() => map.zoomOut()}><Icon n="menos" /></button>
@@ -297,8 +311,8 @@ function MainActions() {
   });
   return (
     <div class="registrar">
-      <button type="button" onClick={need(() => takePhoto(true))}><Icon n="foto" />Foto</button>
-      <button type="button" class="acento" onClick={mark}><Icon n="marcar" />Marcar</button>
+      <button type="button" aria-label="Foto" title="Foto" onClick={need(() => takePhoto(true))}><Icon n="foto" size={26} /></button>
+      <button type="button" class="acento" aria-label="Marcar" title="Marcar" onClick={mark}><Icon n="marcar" size={28} /></button>
     </div>
   );
 }

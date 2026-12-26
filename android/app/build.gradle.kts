@@ -16,7 +16,7 @@ android {
         targetSdk = 36
         // La prueba de actualización compila una segunda versión con -Pcodigo.
         versionCode = providers.gradleProperty("codigo").orNull?.toInt() ?: 7
-        versionName = providers.gradleProperty("nombre").orNull ?: "0.6.1"
+        versionName = providers.gradleProperty("nombre").orNull ?: "0.7.0"
         buildConfigField("String", "SITIO", "\"https://renecsc.github.io/RAnav/\"")
     }
     buildFeatures { buildConfig = true }

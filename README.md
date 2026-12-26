@@ -14,7 +14,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 | Mapa del tiempo | Lluvia y viento animados (pronóstico a 48 h) y nubes reales del satélite GOES de las últimas 3 h. Se conserva lo último consultado para verlo sin señal |
 | Horas de luz y luna | Primera y última luz, salida y puesta del sol y fase lunar, calculadas en el teléfono sin señal |
 | Coordenadas | UTM, MGRS, grados decimales, minutos y segundos. Lee y muestra WGS84, PSAD56 y SAD69 |
-| Brújula | Rumbos con norte magnético, verdadero o de cuadrícula, en grados o milésimas. Declinación según WMM2025 |
+| Brújula | Rumbos con norte magnético, verdadero o de cuadrícula, en grados o milésimas. Declinación según WMM2025. El mapa gira con el teléfono, o queda con el norte fijo arriba |
 | Escalas | Barra y escala aproximada en pantalla, calculadora de distancias en la carta, cuadrícula UTM |
 | Puntos y fotos | Cámara o galería. La foto se ubica con el GPS, con los datos de la imagen, con un punto existente o a mano |
 | Rutas y recorridos | Dibujo, perfil de elevación, rumbos por tramo, seguimiento de la ruta y grabación del recorrido |

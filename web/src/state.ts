@@ -10,10 +10,12 @@ export type NorthRef = 'magnetico' | 'verdadero' | 'cuadricula';
 export interface Settings {
   coord: string; north: NorthRef; mils: boolean; theme: 'sol' | 'noche'; base: string; contours: boolean;
   grid: boolean; gridDatum: 'wgs84' | 'psad56' | 'sad69'; overlays: Record<string, number>; name: string; local: boolean;
+  /** El mapa gira con el teléfono; en falso, norte fijo arriba. */
+  rotate: boolean;
 }
 const DEFAULTS: Settings = {
   coord: 'utm', north: 'magnetico', mils: false, theme: 'sol', base: 'relieve', contours: true,
-  grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false,
+  grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false, rotate: true,
 };
 export const settings = signal<Settings>(DEFAULTS);
 db.keep('ajustes', settings, (v) => ({ ...DEFAULTS, ...(v as Partial<Settings>) }));

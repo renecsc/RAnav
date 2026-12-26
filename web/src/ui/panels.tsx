@@ -185,6 +185,7 @@ export const Settings = () => {
     <Sheet title="Ajustes" back={{ t: 'menu' }}>
       <Choice label="Pantalla" value={s.theme} options={[['sol', 'Día'], ['noche', 'Noche']]} onChange={(theme) => setting({ theme })} />
       <Select label="Formato de coordenadas" value={s.coord} options={[...COORDS]} onChange={(coord) => setting({ coord })} />
+      <Choice label="Orientación del mapa" value={s.rotate ? 'r' : 'n'} options={[['r', 'Gira con mi rumbo'], ['n', 'Norte fijo arriba']]} onChange={(v) => setting({ rotate: v === 'r' })} />
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
       <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />
       {nativo && <><AppVersion /><Background /></>}

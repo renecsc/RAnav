@@ -12,8 +12,9 @@ const PKG = 'io.github.renecsc.ranav.prueba';
 const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
 const sh = (c) => adb('shell', c);
 const step = (t) => console.log(`✓ ${t}`);
-const code = () => +/versionCode=(\d+)/.exec(sh(`dumpsys package ${PKG}`))[1];
-const front = () => sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? '';
+const code = () => +(/versionCode=(\d+)/.exec(sh(`dumpsys package ${PKG}`))?.[1] ?? NaN); // mientras Android reemplaza la app, no figura
+// Solo consulta: si el emulador corta la conexión («error: closed»), quien espera vuelve a preguntar.
+const front = () => { try { return sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? ''; } catch (e) { return `sin respuesta: ${e.stderr || e.message}`; } };
 const until = async (what, f, ms = 40_000) => {
   for (const t = Date.now(); ;) { const v = await f(); if (v) return v; assert.ok(Date.now() - t < ms, `no ocurrió: ${what}; al frente: ${front()}`); await wait(700); }
 };
@@ -104,7 +105,8 @@ try {
   // No se repite hasta darle tiempo a cerrar: un segundo «Atrás» caería sobre el instalador que la app abre al volver.
   let pressed = 0;
   await until('salir de Ajustes', () => {
-    if (!/settings/i.test(front())) return true;
+    const now = front();
+    if (/ResumedActivity/.test(now) && !/settings/i.test(now)) return true;
     if (Date.now() - pressed > 8000) { sh('input keyevent KEYCODE_BACK'); pressed = Date.now(); }
     return false;
   });
@@ -114,8 +116,7 @@ try {
   await until('versión instalada', () => code() === 99, 90_000);
   step(`Android instaló la versión nueva: ${before} → ${code()}`);
 
-  await wait(2000);
-  sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
+  await tap(/^(open|abrir)$/i); // como lo haría una persona: Android ya terminó de reemplazarla
   const check = async () => {
     p = await attach();
     await p.locator('.barra').getByText('Op Conservada').waitFor();
