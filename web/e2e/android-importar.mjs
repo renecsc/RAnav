@@ -41,6 +41,8 @@ try {
   try { adb('uninstall', PKG); } catch { /* no estaba */ }
   adb('install', '-g', process.argv[2]);
   writeFileSync('/tmp/local.gpx', gpx('Refugio Local'));
+  // Recién encendido, Android puede no haber montado aún la memoria compartida.
+  for (let i = 0; i < 30; i++) { try { sh('touch /sdcard/Download/.lista && rm /sdcard/Download/.lista'); break; } catch { await wait(1000); } }
   adb('push', '/tmp/local.gpx', '/sdcard/Download/local.gpx');
   // Con el formato y el nombre que da Gaia GPS: tildes, espacios y dos tramos.
   const row = (s, k) => `"P","2026-03-18T19:2${s}:0${k}Z","-36.0${s}${k}","-71.2","768.5","0","0","0",,,"${s}"`;
