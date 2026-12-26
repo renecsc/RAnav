@@ -17,7 +17,8 @@ function ties() {
   for (const l of sh('dumpsys activity providers').split('\n')) {
     const p = /^\s*\* ContentProviderRecord\{\S+ \S+ ([^}\s]+)/.exec(l);
     if (p) provider = p[1];
-    if (l.includes(`:${PKG}/`) && /\bs\d+\/\d+ u\d+\/\d+/.test(l) && !provider.startsWith(PKG)) out.push(`${provider} ${/\bs\d+\/\d+ u\d+\/\d+/.exec(l)[0]}`);
+    if (l.includes(`:${PKG}/`) && /\bs\d+\/\d+ u\d+\/\d+/.test(l) && !provider.startsWith(PKG) && !provider.startsWith('com.android.providers.settings/')) // esa vive en el sistema: toda app la usa
+      out.push(`${provider} ${/\bs\d+\/\d+ u\d+\/\d+/.exec(l)[0]}`);
   }
   return out;
 }
@@ -36,7 +37,9 @@ try {
   const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
   await p.getByLabel('Nueva operación').waitFor();
   await wait(3000);
-  look('al abrir');
+  look('a los 3 s');
+  await wait(20_000);
+  look('a los 23 s');
   await p.getByLabel('Nueva operación').fill('Op Independiente');
   await btn('Crear operación').click();
   await p.locator('.barra').getByText('Op Independiente').waitFor();

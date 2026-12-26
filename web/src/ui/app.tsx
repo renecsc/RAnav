@@ -165,7 +165,7 @@ function ScaleBar() {
   return (
     <button type="button" class="escala" onClick={() => { panel.value = { t: 'scale' }; }} aria-label="Abrir calculadora de escalas">
       <span class="regla" style={{ width: len / mpp }}><i /><i /><i /><i /></span>
-      <span>{dist(len)} · ≈ 1:{num(Math.round(raw / mag) * mag)}{settings.value.contours && contourStep.value ? ` · curvas cada ${contourStep.value} m` : ''}</span>
+      <span>{dist(len)} · aprox. 1:{num(Math.round(raw / mag) * mag)}{settings.value.contours && contourStep.value ? ` · curvas cada ${contourStep.value} m` : ''}</span>
     </button>
   );
 }
