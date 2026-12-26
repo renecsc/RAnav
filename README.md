@@ -41,14 +41,13 @@ Es la misma interfaz, instalada como app, y **graba el recorrido con la pantalla
 
 Se descarga desde el sitio, en **Más → App de Android**, o en `https://renecsc.github.io/RAnav/RAnav.apk`.
 
-Para compilarla (`JDK 17+` y SDK de Android 36):
+**Actualizaciones.** Al abrirla con señal, la app consulta `version.json` en el sitio, como máximo cada 6 horas, y avisa si hay una versión nueva. También se puede revisar en **Más → Ajustes → Buscar actualizaciones**. Descarga el archivo, comprueba su SHA-256 y abre el instalador de Android, que exige la misma firma. No actualiza durante una grabación. La consulta no envía datos de la búsqueda.
+
+Para publicar una versión (`JDK 17+`, SDK de Android 36 y las herramientas de «Desarrollo»): sube `versionCode` y `versionName` en `android/app/build.gradle.kts`, ejecuta esto y sube los cambios.
 
 ```sh
-cd web && npm run build:pages && cd ../android
-RANAV_FIRMA=/ruta/ranav.jks RANAV_FIRMA_CLAVE=… ./gradlew assembleRelease
+RANAV_FIRMA=ranav.jks RANAV_FIRMA_CLAVE=… ANDROID_HOME=… tools/publicar_android.py "Qué cambia"
 ```
-
-Para publicarla, copia el resultado en `android/publicado/RAnav.apk` y ejecuta otra vez `npm run build:pages`.
 
 Las actualizaciones tienen que llevar siempre la misma firma y un `versionCode` mayor. Si se pierde la firma, hay que desinstalar la app, y con ella se borran los datos. La firma nunca va en el repositorio.
 

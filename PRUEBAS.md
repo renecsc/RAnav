@@ -8,6 +8,7 @@
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
 | Jornada completa en teléfonos emulados | 10 de 10 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
+| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
@@ -55,6 +56,10 @@ La prueba falló antes dos veces, y el margen no se tocó:
 - **Android 16:** faltó otra que el sistema sí había entregado. La app pedía un mínimo de 1 s entre lecturas y Android descartaba las que se adelantaban. Al pedirlas todas, pasaron de unas 147 a unas 233 por corrida.
 
 Falta probar en teléfonos reales, sobre todo de marcas con ahorro de batería propio, y durante varias horas. Estas corridas usan la compilación de prueba; la versión firmada tiene el mismo código.
+
+## Actualización de la app
+
+`web/e2e/android-actualizacion.mjs` pasa de una versión a otra con el instalador real de Android y un sitio simulado. En la revisión cc925f2 avisó sola, se negó a actualizar durante una grabación, rechazó y borró un archivo con un solo bit cambiado, pidió el permiso, instaló y abrió con la operación intacta. La primera vez que un teléfono actualice desde el sitio público será la primera versión posterior a la 0.3.0.
 
 ## Sitio de GitHub y Docker
 

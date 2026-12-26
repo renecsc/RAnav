@@ -1,7 +1,7 @@
 {
-  "codigo": 2,
-  "nombre": "0.2.0",
-  "novedades": "Graba con la pantalla apagada.",
-  "bytes": 2838880,
-  "sha256": "3f780d28be72a924ecafee3f4544e1d54f42748587dc73d32b94b6fe3af57272"
+  "codigo": 3,
+  "nombre": "0.3.0",
+  "novedades": "La app avisa cuando hay una versión nueva y se actualiza desde Ajustes.",
+  "bytes": 2845348,
+  "sha256": "2e1d6270ffa2e55f62069cee896e2abd9a77a25031f6ca848e436acd693dc8f6"
 }
