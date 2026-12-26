@@ -12,7 +12,7 @@ export const BUILD = /-([\w-]{8})\.js/.exec(import.meta.url)?.[1] ?? 'desarrollo
 
 /** Red de seguridad: tacha coordenadas y nombres de archivo que vengan en un mensaje ajeno. */
 export const scrub = (s: string) => s
-  .replace(/^.{1,250}\.(gpx|kml|kmz|geojson|json|mbtiles)(?=: )/i, '[archivo]')
+  .replace(/^.{1,250}\.(\w{1,8})(?=: )/, '[archivo].$1')
   .replace(/-?\d{1,3}[.,]\d{4,}/g, '[coord]')
   .replace(/\b\d{6}(?:[.,]\d+)?( ?m?E?[ ,;]+)\d{7}\b/gi, '[coord]')
   .replace(/\b\d{1,2}[C-X] ?[A-Z]{2} ?\d{4,5} ?\d{4,5}\b/g, '[coord]');

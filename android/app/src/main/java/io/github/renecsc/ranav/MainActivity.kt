@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.GeolocationPermissions
@@ -61,10 +62,27 @@ class MainActivity : ComponentActivity() {
             clip != null -> Array(clip.itemCount) { clip.getItemAt(it).uri }
             else -> (r.data?.data ?: foto)?.let { arrayOf(it) }
         }
-        eleccion?.onReceiveValue(uris)
+        val cb = eleccion
+        val propia = foto
         eleccion = null
         foto = null
+        if (uris == null || uris.singleOrNull() == propia) cb?.onReceiveValue(uris) else thread {
+            val copias = uris.map { copiar(it) }.toTypedArray()
+            runOnUiThread { cb?.onReceiveValue(copias) }
+        }
     }
+
+    /**
+     * Trae el archivo completo antes de entregarlo a la interfaz. WebView confía en el tamaño que declara
+     * la otra app, y varias apps y nubes no lo declaran: el archivo llegaba vacío.
+     */
+    private fun copiar(u: Uri): Uri = runCatching {
+        val nombre = contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            ?: u.lastPathSegment ?: "archivo"
+        val f = File(File(salida(), "entrada-${System.nanoTime()}").apply { mkdirs() }, nombre.replace(Regex("[/\\\\\u0000]"), "-").takeLast(120))
+        contentResolver.openInputStream(u)!!.use { e -> f.outputStream().use { e.copyTo(it) } }
+        uri(f)
+    }.getOrDefault(u)
 
     private var porGuardar: File? = null
     private val guardar = registerForActivityResult(StartActivityForResult()) { r ->
@@ -240,7 +258,7 @@ class MainActivity : ComponentActivity() {
     /** Carpeta temporal para lo que entra o sale de la app. */
     private fun salida() = File(cacheDir, "salida").apply {
         mkdirs()
-        listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach { it.delete() }
+        listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach { it.deleteRecursively() }
     }
     private fun uri(f: File): Uri = FileProvider.getUriForFile(this, "$packageName.archivos", f)
 

@@ -1,4 +1,4 @@
-//! Importación desde GPX, KML/KMZ y GeoJSON (Garmin, Google Earth, QGIS…).
+//! Importación desde GPX, KML/KMZ, GeoJSON y CSV (Garmin, Google Earth, QGIS, planillas…).
 
 use crate::{
     model::{Payload, Pos, Status},
@@ -12,13 +12,15 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 const MAX_XML: u64 = 64 << 20;
 
 pub fn import(filename: &str, bytes: &[u8], now_ms: i64) -> Result<Vec<Payload>> {
-    let ext = filename.rsplit('.').next().unwrap_or("").to_lowercase();
-    let mut out = match ext.as_str() {
-        "kmz" => kml(&unzip_kml(bytes)?, now_ms)?,
-        "gpx" => gpx(text(bytes)?, now_ms)?,
-        "kml" => kml(text(bytes)?, now_ms)?,
-        "geojson" | "json" => geojson(text(bytes)?, now_ms)?,
-        _ => return Err(Error::new("Archivo no soportado: usa GPX, KML, KMZ o GeoJSON")),
+    if bytes.iter().all(|b| b.is_ascii_whitespace() || *b == 0) {
+        return Err(Error::new("El archivo está vacío. Vuelve a exportarlo desde la otra app o descárgalo antes al teléfono"));
+    }
+    let mut out = match kind(filename, bytes)? {
+        Kind::Kmz => kml(&unzip_kml(bytes)?, now_ms)?,
+        Kind::Gpx => gpx(&text(bytes), now_ms)?,
+        Kind::Kml => kml(&text(bytes), now_ms)?,
+        Kind::GeoJson => geojson(&text(bytes), now_ms)?,
+        Kind::Csv => csv(&text(bytes), filename, now_ms)?,
     };
     out.retain(|p| p.validate().is_ok());
     if out.is_empty() {
@@ -27,9 +29,57 @@ pub fn import(filename: &str, bytes: &[u8], now_ms: i64) -> Result<Vec<Payload>>
     Ok(out)
 }
 
-fn text(b: &[u8]) -> Result<&str> {
-    let b = b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(b);
-    std::str::from_utf8(b).map_err(|_| Error::new("El archivo no está en UTF-8"))
+enum Kind {
+    Kmz,
+    Gpx,
+    Kml,
+    GeoJson,
+    Csv,
+}
+
+/// Manda el contenido: al compartir archivos, muchas apps pierden o cambian la extensión.
+fn kind(filename: &str, bytes: &[u8]) -> Result<Kind> {
+    if bytes.starts_with(b"PK\x03\x04") {
+        return Ok(Kind::Kmz);
+    }
+    let head = text(&bytes[..bytes.len().min(4096)]).to_lowercase();
+    let head = head.trim_start();
+    if head.starts_with('<') {
+        if head.contains("<gpx") {
+            return Ok(Kind::Gpx);
+        }
+        if head.contains("<kml") || head.contains("<placemark") {
+            return Ok(Kind::Kml);
+        }
+    }
+    let ext = filename.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "gpx" => Ok(Kind::Gpx),
+        "kml" => Ok(Kind::Kml),
+        "kmz" => Ok(Kind::Kmz),
+        "geojson" | "json" => Ok(Kind::GeoJson),
+        "csv" | "txt" => Ok(Kind::Csv),
+        _ if head.starts_with('{') => Ok(Kind::GeoJson),
+        _ => Err(Error::new("Archivo no soportado: usa GPX, KML, KMZ, GeoJSON o CSV")),
+    }
+}
+
+/// UTF-8 o UTF-16 si lo indica su marca inicial; si no es UTF-8 válido, Latin-1, como guardan muchas planillas.
+fn text(b: &[u8]) -> String {
+    let wide = |b: &[u8], f: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b.chunks_exact(2).map(|c| f([c[0], c[1]])).collect::<Vec<_>>());
+    match b {
+        [0xFF, 0xFE, r @ ..] => wide(r, u16::from_le_bytes),
+        [0xFE, 0xFF, r @ ..] => wide(r, u16::from_be_bytes),
+        _ => {
+            let b = b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(b);
+            match std::str::from_utf8(b) {
+                Ok(s) => s.to_string(),
+                // Cortado a mitad de una letra: pasa al mirar solo el comienzo del archivo.
+                Err(e) if e.error_len().is_none() => String::from_utf8_lossy(&b[..e.valid_up_to()]).into_owned(),
+                Err(_) => b.iter().map(|c| *c as char).collect(),
+            }
+        }
+    }
 }
 
 fn unzip_kml(bytes: &[u8]) -> Result<String> {
@@ -37,12 +87,12 @@ fn unzip_kml(bytes: &[u8]) -> Result<String> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(bad)?;
     let name = z.file_names().find(|n| n.to_lowercase().ends_with(".kml")).map(String::from);
     let name = name.ok_or_else(|| Error::new("El KMZ no contiene un KML"))?;
-    let mut s = String::new();
-    let n = z.by_name(&name).map_err(bad)?.take(MAX_XML).read_to_string(&mut s).map_err(|_| Error::new("KMZ dañado"))?;
+    let mut raw = vec![];
+    let n = z.by_name(&name).map_err(bad)?.take(MAX_XML).read_to_end(&mut raw).map_err(|_| Error::new("KMZ dañado"))?;
     if n as u64 == MAX_XML {
         return Err(Error::new("KML demasiado grande"));
     }
-    Ok(s)
+    Ok(text(&raw))
 }
 
 fn child<'a>(n: Node<'a, '_>, tag: &str) -> Option<&'a str> {
@@ -203,4 +253,108 @@ fn geom(g: &Value, name: &str, notes: &str, now: i64, out: &mut Vec<Payload>) {
         "GeometryCollection" => each(&g["geometries"]).iter().for_each(|x| geom(x, name, notes, now, out)),
         _ => {}
     }
+}
+
+// ---------- CSV ----------
+
+/// Celdas de una línea; las comillas dobles protegen el separador.
+fn cells(line: &str, sep: char) -> Vec<String> {
+    let (mut out, mut cur, mut quoted) = (vec![], String::new(), false);
+    let mut it = line.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '"' if quoted && it.peek() == Some(&'"') => {
+                it.next();
+                cur.push('"');
+            }
+            '"' => quoted = !quoted,
+            c if c == sep && !quoted => out.push(std::mem::take(&mut cur).trim().to_string()),
+            c => cur.push(c),
+        }
+    }
+    out.push(cur.trim().to_string());
+    out
+}
+
+/// Filas de una planilla; un salto de línea entre comillas es parte de la celda.
+fn rows(s: &str) -> Vec<String> {
+    let (mut out, mut cur, mut quoted) = (vec![], String::new(), false);
+    for c in s.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                cur.push(c);
+            }
+            '\n' | '\r' if !quoted => {
+                if !cur.trim().is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+                cur.clear();
+            }
+            c => cur.push(c),
+        }
+    }
+    if !cur.trim().is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// Tabla con encabezado y columnas de latitud y longitud en grados decimales, de RAnav o de otra app.
+/// Con nombres, cada fila es un punto; sin ellos, las filas son un recorrido.
+fn csv(s: &str, filename: &str, now: i64) -> Result<Vec<Payload>> {
+    let lines = rows(s);
+    let clean = |h: &str| h.to_lowercase().replace('í', "i").replace(|c: char| !c.is_ascii_alphanumeric(), "");
+    // Algunas apps anteponen líneas de resumen: el encabezado es la primera que nombra ambas columnas.
+    let found = lines.iter().take(60).enumerate().find_map(|(i, l)| {
+        [';', ',', '\t'].into_iter().find_map(|sep| {
+            let h: Vec<String> = cells(l, sep).iter().map(|c| clean(c)).collect();
+            let col = |names: &[&str]| names.iter().find_map(|n| h.iter().position(|c| c == n));
+            let lat = col(&["latitud", "latitude", "lat", "latitudedeg", "latdeg", "latitudwgs84", "gpslatitude", "positionlat"])?;
+            let lon = col(&["longitud", "longitude", "lon", "lng", "long", "longitudedeg", "londeg", "longitudwgs84", "gpslongitude", "positionlong"])?;
+            let ele = col(&["altitudm", "altitud", "altitude", "altitudem", "elevacion", "elevacin", "elevation", "elevationm", "ele", "alt"]);
+            let time = col(&["fechautc", "time", "timestamp", "datetime", "fecha", "fechahora", "hora", "date"]);
+            let name = col(&["nombre", "name", "title", "titulo", "waypoint"]);
+            let notes = col(&["notas", "notes", "description", "descripcion", "desc", "comment"]);
+            Some((i, sep, lat, lon, ele, time, name, notes, col(&["tipo"]), col(&["categoria"])))
+        })
+    });
+    let Some((head, sep, lat, lon, ele, time, name, notes, tipo, cat)) = found else {
+        return Err(Error::new("El CSV no tiene columnas de latitud y longitud. Exporta el recorrido o los puntos como GPX desde la otra app"));
+    };
+    let number = |t: &str| t.replace(',', ".").parse::<f64>().ok();
+    let mut out: Vec<Payload> = vec![];
+    let mut path: Vec<Pos> = vec![];
+    for l in &lines[head + 1..] {
+        let c = cells(l, sep);
+        // El apóstrofo inicial evita que Excel ejecute la celda como fórmula: no es parte del texto.
+        let bare = |t: &'_ String| t.strip_prefix('\'').filter(|r| r.starts_with(['=', '+', '-', '@'])).map_or(t.clone(), String::from);
+        let get = |i: Option<usize>| i.and_then(|i| c.get(i)).map(bare).unwrap_or_default();
+        let (Some(la), Some(lo)) = (number(&get(Some(lat))), number(&get(Some(lon)))) else { continue };
+        if !(-90.0..=90.0).contains(&la) || !(-180.0..=180.0).contains(&lo) || (la == 0.0 && lo == 0.0) {
+            continue;
+        }
+        let p = Pos { ele: number(&get(ele)), t: ms(&get(time).replacen(' ', "T", 1)), ..Pos::new(la, lo) };
+        let title: String = get(name).chars().take(200).collect();
+        // RAnav escribe los vértices de una ruta como «nombre #1», «nombre #2»…
+        if let ("ruta", Some((base, _))) = (get(tipo).as_str(), title.rsplit_once(" #")) {
+            match out.last_mut() {
+                Some(Payload::Route { name, points, .. }) if name == base && !title.ends_with(" #1") => points.push(Pos { t: None, ..p }),
+                _ => out.push(Payload::Route { name: base.into(), points: vec![Pos { t: None, ..p }], notes: String::new(), created_at: p.t.unwrap_or(now) }),
+            }
+        } else if title.is_empty() {
+            path.push(p);
+        } else {
+            let id = crate::export::CATEGORIES.iter().find(|x| x.1 == get(cat)).map_or("otro", |x| x.0);
+            out.push(Payload::Waypoint { name: title, created_at: p.t.unwrap_or(now), pos: Pos { t: None, ..p }, category: id.into(), notes: get(notes) });
+        }
+    }
+    if path.len() > 1 {
+        let stem = filename.rsplit_once('.').map_or(filename, |x| x.0).chars().take(200).collect::<String>();
+        let created_at = path[0].t.unwrap_or(now);
+        out.push(Payload::Track { name: if stem.is_empty() { "Recorrido".into() } else { stem }, segments: vec![path], search_id: None, notes: String::new(), created_at });
+    } else if let Some(p) = path.pop() {
+        out.push(waypoint("Punto".into(), p, String::new(), now));
+    }
+    Ok(out)
 }

@@ -330,3 +330,50 @@ fn importacion_rechaza_basura() {
         assert!(import::import(n, b, 0).is_err(), "{n}");
     }
 }
+
+#[test]
+fn importa_su_propio_csv() {
+    let e = |id: &str, data: Payload| Entity { id: id.into(), op_id: "op".into(), data, updated_by: String::new(), updated_at: 0, deleted: false, rev: 0 };
+    let p = |lat, lon, ele| Pos { ele: Some(ele), ..Pos::new(lat, lon) };
+    let ents = vec![
+        e("1", Payload::Waypoint { name: "=Mochila; \"roja\"".into(), pos: p(-36.02, -71.2, 1200.0), category: "hallazgo".into(), notes: "Junto al\nestero".into(), created_at: 1_766_700_000_000 }),
+        e("2", Payload::Route { name: "Acceso #2 sur".into(), points: vec![p(-36.0, -71.1, 900.0), p(-36.1, -71.15, 950.0), p(-36.2, -71.2, 990.0)], notes: String::new(), created_at: 1_766_700_000_000 }),
+    ];
+    let v = import::import("x.csv", export::csv(&ents).unwrap().as_bytes(), 5).unwrap();
+    assert_eq!(v.len(), 2, "{v:?}");
+    let Payload::Waypoint { name, pos, category, notes, created_at } = &v[0] else { panic!("{v:?}") };
+    assert_eq!((name.as_str(), category.as_str(), notes.as_str(), *created_at), ("=Mochila; \"roja\"", "hallazgo", "Junto al\nestero", 1_766_700_000_000));
+    assert_eq!((pos.lat, pos.lon, pos.ele), (-36.02, -71.2, Some(1200.0)));
+    let Payload::Route { name, points, .. } = &v[1] else { panic!("{v:?}") };
+    assert_eq!((name.as_str(), points.len(), points[2].lat), ("Acceso #2 sur", 3, -36.2));
+}
+
+#[test]
+fn importa_csv_de_otras_apps() {
+    // Con líneas de resumen antes del encabezado y sin nombres: es un recorrido.
+    let s = "Actividad,Búsqueda y rescate\r\nDistancia,3.2 km\r\n\r\nTimestamp,Latitude,Longitude,Elevation (m)\r\n2026-12-23T18:00:00Z,-35.839,-71.606,155.4\r\n2026-12-23 18:00:10Z,-35.840,-71.607,156\r\n,,,\r\n0,0,0,0\r\n";
+    let v = import::import("miércoles Tarde Búsqueda y rescate.csv", s.as_bytes(), 5).unwrap();
+    let [Payload::Track { name, segments, created_at, .. }] = &v[..] else { panic!("{v:?}") };
+    assert_eq!((name.as_str(), segments[0].len(), *created_at), ("miércoles Tarde Búsqueda y rescate", 2, 1_798_048_800_000));
+    assert_eq!((segments[0][1].lat, segments[0][1].lon, segments[0][1].ele, segments[0][1].t), (-35.84, -71.607, Some(156.0), Some(1_798_048_810_000)));
+    // Coma decimal, punto y coma, y tildes de una planilla antigua (Latin-1).
+    let v = import::import("a.csv", b"Nombre;Latitud;Longitud\r\nCa\xF1ada;-35,5;-71,25\r\n", 5).unwrap();
+    let [Payload::Waypoint { name, pos, .. }] = &v[..] else { panic!("{v:?}") };
+    assert_eq!((name.as_str(), pos.lat, pos.lon), ("Cañada", -35.5, -71.25));
+    let e = import::import("resumen.csv", b"Distancia,Tiempo\n3.2,01:00\n", 5).unwrap_err().to_string();
+    assert!(e.contains("latitud y longitud"), "{e}");
+}
+
+#[test]
+fn reconoce_el_archivo_por_su_contenido() {
+    let gpx = "<?xml version=\"1.0\"?>\n<gpx version=\"1.1\"><wpt lat=\"-36\" lon=\"-71\"><name>Peña</name></wpt></gpx>";
+    let wide: Vec<u8> = [0xFF, 0xFE].into_iter().chain(gpx.encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    for (n, b) in [("documento", gpx.as_bytes().to_vec()), ("1234.bin", gpx.as_bytes().to_vec()), ("ruta.xml", gpx.as_bytes().to_vec()), ("a.gpx", wide)] {
+        let v = import::import(n, &b, 5).unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert!(matches!(&v[..], [Payload::Waypoint { name, .. }] if name == "Peña"), "{n}: {v:?}");
+    }
+    for (n, b) in [("a.gpx", &b""[..]), ("a.kmz", b""), ("a.csv", b" \r\n"), ("sin nombre", b"\0\0\0")] {
+        let e = import::import(n, b, 5).unwrap_err().to_string();
+        assert!(e.contains("está vacío"), "{n}: {e}");
+    }
+}

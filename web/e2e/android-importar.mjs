@@ -13,8 +13,8 @@ const sh = (c) => adb('shell', c);
 const front = () => sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? '';
 let screen = '';
 /** Toca por texto o descripción en una pantalla de Android, fuera de la app. */
-async function tap(re) {
-  for (const t = Date.now(); Date.now() - t < 40_000; await wait(700)) {
+async function tap(re, ms = 40_000) {
+  for (const t = Date.now(); Date.now() - t < ms; await wait(700)) {
     let xml;
     try { sh('uiautomator dump /sdcard/v.xml'); xml = sh('cat /sdcard/v.xml'); } catch { continue; }
     const nodes = xml.match(/<node [^>]*>/g) ?? [];
@@ -29,6 +29,9 @@ async function tap(re) {
   assert.fail(`no aparece ${re}; se ve: ${screen}`);
 }
 const gpx = (name) => `<?xml version="1.0"?><gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="-36.03" lon="-71.21"><name>${name}</name></wpt></gpx>`;
+
+// Lo último que la app escribió en Más → Registros.
+const journal = (q) => q.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result.slice(-3).map((e) => e.text).join(' / ')); }; }; }));
 
 const [device] = await _android.devices();
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
@@ -53,15 +56,18 @@ try {
     await btn('Elegir archivos').click();
     for (const t = Date.now(); !/documentsui/i.test(front()); await wait(500)) assert.ok(Date.now() - t < 30_000, `no abrió el selector: ${front()}`);
     await wait(1500);
-    await tap(/^(show roots|mostrar raíces)$/i);
-    await wait(1000);
-    await tap(root);
-    await wait(1000);
-    await tap(file);
+    // El selector recuerda la última carpeta y su menú lateral tarda en abrir: si el archivo no aparece, se entra otra vez.
+    for (let n = 1; ; n++) try {
+      await tap(/^(show roots|mostrar raíces)$/i, 10_000);
+      await wait(1500);
+      await tap(root, 10_000);
+      await wait(1500);
+      return await tap(file, 10_000);
+    } catch (e) { if (n === 4) throw e; }
   };
   const said = async (re, what) => {
     const t = p.getByText(re);
-    try { await t.waitFor(); } catch (e) { throw new Error(`${what}: la app dice «${await p.locator('[role=status],[role=alert],.toast').allTextContents()}»`, { cause: e }); }
+    try { await t.waitFor(); } catch (e) { throw new Error(`${what}: la app anotó ${await journal(p)}`, { cause: e }); }
     console.log(`✓ ${what}`);
   };
   const problems = [];

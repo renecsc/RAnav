@@ -55,7 +55,9 @@ export function ExportImport() {
   };
   const load = (files: File[]) => void (async () => {
     for (const f of files) try {
-      const list = importFile(f.name, new Uint8Array(await f.arrayBuffer()));
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      log('info', 'archivos', `Abre un archivo .${/\.(\w{1,8})$/.exec(f.name)?.[1] ?? '(sin extensión)'} de ${bytes.length} bytes`);
+      const list = importFile(f.name, bytes);
       for (const p of list) await put(p);
       log('info', 'archivos', `Importa ${f.name.split('.').pop()}: ${list.length} elementos`);
       fit(list.flatMap(pointsOf));
@@ -77,8 +79,8 @@ export function ExportImport() {
             </li>))}</ul>
         </>}
         <h3>Importar</h3>
-        <p class="nota">Puntos, rutas, recorridos y áreas desde GPX, KML, KMZ o GeoJSON.</p>
-        <button type="button" onClick={() => pickFiles('.gpx,.kml,.kmz,.geojson,.json', load, true)}><Icon n="archivo" />Elegir archivos</button>
+        <p class="nota">Puntos, rutas, recorridos y áreas desde GPX, KML, KMZ, GeoJSON o CSV con latitud y longitud.</p>
+        <button type="button" onClick={() => pickFiles('.gpx,.kml,.kmz,.geojson,.json,.csv', load, true)}><Icon n="archivo" />Elegir archivos</button>
       </>}
     </Sheet>
   );
