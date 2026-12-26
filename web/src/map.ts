@@ -31,7 +31,7 @@ export const follow = signal<'no' | 'norte' | 'rumbo'>('no');
 export const contourStep = signal<number | null>(null);
 
 const FONT = ['B612'];
-const BOLD = ['B612 Bold'];
+export const BOLD = ['B612 Bold'];
 const THRESHOLDS: Record<number, [number, number]> = { 9: [500, 1000], 10: [200, 1000], 11: [100, 500], 12: [50, 250], 14: [20, 100] };
 
 const TINT_DAY: [number, string][] = [

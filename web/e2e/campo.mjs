@@ -104,23 +104,27 @@ async function pages() {
 }
 
 // Tiempo inventado para probar la interfaz con valores conocidos; clima-real.mjs prueba el servicio verdadero.
-// Las horas se cuentan desde la hora en punto en curso. Viento del suroeste en todas partes; lluvia al este de 71,1° O.
+// Las horas se cuentan desde la hora en punto en curso. Viento del suroeste en todas partes; lluvia al este de 71,25° O, y al sur de 36,05° S la mitad.
+// Cada modelo da otra cantidad: la del medio, que debe mostrar la app, es 6,4.
+const MODEL_MM = { ecmwf_ifs: 6.4, gfs_global: 4, icon_global: 8, gem_global: 0, ukmo_global_deterministic_10km: 7 };
 const HOUR = 3600_000;
 function fakeWeather(url, start) {
   const q = new URL(url).searchParams;
   const names = q.get('hourly').split(',');
+  const models = q.get('models')?.split(',');
   const lats = q.get('latitude').split(','), lons = q.get('longitude').split(',').map(Number);
   const total = Number(q.get('forecast_hours')) + Number(q.get('past_hours'));
   const calm = { temperature_2m: 8.2, apparent_temperature: 3.4, relative_humidity_2m: 71, precipitation_probability: 5, snowfall: 0, weather_code: 3, cloud_cover: 90, visibility: 24000, wind_direction_10m: 225, wind_gusts_10m: 45, freezing_level_height: 3200, pressure_msl: 1012, is_day: 1, precipitation: 0, wind_speed_10m: 30 };
   const special = { '-2': { pressure_msl: 1016 }, 3: { weather_code: 95, precipitation: 6.4, wind_gusts_10m: 62 }, 5: { snowfall: 1.2, freezing_level_height: 1100, visibility: 400, temperature_2m: -1 } };
   const all = lats.map((_, k) => {
     const hourly = { time: [] };
-    for (const n of names) hourly[n] = [];
+    for (const n of models ? [] : names) hourly[n] = [];
     for (let i = 0; i < total; i++) {
       const h = i - Number(q.get('past_hours'));
       hourly.time.push((start + h * HOUR) / 1000);
-      const v = lats.length === 1 ? { ...calm, ...special[h] } : { ...calm, precipitation: lons[k] > -71.1 ? 6.4 : 0 };
-      for (const n of names) hourly[n].push(v[n]);
+      const v = lats.length === 1 ? { ...calm, ...special[h] } : { ...calm, precipitation: lons[k] < -71.25 ? 0 : Number(lats[k]) < -36.05 ? 3.2 : 6.4 };
+      for (const n of names) if (!models) hourly[n].push(v[n]);
+      for (const m of models ?? []) (hourly[`precipitation_${m}`] ??= []).push((v.precipitation / 6.4) * MODEL_MM[m]);
     }
     return { latitude: Number(lats[k]), longitude: lons[k], elevation: Number(q.get('elevation')), hourly };
   });
@@ -171,10 +175,13 @@ const scenarios = {
     assert.match(await p.fact('Isoterma 0 °C'), /^3\.200 m \(sobre este lugar\)$/);
     assert.match(await p.fact('Se pone el sol'), /^\d\d:\d\d$/);
     // Sale la posición redondeada, nunca la exacta.
-    const one = new URL(asked[0]).searchParams;
-    assert.equal(asked.length, 1);
-    assert.deepEqual([one.get('latitude'), one.get('longitude')], ['-36.02', '-71.20']);
-    assert.ok(Number(one.get('elevation')) > 1100, `altura del relieve: ${one.get('elevation')}`);
+    assert.equal(asked.length, 2); // el lugar y la comparación de modelos
+    for (const a of asked) assert.deepEqual([new URL(a).searchParams.get('latitude'), new URL(a).searchParams.get('longitude')], ['-36.02', '-71.20']);
+    const ele = Number(asked.map((a) => new URL(a).searchParams.get('elevation')).find(Boolean));
+    assert.ok(ele > 1100, `altura del relieve: ${ele}`);
+    // Una sola hora con lluvia: cada modelo suma lo suyo y se destaca el del medio.
+    assert.equal(await p.locator('.total').textContent(), '6,4 mm entre 0,0 y 8,0 según el modelo');
+    assert.deepEqual([await p.fact('ECMWF (Europa)'), await p.fact('GEM (Canadá)'), await p.fact('ICON (Alemania)')], ['6,4 mm', '0,0 mm', '8,0 mm']);
     await p.shot('27-clima');
     await p.locator('.dias').scrollIntoViewIfNeeded();
     await p.getByRole('tab').nth(1).click();
@@ -188,13 +195,24 @@ const scenarios = {
     await p.btn('Mapa del tiempo').click();
     await p.locator('.leyenda').waitFor();
     await p.waitForTimeout(1500);
-    // La mira está entre dos columnas de la cuadrícula: se interpola a mano desde los puntos pedidos.
-    const cols = [...new Set(new URL(asked[1]).searchParams.get('longitude').split(',').map(Number))].sort((a, b) => a - b);
-    const right = cols.find((c) => c > HOME.longitude), left = cols.findLast((c) => c <= HOME.longitude);
-    assert.ok(left <= -71.1 && right > -71.1, `${left} ${right}`);
-    const mm = (6.4 * (HOME.longitude - left)) / (right - left);
-    const rain = `Bajo la mira: ${mm.toFixed(1).replace('.', ',')} mm por hora`;
+    // La mira está entre dos filas de la cuadrícula: se interpola a mano desde los puntos pedidos.
+    const points = (url) => { const q = new URL(url).searchParams; const lon = q.get('longitude').split(','); return q.get('latitude').split(',').map((a, i) => `${a},${lon[i]}`); };
+    const rows = [...new Set(points(asked[2]).map((c) => Number(c.split(',')[0])))].sort((a, b) => a - b);
+    const north = rows.find((c) => c > HOME.latitude), south = rows.findLast((c) => c <= HOME.latitude);
+    assert.ok(Math.abs(north + 36) < 1e-6 && Math.abs(south + 36.1) < 1e-6, `puntos cada 0,1°: ${south} ${north}`);
+    const part = 0.5 + (0.5 * (HOME.latitude - south)) / (north - south);
+    const es = (v) => (v < 10 ? v.toFixed(1).replace('.', ',') : v.toFixed(0));
+    const rain = `Bajo la mira: ${es(6.4 * part)} mm/h (0,0 a ${es(8 * part)}) · 4 de 5 modelos`;
     await p.locator('.tiempo').getByText(rain, { exact: true }).waitFor();
+    assert.equal(await p.locator('.dia24').textContent(), `Próximas 24 h: ${es(24 * 6.4 * part)} mm (0,0 a ${es(24 * 8 * part)})`);
+    // El panel no tapa la mira, que está en el centro del mapa.
+    const [bar, mapBox] = [await p.locator('.tiempo').boundingBox(), await p.locator('.maplibregl-canvas').boundingBox()];
+    assert.ok(bar.y > mapBox.y + mapBox.height / 2 + 30, `panel desde ${bar.y}`);
+    // El gráfico elige la hora.
+    const box = await p.locator('.lluvias svg').boundingBox();
+    await p.mouse.click(box.x + (box.width * 27.5) / 51, box.y + 20);
+    assert.equal(await p.getByLabel('Hora', { exact: true }).inputValue(), '27');
+    await p.mouse.click(box.x + (box.width * 3.5) / 51, box.y + 20);
     const pixels = async () => {
       const png = (await p.screenshot({ scale: 'css' })).toString('base64');
       return p.evaluate(async (b64) => {
@@ -216,15 +234,26 @@ const scenarios = {
     assert.ok(dx > 0 && dy < 0 && Math.abs(dx + dy) < 0.05 * dx, `las partículas van hacia el noreste: ${dx}, ${dy}`);
     await p.waitForTimeout(1200);
     await p.shot('30-mapa-viento');
-    const grids = asked.slice(1);
-    assert.equal(grids.length, 1);
-    assert.ok(new URL(grids[0]).searchParams.get('latitude').split(',').length <= 96);
+    const grids = asked.slice(2);
+    assert.equal(grids.length, 2); // una por capa
+    for (const g of grids) assert.ok(points(g).length <= 300, String(points(g).length));
     const label = () => p.locator('.tiempo p b').first().textContent();
     const first = await label();
     await p.btn('Reproducir').click();
     await p.waitForFunction((t) => document.querySelector('.tiempo p b').textContent !== t, first);
     await p.btn('Pausar').click();
-    assert.equal(asked.length, 2, 'reproducir no vuelve a consultar');
+    assert.equal(asked.length, 4, 'reproducir no vuelve a consultar');
+    // Al correr el mapa pide solo los puntos que faltan.
+    await p.mouse.move(300, 300);
+    await p.mouse.down();
+    await p.mouse.move(180, 300, { steps: 6 });
+    await p.waitForTimeout(250);
+    await p.mouse.up();
+    await p.waitForTimeout(2500);
+    // Si el arrastre se detiene a medio camino puede consultar dos veces, pero nunca el mismo punto.
+    const more = asked.slice(4).flatMap(points);
+    const repeated = more.filter((c, i) => points(asked[3]).includes(c) || more.indexOf(c) !== i);
+    assert.ok(more.length > 0 && more.length < points(asked[3]).length / 2 && repeated.length === 0, `${asked.length - 4} consultas, ${more.length} puntos nuevos, ${repeated.length} repetidos`);
     await p.btn('Cerrar mapa del tiempo').click();
     await p.btn('Marcar').waitFor();
 

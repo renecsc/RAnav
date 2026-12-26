@@ -1,7 +1,7 @@
 // Contrasta el pronóstico con el servicio verdadero: mismas consultas y misma lectura que la app.
 // Uso: node e2e/clima-real.mjs (Node 22.18 o posterior). Termina con código 2 si la red agotó la cuota gratuita.
 import assert from 'node:assert/strict';
-import { alerts, cloudFrames, cloudIndexUrl, cloudUrl, compass, gridFor, gridPoints, gridUrl, parseGrid, parsePoint, pointUrl, sample, skyOf } from '../src/meteo.ts';
+import { alerts, cloudFrames, cloudIndexUrl, cloudUrl, compass, consensus, gridFor, gridPoints, mapUrl, MODELS, parsePoint, parseRain, parseWind, pointRainUrl, pointUrl, sample, skyOf, totals, withModels } from '../src/meteo.ts';
 
 const LINARES = { lat: -36.02, lon: -71.2 };
 const H = 3600_000;
@@ -41,14 +41,41 @@ const n = f.hours[4];
 console.log(`✓ punto: ${new Date(n.t).toISOString()} ${n.temp} °C, ${skyOf(n.code, n.day).text}, viento ${n.wind} km/h del ${compass(n.dir)}, ráfagas ${n.gust}, isoterma ${n.zero} m, visibilidad ${n.vis} m`);
 console.log('  avisos:', alerts(f.hours.slice(4, 16), 1300).map((a) => a.kind).join() || 'ninguno');
 
-const grid = gridFor([-73.2, -38.2, -69.2, -33.9]);
-const cells = parseGrid(await json(gridUrl(grid)), grid);
-assert.equal(cells.times.length, 51);
-// Cada casilla queda en su lugar: una consulta aparte de un punto suelto da el mismo viento.
-const k = 25, p = gridPoints(grid)[k];
-const lone = parseGrid(await json(gridUrl({ west: p.lon, south: p.lat, step: grid.step, cols: 1, rows: 1 })), { ...grid, cols: 1, rows: 1 });
+// Lluvia de los cinco modelos en el mismo lugar.
+const rains = await json(pointRainUrl(LINARES));
+const g = withModels(f, rains);
+MODELS.forEach(([m, name], j) => {
+  const v = g.models[j].filter((x) => x !== null);
+  assert.ok(v.length >= 48 && v.every((x) => x >= 0 && x < 100), `${name}: ${v.length} horas`);
+  assert.equal(rains.hourly_units[`precipitation_${m}`], 'mm');
+});
+for (let i = 4; i < 48; i++) assert.equal(g.hours[i].of, 5, `hora ${i}: ${g.hours[i].of} modelos`);
+const day = totals(g.models, 4, 28);
+console.log(`✓ modelos, lluvia en 24 h: ${MODELS.map(([, n], j) => `${n} ${day[j]?.toFixed(1)}`).join(' · ')} → ${consensus(day).mid.toFixed(1)} mm`);
+
+// La pantalla de un teléfono a la escala en que se abre el mapa: puntos cada 0,1°.
+const grid = gridFor([-71.77, -36.96, -70.63, -35.07]);
+assert.equal(grid.step, 0.1);
+const pts = gridPoints(grid);
+const rainUrl = mapUrl('lluvia', pts);
+const list = await json(rainUrl);
+const rain = parseRain(list, grid);
+assert.equal(rain.times.length, 51);
+const distinct = new Set(list.map((c) => c.hourly.precipitation_ecmwf_ifs.join()));
+// Cada casilla queda en su lugar: una consulta aparte de un punto suelto da lo mismo.
+const k = 125, p = pts[k];
+const lone = await json(mapUrl('lluvia', [p]));
+for (const [j, [m]] of MODELS.entries()) for (const i of [3, 20, 45]) assert.ok(Math.abs(rain.by[j][i][k] - lone.hourly[`precipitation_${m}`][i]) < 1e-5, `${m} hora ${i}`);
+const wettest = Math.max(...rain.mid.flatMap((a) => [...a]));
+console.log(`✓ lluvia: ${grid.cols}×${grid.rows} = ${pts.length} puntos cada ${grid.step}°, 51 horas, dirección de ${rainUrl.length} letras; ${distinct.size} series distintas del modelo europeo; máximo ${wettest.toFixed(1)} mm/h`);
+
+const wide = gridFor([-73.2, -38.2, -69.2, -33.9]);
+const wp = gridPoints(wide);
+const wind = parseWind(await json(mapUrl('viento', wp)), wide);
+const q = wp[25];
+const w = parseWind([await json(mapUrl('viento', [q]))], { ...wide, cols: 1, rows: 1 });
 for (const i of [3, 20, 45]) {
-  assert.ok(Math.abs(cells.u[i][k] - lone.u[i][0]) < 0.01 && Math.abs(cells.v[i][k] - lone.v[i][0]) < 0.01, `hora ${i}`);
-  assert.ok(Math.abs(sample(grid, cells.gust[i], p.lat, p.lon) - lone.gust[i][0]) < 0.01);
+  assert.ok(Math.abs(wind.u[i][25] - w.u[i][0]) < 0.01 && Math.abs(wind.v[i][25] - w.v[i][0]) < 0.01, `hora ${i}`);
+  assert.ok(Math.abs(sample(wide, wind.gust[i], q.lat, q.lon) - w.gust[i][0]) < 0.01);
 }
-console.log(`✓ mapa: ${grid.cols}×${grid.rows} puntos cada ${grid.step}°, 51 horas`);
+console.log(`✓ viento: ${wide.cols}×${wide.rows} puntos cada ${wide.step}°`);

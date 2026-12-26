@@ -1,0 +1,79 @@
+// Importa archivos con el selector real de Android: uno guardado en el teléfono y otro de una
+// fuente que no declara el tamaño, como hacen algunas apps y nubes (NubeDePrueba.kt).
+// Uso: node e2e/android-importar.mjs app-debug.apk
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
+import { _android } from 'playwright-core';
+
+const PKG = 'io.github.renecsc.ranav.prueba';
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }).trim();
+const sh = (c) => adb('shell', c);
+const front = () => sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? '';
+let screen = '';
+/** Toca por texto o descripción en una pantalla de Android, fuera de la app. */
+async function tap(re) {
+  for (const t = Date.now(); Date.now() - t < 40_000; await wait(700)) {
+    let xml;
+    try { sh('uiautomator dump /sdcard/v.xml'); xml = sh('cat /sdcard/v.xml'); } catch { continue; }
+    const nodes = xml.match(/<node [^>]*>/g) ?? [];
+    const says = (n) => [/ text="([^"]*)"/, / content-desc="([^"]*)"/].map((r) => r.exec(n)?.[1] ?? '');
+    screen = nodes.flatMap(says).filter(Boolean).join(' | ');
+    const n = nodes.find((x) => says(x).some((s) => re.test(s)));
+    if (!n) continue;
+    const [x1, y1, x2, y2] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(n).slice(1).map(Number);
+    sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`);
+    return;
+  }
+  assert.fail(`no aparece ${re}; se ve: ${screen}`);
+}
+const gpx = (name) => `<?xml version="1.0"?><gpx version="1.1" creator="x" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="-36.03" lon="-71.21"><name>${name}</name></wpt></gpx>`;
+
+const [device] = await _android.devices();
+console.log(`Android ${sh('getprop ro.build.version.release')}`);
+let failed = false;
+try {
+  try { adb('uninstall', PKG); } catch { /* no estaba */ }
+  adb('install', '-g', process.argv[2]);
+  writeFileSync('/tmp/local.gpx', gpx('Refugio Local'));
+  adb('push', '/tmp/local.gpx', '/sdcard/Download/local.gpx');
+  sh('settings put secure location_mode 3');
+  adb('emu', 'geo', 'fix', '-71.2', '-36.02', '1200');
+  sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
+  const p = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+  p.setDefaultTimeout(30_000);
+  const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
+  await p.getByLabel('Nueva operación').fill('Op Importar');
+  await btn('Crear operación').click();
+  await p.locator('.barra').getByText('Op Importar').waitFor();
+  await btn('Más').click();
+  await p.locator('.fila', { hasText: 'Exportar e importar' }).click();
+  const choose = async (root, file) => {
+    await btn('Elegir archivos').click();
+    for (const t = Date.now(); !/documentsui/i.test(front()); await wait(500)) assert.ok(Date.now() - t < 30_000, `no abrió el selector: ${front()}`);
+    await wait(1500);
+    await tap(/^(show roots|mostrar raíces)$/i);
+    await wait(1000);
+    await tap(root);
+    await wait(1000);
+    await tap(file);
+  };
+  const said = async (re, what) => {
+    const t = p.getByText(re);
+    try { await t.waitFor(); } catch (e) { throw new Error(`${what}: la app dice «${await p.locator('[role=status],[role=alert],.toast').allTextContents()}»`, { cause: e }); }
+    console.log(`✓ ${what}`);
+  };
+  const problems = [];
+  const each = async (what, f) => { try { await f(); } catch (e) { problems.push(what); console.error(`✗ ${what}`, e.message); } };
+  await each('archivo del teléfono', async () => { await choose(/^downloads$/i, /^local\.gpx$/); await said(/local\.gpx: 1 elemento/, 'importa un archivo guardado en el teléfono'); });
+  await each('archivo sin tamaño', async () => { await choose(/^nube de prueba$/i, /^sin-tamano\.gpx$/); await said(/sin-tamano\.gpx: 1 elemento/, 'importa un archivo que no declara su tamaño'); });
+  await each('archivo vacío', async () => { await choose(/^nube de prueba$/i, /^vacio\.gpx$/); await said(/vacio\.gpx: .*vacío/, 'de un archivo vacío dice que está vacío'); });
+  assert.deepEqual(problems, []);
+} catch (e) {
+  failed = true;
+  console.error('✗', e, `\n  pantalla: ${screen}\n  ${front()}`);
+}
+await device.close().catch(() => {});
+console.log(failed ? 'Con fallas' : 'Todo correcto');
+process.exit(failed ? 1 : 0);
