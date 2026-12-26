@@ -52,7 +52,17 @@ await new Promise((ok) => site.listen(8123, '127.0.0.1', ok));
 const [device] = await _android.devices();
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }).first();
-const attach = async () => { const p = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page(); p.setDefaultTimeout(30_000); return p; };
+/** Se conecta a la app que está corriendo: Playwright sigue ofreciendo un rato la ventana de un proceso ya cerrado. */
+const attach = async () => {
+  const w = await until('ventana de la app', () => {
+    let pid = 0;
+    try { pid = +sh(`pidof ${PKG}`); } catch { /* aún no parte */ }
+    return pid && device.webViews().find((v) => v.pkg() === PKG && v.pid() === pid);
+  }, 60_000);
+  const q = await w.page();
+  q.setDefaultTimeout(30_000);
+  return q;
+};
 let failed = false;
 let p;
 try {
@@ -116,7 +126,6 @@ try {
   await until('versión instalada', () => code() === 99, 90_000);
   step(`Android instaló la versión nueva: ${before} → ${code()}`);
 
-  await until('cierre de la versión anterior', () => p.isClosed()); // si no, la prueba se conectaría a su ventana
   await tap(/^(open|abrir)$/i); // como lo haría una persona: Android ya terminó de reemplazarla
   const check = async () => {
     p = await attach();
@@ -131,7 +140,6 @@ try {
     const why = sh(`logcat -b events -d | grep am_kill | grep ${PKG} | tail -1 || true`);
     if (!/closed/.test(e.message) || !/dying proc com\.google\.android\.gms/.test(why)) throw e;
     console.log(`  Android cerró la app al reiniciarse Google Play Services; se vuelve a abrir. ${why}`);
-    await wait(4000); // Playwright tarda en soltar la ventana cerrada
     sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
     await check();
   }
