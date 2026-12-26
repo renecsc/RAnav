@@ -78,6 +78,19 @@ await check('pronóstico', async () => {
   const wettest = Math.max(...rain.mid.flatMap((a) => [...a]));
   console.log(`✓ lluvia: ${grid.cols}×${grid.rows} = ${pts.length} puntos cada ${grid.step}°, 51 horas, dirección de ${rainUrl.length} letras; ${distinct.size} series distintas del modelo europeo; máximo ${wettest.toFixed(1)} mm/h`);
 
+  // En Linares pueden ser puros ceros: se repite donde casi siempre llueve, y se exige que llueva.
+  const south = { west: -74.6, south: -47.2, step: 0.1, cols: 6, rows: 6 };
+  const sp = gridPoints(south);
+  const wetList = await json(mapUrl('lluvia', sp));
+  const wet = parseRain(wetList, south);
+  assert.ok(Math.max(...wet.mid.flatMap((a) => [...a])) >= 0.5, 'llueve en la costa de Aysén');
+  for (const c of [7, 22, 35]) {
+    const alone = await json(mapUrl('lluvia', [sp[c]]));
+    for (const [j, [m]] of MODELS.entries()) for (let i = 0; i < 45; i++) assert.ok(Math.abs(wet.by[j][i][c] - (alone.hourly[`precipitation_${m}`][i] ?? NaN)) < 1e-5, `${m} punto ${c} hora ${i}`);
+  }
+  const series = (m) => new Set(wetList.map((x) => x.hourly[`precipitation_${m}`].join())).size;
+  console.log(`✓ Aysén: ${sp.length} puntos cada 0,1°, máximo ${Math.max(...wet.mid.flatMap((a) => [...a])).toFixed(1)} mm/h; series distintas: ${MODELS.map(([m, n]) => `${n} ${series(m)}`).join(', ')}`);
+
   const wide = gridFor([-73.2, -38.2, -69.2, -33.9]);
   const wp = gridPoints(wide);
   const wind = parseWind(await json(mapUrl('viento', wp)), wide);
