@@ -145,8 +145,10 @@ try {
   };
   try { await check(); } catch (e) {
     // Único cierre ajeno que se acepta, y solo si Android lo confirma: ver android-independiente.mjs.
+    // Manda el registro del sistema, no el texto del error: según el instante, la ventana se cierra, no responde o ya no está.
     const why = sh(`logcat -b events -d | grep am_kill | grep ${PKG} | tail -1 || true`);
-    if (!/closed/.test(e.message) || !/dying proc com\.google\.android\.gms/.test(why)) throw e;
+    const running = sh(`pidof ${PKG} || true`);
+    if (running || !/dying proc com\.google\.android\.gms/.test(why)) throw e;
     console.log(`  Android cerró la app al reiniciarse Google Play Services; se vuelve a abrir. ${why}`);
     sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
     await check();
@@ -161,6 +163,7 @@ try {
   try { sh('uiautomator dump /sdcard/f.xml'); console.error(`  textos: ${[...sh('cat /sdcard/f.xml').matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}`); } catch (e) { console.error(`  textos: no se pudo leer: ${e.stderr || e.message}`); }
   try { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 })); } catch { /* sin captura */ }
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
+  try { console.error(sh(`logcat -b events -d | grep -E 'am_kill|am_proc_died|am_crash|am_anr|wm_finish_activity' | tail -40`)); } catch (e) { console.error(`  eventos: ${e.message}`); } // aparte: «-b all» a veces se corta
   try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died|wm_relaunch|configuration_changed|wm_destroy_activity' | grep -v lowmemorykiller | grep -iE '${PKG}|webview|fatal|configuration_changed' | tail -40`)); } catch { /* nada */ }
 }
 await device.close();
