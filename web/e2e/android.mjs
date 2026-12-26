@@ -131,7 +131,21 @@ try {
   assert.equal(sh(`run-as ${PKG} ls files`).includes('recorrido-'), false, 'las lecturas crudas se borran tras guardar');
   step('todas las posiciones quedaron, en orden, sin puntos inventados');
 
+  // Clima con los servicios verdaderos, desde la app instalada.
   await btn(p, 'Cerrar').click();
+  await btn(p, 'Clima').click();
+  await p.locator('.datos div', { hasText: 'Se pone el sol' }).getByText(/^\d\d:\d\d$/).waitFor();
+  const got = await Promise.race([p.locator('.ahora').waitFor().then(() => 'ok'), p.getByText('límite gratuito').waitFor().then(() => 'cuota')]);
+  if (got === 'ok') step(`pronóstico real: ${await p.locator('.ahora').textContent()}`);
+  else console.log('  SIN COMPROBAR el pronóstico: la red del emulador agotó la cuota gratuita');
+  await btn(p, 'Mapa del tiempo').click();
+  await p.locator('.tiempo').getByRole('button', { name: 'Nubes' }).click();
+  await p.waitForFunction(() => /^Satélite · .* · hace /.test(document.querySelector('.tiempo p b')?.textContent ?? ''));
+  step(`nubes: ${await p.locator('.tiempo p b').textContent()}`);
+  sh('input keyevent KEYCODE_BACK');
+  await btn(p, 'Marcar').waitFor();
+  step('Atrás cierra el mapa del tiempo');
+
   await btn(p, 'Más').click();
   await p.locator('.fila', { hasText: 'Exportar e importar' }).first().click();
   await btn(p, 'Descargar GPX').click();

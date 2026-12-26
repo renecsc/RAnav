@@ -10,6 +10,9 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 |---|---|
 | Mapa topográfico | Relieve y curvas de nivel calculados en el teléfono, OpenTopoMap, OpenStreetMap, mapas MBTiles propios y cartas escaneadas que se calibran con puntos de control |
 | Vista satelital | Sentinel-2 de 2025, 10 m por píxel, con curvas de nivel encima. Se descarga para usarla sin señal |
+| Clima | Pronóstico hora a hora a 5 días: viento, ráfagas, lluvia, nieve, tormentas, visibilidad e isoterma 0 °C, con avisos para terreno |
+| Mapa del tiempo | Lluvia y viento animados (pronóstico a 48 h) y nubes reales del satélite GOES de las últimas 3 h. Se conserva lo último consultado para verlo sin señal |
+| Horas de luz y luna | Primera y última luz, salida y puesta del sol y fase lunar, calculadas en el teléfono sin señal |
 | Coordenadas | UTM, MGRS, grados decimales, minutos y segundos. Lee y muestra WGS84, PSAD56 y SAD69 |
 | Brújula | Rumbos con norte magnético, verdadero o de cuadrícula, en grados o milésimas. Declinación según WMM2025 |
 | Escalas | Barra y escala aproximada en pantalla, calculadora de distancias en la carta, cuadrícula UTM |
@@ -171,6 +174,7 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 - **En el navegador, la grabación exige la pantalla encendida.** La app de Android no tiene este límite. Los navegadores detienen el GPS con el teléfono bloqueado o la app en segundo plano. RAnav mantiene la pantalla activa y corta el tramo si hubo una pausa, sin inventar una recta. Lleva batería externa.
 - **La brújula del teléfono es referencial.** Contrástala con una de mano. Algunos equipos no tienen magnetómetro.
 - **El satélite muestra bosque, claros, ríos y nieve, no senderos ni personas.** Cada píxel cubre 10 m y es un mosaico de 2025, no una imagen del día.
+- **La lluvia del mapa es pronóstico, no radar.** Ningún radar de los que publica RainViewer cubre Chile (revisado el 26 de diciembre de 2026). El modelo promedia varios kilómetros: en filos y quebradas el viento puede ser mucho mayor.
 - **Las curvas son indicativas.** Vienen de un modelo de elevación de unos 30 m: no muestran quebradas angostas ni farellones chicos.
 - **PSAD56 y SAD69** se convierten con los parámetros publicados para Chile, con exactitud declarada de 17 m y de 4 a 7 m.
 - **La detección teórica** es una estimación (1 − e^(−W/S)) que depende del ancho de detección que se ingrese. No reemplaza el criterio del jefe de búsqueda.
@@ -181,4 +185,4 @@ RAnav apoya la navegación; no reemplaza carta, brújula ni procedimientos del g
 
 ## Datos de terceros
 
-Elevación: Mapzen Terrain Tiles en AWS Open Data. OpenTopoMap (CC-BY-SA) y OpenStreetMap (ODbL). Satélite: [EOxCloudless](https://cloudless.eox.at) de EOX IT Services GmbH, con datos Copernicus Sentinel 2025 modificados, CC BY-NC-SA 4.0: **solo uso no comercial**. Declinación: World Magnetic Model 2025, NOAA/BGS. Tipografía B612, SIL OFL.
+Elevación: Mapzen Terrain Tiles en AWS Open Data. OpenTopoMap (CC-BY-SA) y OpenStreetMap (ODbL). Satélite: [EOxCloudless](https://cloudless.eox.at) de EOX IT Services GmbH, con datos Copernicus Sentinel 2025 modificados, CC BY-NC-SA 4.0: **solo uso no comercial**. Pronóstico: [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, servicio gratuito para uso no comercial, con cuota diaria por conexión; recibe la ubicación redondeada a cerca de 1 km). Nubes: NASA EOSDIS GIBS y NOAA GOES-East. Declinación: World Magnetic Model 2025, NOAA/BGS. Tipografía B612, SIL OFL.

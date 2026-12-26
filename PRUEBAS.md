@@ -4,9 +4,9 @@
 
 | Conjunto | Resultado |
 |---|---|
-| Núcleo: coordenadas, datums, declinación, patrones, archivos | 36 de 36 |
+| Núcleo: coordenadas, datums, declinación, patrones, archivos | 37 de 37 |
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
-| Jornada completa en teléfonos emulados | 10 de 10 escenarios, incluido el sitio de GitHub |
+| Jornada completa en teléfonos emulados | 11 de 11 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
 | App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
@@ -45,6 +45,13 @@ Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
 | Búsquedas | Abanico: ángulo recorrido de 72° | Pasa | 72.00° con radio 199.99–200.00 m |
 | Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.049 m |
 | Búsquedas | Las tres búsquedas van también en el GPX | Pasa | Espiral 1, Abanico 1, Rastrillo 1, Sector A |
+
+## Clima
+
+- **Horas de luz y luna:** 54 casos, de Arica a la Antártica, contra PyEphem (`tools/generar_cielo.py`). Diferencia menor a 1 minuto y a 1% de luna iluminada.
+- **Servicio verdadero:** `web/e2e/clima-real.mjs` hace las mismas consultas que la app a Open-Meteo y NASA GIBS y revisa unidades, rangos, horas y que cada punto del mapa quede en su lugar. Pasó en GitHub Actions; en el equipo de desarrollo la cuota gratuita estaba agotada.
+- **Interfaz:** con un tiempo inventado de valores conocidos se revisan avisos, colores de la lluvia, interpolación bajo la mira, dirección de las partículas, cuota agotada y uso sin señal ocho horas después. Las nubes se prueban con imágenes reales.
+- **Falta:** contrastar el pronóstico con mediciones en terreno.
 
 ## Grabación en segundo plano (Android)
 
