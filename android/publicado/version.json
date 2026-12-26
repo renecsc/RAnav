@@ -1,7 +1,7 @@
 {
-  "codigo": 3,
-  "nombre": "0.3.0",
-  "novedades": "La app avisa cuando hay una versión nueva y se actualiza desde Ajustes.",
-  "bytes": 2845348,
-  "sha256": "2e1d6270ffa2e55f62069cee896e2abd9a77a25031f6ca848e436acd693dc8f6"
+  "codigo": 4,
+  "nombre": "0.4.0",
+  "novedades": "Vista satelital, con descarga para usarla sin señal.",
+  "bytes": 2845668,
+  "sha256": "9fab7e971c191f0d5f46db9d21ef0b2fad037cb98beefed097d27b47cfe8f960"
 }
