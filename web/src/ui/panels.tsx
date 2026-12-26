@@ -1,0 +1,183 @@
+import { useState } from 'preact/hooks';
+import { Icon } from '../icons';
+import { fit, pickLine, pointsOf, startDraw } from '../map';
+import {
+  ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
+} from '../state';
+import { login, logout, session, syncText } from '../sync';
+import type { Entity, Kind, Operation } from '../types';
+import { Choice, Delete, Row, Select, Sheet, Text, Toggle } from './bits';
+import { KIND, subtitle } from './detail';
+
+const open = (p: Panel) => () => { panel.value = p; };
+
+export async function newRoute() {
+  const points = await pickLine('Dibuja la ruta', 'linea');
+  if (!points) return;
+  const id = await put({ kind: 'route', name: `Ruta ${ofKind('route').length + 1}`, points, notes: '', created_at: Date.now() });
+  panel.value = { t: 'detail', id };
+  fit(points);
+}
+export async function newArea() {
+  const ring = await pickLine('Dibuja el área de trabajo', 'poligono');
+  if (!ring) return;
+  const n = ofKind('area').length;
+  const id = await put({ kind: 'area', name: `Sector ${String.fromCharCode(65 + (n % 26))}${n > 25 ? Math.floor(n / 26) : ''}`, ring, team: '', priority: 'media', status: 'planificada', notes: '', created_at: Date.now() });
+  panel.value = { t: 'detail', id };
+  fit(ring);
+}
+const needOp = (f: () => Promise<void>) => () => {
+  if (!operation.value) { panel.value = { t: 'ops' }; toast('Primero crea o elige una operación', 'error'); return; }
+  panel.value = null;
+  void f().catch((e) => toast(msg(e), 'error'));
+};
+
+export const Menu = () => (
+  <Sheet title={operation.value?.data.name ?? 'RAnav'}>
+    <div class="rejilla">
+      <Row icon="lista" title="Elementos" sub={`${items.value.length} en la operación`} onClick={open({ t: 'list' })} />
+      <Row icon="ruta" title="Crear ruta" onClick={needOp(newRoute)} />
+      <Row icon="area" title="Crear área" onClick={needOp(newArea)} />
+      <Row icon="medir" title="Medir" onClick={() => { panel.value = null; startDraw({ mode: 'linea', title: 'Medir distancia', done: () => {} }); }} />
+      <Row icon="brujula" title="Brújula" onClick={open({ t: 'compass' })} />
+      <Row icon="coordenadas" title="Coordenadas" onClick={open({ t: 'coords' })} />
+      <Row icon="triangular" title="Triangular" onClick={open({ t: 'triangulate' })} />
+      <Row icon="escala" title="Escalas" onClick={open({ t: 'scale' })} />
+      <Row icon="archivo" title="Exportar e importar" onClick={open({ t: 'io' })} />
+      <Row icon="descarga" title="Mapas sin señal" onClick={open({ t: 'offline' })} />
+      <Row icon="carta" title="Calibrar carta" onClick={open({ t: 'chart' })} />
+      <Row icon="operacion" title="Operaciones" onClick={open({ t: 'ops' })} />
+      <Row icon="ajustes" title="Ajustes" sub={syncText()} onClick={open({ t: 'settings' })} />
+    </div>
+  </Sheet>
+);
+
+const ORDER: Kind[] = ['search', 'area', 'waypoint', 'photo', 'route', 'track', 'overlay'];
+
+export function List() {
+  const [k, setK] = useState<Kind | ''>('');
+  const groups = ORDER.map((x) => [x, items.value.filter((e) => e.data.kind === x)] as const).filter(([x, l]) => l.length && (!k || x === k));
+  const present = ORDER.filter((x) => items.value.some((e) => e.data.kind === x));
+  return (
+    <Sheet title="Elementos" back={{ t: 'menu' }}>
+      {!items.value.length && <p class="nota">Aún no hay nada registrado. Marca un punto, toma una foto o planifica una búsqueda desde la barra inferior.</p>}
+      {present.length > 1 && <Choice label="Mostrar" value={k} options={[['', 'Todo'], ...present.map((x) => [x, KIND[x].plural] as const)]} onChange={setK} />}
+      {groups.map(([x, l]) => (
+        <section key={x}><h3>{KIND[x].plural} <span class="cuenta">{l.length}</span></h3>
+          {l.map((e) => <Row key={e.id} icon={e.data.kind === 'waypoint' ? e.data.category : KIND[x].icon} title={e.data.name} sub={e.error ? `Rechazado: ${e.error}` : subtitle(e.data)} warn={!!e.error} onClick={open({ t: 'detail', id: e.id })} />)}
+        </section>
+      ))}
+    </Sheet>
+  );
+}
+
+export function Ops() {
+  const [name, setName] = useState('');
+  const [edit, setEdit] = useState<string | null>(null);
+  const create = async () => {
+    const id = await put({ kind: 'operation', name: name.trim(), notes: '', closed: false, created_at: Date.now() });
+    opId.value = id;
+    panel.value = null;
+    toast(`Operación «${name.trim()}» creada`);
+  };
+  const choose = (id: string) => {
+    opId.value = id;
+    panel.value = null;
+    fit([...ents.value.values()].filter((e) => !e.deleted && e.op_id === id).flatMap((e) => pointsOf(e.data)), false);
+  };
+  return (
+    <Sheet title="Operaciones">
+      <form class="crear" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void create(); }}>
+        <label class="campo"><span>Nueva operación</span><input value={name} maxLength={120} placeholder="Búsqueda cajón del Achibueno" onInput={(e) => setName(e.currentTarget.value)} /></label>
+        <button class="principal" disabled={!name.trim()}>Crear operación</button>
+      </form>
+      {operations.value.length > 0 && <h3>Existentes</h3>}
+      {operations.value.map((o) => {
+        const d = o.data as Operation;
+        return (
+          <div class="operacion" key={o.id}>
+            <Row icon={o.id === opId.value ? 'listo' : 'operacion'} title={d.name} sub={`${when(d.created_at)}${d.closed ? ' · cerrada' : ''}`} onClick={() => choose(o.id)} />
+            <button type="button" class="icono" aria-label={`Editar ${d.name}`} onClick={() => setEdit(edit === o.id ? null : o.id)}><Icon n="editar" /></button>
+            {edit === o.id && <div class="editar">
+              <Text label="Nombre" value={d.name} onChange={(v) => { if (v) void patch(o as Entity<Operation>, { name: v }); }} />
+              <Text label="Antecedentes" area value={d.notes} placeholder="Persona buscada, último avistamiento, frecuencias…" onChange={(notes) => patch(o as Entity<Operation>, { notes })} />
+              <Toggle label="Operación cerrada" value={d.closed} onChange={(closed) => patch(o as Entity<Operation>, { closed })} />
+              <Delete what="operación" onDelete={async () => { await remove(o.id); if (opId.value === o.id) opId.value = null; }} />
+            </div>}
+          </div>
+        );
+      })}
+    </Sheet>
+  );
+}
+
+export function Layers() {
+  const s = settings.value;
+  const rasters = mapSources.value.filter((m) => m.kind === 'raster');
+  const charts = ofKind('overlay');
+  return (
+    <Sheet title="Capas">
+      <div class="bases" role="radiogroup" aria-label="Mapa base">
+        {[['relieve', 'Topográfico RAnav', 'Relieve y curvas de nivel propias'], ...rasters.map((m) => [m.id, m.name, m.bulk ? 'Mapa del equipo' : 'Necesita señal la primera vez'])].map(([id, n, d]) => (
+          <button type="button" role="radio" key={id} aria-checked={s.base === id} onClick={() => setting({ base: id, contours: id === 'relieve' })}><b>{n}</b><small>{d}</small></button>
+        ))}
+      </div>
+      <Toggle label="Curvas de nivel" hint="Calculadas desde el modelo de elevación (30 m de resolución)" value={s.contours} onChange={(contours) => setting({ contours })} />
+      <Toggle label="Cuadrícula UTM" value={s.grid} onChange={(grid) => setting({ grid })} />
+      {s.grid && <Choice label="Datum de la cuadrícula" value={s.gridDatum} options={[['wgs84', 'WGS84'], ['psad56', 'PSAD56'], ['sad69', 'SAD69']]} onChange={(gridDatum) => setting({ gridDatum })} />}
+      {charts.length > 0 && <h3>Cartas calibradas</h3>}
+      {charts.map((c) => {
+        const v = s.overlays[c.id] ?? 0.85;
+        return <label class="campo" key={c.id}><span>{c.data.name}: {v === 0 ? 'oculta' : `${Math.round(v * 100)}%`}</span>
+          <input type="range" min={0} max={1} step={0.05} value={v} onInput={(e) => setting({ overlays: { ...settings.value.overlays, [c.id]: Number(e.currentTarget.value) } })} /></label>;
+      })}
+      <button type="button" onClick={open({ t: 'chart' })}><Icon n="carta" />Agregar carta escaneada</button>
+    </Sheet>
+  );
+}
+
+const COORDS = [['utm', 'UTM WGS84'], ['mgrs', 'MGRS'], ['dd', 'Grados decimales'], ['dm', 'Grados y minutos'], ['dms', 'Grados, minutos y segundos'], ['utm_psad56', 'UTM PSAD56 (cartas antiguas)'], ['utm_sad69', 'UTM SAD69 (cartas antiguas)']] as const;
+
+export const Settings = () => {
+  const s = settings.value;
+  return (
+    <Sheet title="Ajustes" back={{ t: 'menu' }}>
+      <Choice label="Pantalla" value={s.theme} options={[['sol', 'Día'], ['noche', 'Noche']]} onChange={(theme) => setting({ theme })} />
+      <Select label="Formato de coordenadas" value={s.coord} options={[...COORDS]} onChange={(coord) => setting({ coord })} />
+      <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
+      <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />
+      <h3>Equipo</h3>
+      <p class="nota">{session.value ? `Conectado como ${session.value}. ` : ''}{syncText()}.</p>
+      {session.value ? <button type="button" onClick={() => void logout()}>Cerrar sesión</button> : <button type="button" class="acento" onClick={open({ t: 'login' })}>Ingresar al servidor del equipo</button>}
+    </Sheet>
+  );
+};
+
+export function Login() {
+  const [name, setName] = useState(settings.value.name);
+  const [key, setKey] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async (e: Event) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr('');
+    try {
+      await login(name, key);
+      panel.value = operation.value ? null : { t: 'ops' };
+    } catch (x) { setErr(navigator.onLine ? msg(x) : 'No hay señal para llegar al servidor'); }
+    setBusy(false);
+  };
+  return (
+    <Sheet title="Ingresar al equipo">
+      <form onSubmit={go}>
+        <label class="campo"><span>Tu nombre</span><input value={name} autocomplete="name" maxLength={60} onInput={(e) => setName(e.currentTarget.value)} /></label>
+        <label class="campo"><span>Clave del equipo</span><input type="password" value={key} autocomplete="current-password" onInput={(e) => setKey(e.currentTarget.value)} /></label>
+        {err && <p class="error" role="alert">{err}</p>}
+        <button class="principal" disabled={busy || !name.trim() || !key}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
+      </form>
+      <button type="button" onClick={() => { setting({ local: true }); panel.value = operation.value ? null : { t: 'ops' }; }}>Trabajar solo en este teléfono</button>
+      <p class="nota">Sin ingresar puedes registrar todo; se enviará cuando ingreses. Los mapas sí requieren ingresar al menos una vez.</p>
+    </Sheet>
+  );
+}

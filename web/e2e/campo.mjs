@@ -1,0 +1,308 @@
+// Jornada de terreno en teléfonos emulados, con y sin señal. Los escenarios son
+// independientes y corren a la vez.
+// Uso: npm run build && cargo build && npm run test:e2e [-- nombre-de-escenario]
+// CHROMIUM=/ruta/al/navegador si no se usa el de Playwright. CAPTURAS=carpeta guarda imágenes.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, devices } from 'playwright-core';
+
+const root = new URL('../../', import.meta.url).pathname;
+const PORT = 8099;
+const BASE = `http://localhost:${PORT}`;
+const KEY = 'clave-de-prueba-123';
+const HOME = { latitude: -36.02, longitude: -71.2, accuracy: 6 };
+const data = mkdtempSync(join(tmpdir(), 'ranav-e2e-'));
+const bin = process.env.RANAV_BIN ?? ['release', 'debug'].map((p) => `${root}target/${p}/ranav-server`).find(existsSync);
+let browser;
+let picture;
+
+async function phone(name, log, options = {}) {
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1, locale: 'es-CL', geolocation: HOME, permissions: ['geolocation', 'clipboard-read', 'clipboard-write', 'accelerometer', 'gyroscope', 'magnetometer'], acceptDownloads: true, ...options });
+  ctx.setDefaultTimeout(12_000);
+  const p = await ctx.newPage();
+  log.pages.push(p);
+  p.on('pageerror', (e) => log.problems.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) log.problems.push(m.text()); });
+  p.shot = async (n) => { if (process.env.CAPTURAS) await p.screenshot({ path: join(process.env.CAPTURAS, `${n}.png`) }); };
+  p.btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
+  p.box = (n) => p.getByRole('textbox', { name: n });
+  p.type_ = async (n, v) => { await p.box(n).fill(v); await p.box(n).press('Tab'); };
+  p.more = async (item) => { await p.btn('Más').click(); await p.locator('.fila', { hasText: item }).first().click(); };
+  p.shut = () => p.locator('.hoja').getByRole('button', { name: 'Cerrar', exact: true }).click();
+  p.idle = () => p.waitForFunction(() => document.querySelector('.enlace.al_dia')?.textContent === 'Al día', null, { timeout: 20_000 });
+  p.taps = async (pts) => { for (const [x, y] of pts) { await p.touchscreen.tap(x, y); await p.waitForTimeout(350); } };
+  p.fact = (n) => p.locator('.datos div', { hasText: n }).first().locator('dd').textContent();
+  p.file = async (button, path) => { const w = p.waitForEvent('filechooser'); await p.btn(button).click(); await (await w).setFiles(path); };
+  await p.goto(BASE);
+  await p.getByLabel('Tu nombre').fill(name);
+  await p.getByLabel('Clave del equipo').fill(KEY);
+  await p.btn('Ingresar').click();
+  await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+  return p;
+}
+async function operate(p, op) {
+  await p.getByLabel('Nueva operación').fill(op);
+  await p.btn('Crear operación').click();
+  await p.locator('.barra').getByText(op).waitFor();
+  await p.getByText('± 6 m').waitFor();
+  await p.btn('Seguir mi posición').click();
+  await p.waitForTimeout(1500);
+}
+
+const scenarios = {
+  async registro(log) {
+    const ana = await phone('Ana', log);
+    await operate(ana, 'Op Registro');
+    assert.equal(await ana.locator('.coordenada').textContent(), '19H 301754 E 6011594 N');
+    await ana.waitForTimeout(2500);
+    await ana.shot('01-mapa');
+    await ana.btn('Marcar').click();
+    await ana.type_('Nombre', 'Mochila roja');
+    await ana.getByLabel('Tipo').selectOption('indicio');
+    await ana.getByText(/^\d[\d.]* m$/).first().waitFor(); // altitud desde el DEM
+    await ana.shot('02-punto');
+    await ana.file('Tomar foto', picture);
+    await ana.type_('Título', 'Huella de bota');
+    await ana.btn('Guardar').click();
+    await ana.getByRole('heading', { name: 'Huella de bota' }).waitFor();
+    await ana.locator('.foto img').waitFor();
+    assert.equal(await ana.getByLabel('Punto asociado').locator('option:checked').textContent(), 'Mochila roja');
+    await ana.shot('03-foto');
+    await ana.idle();
+
+    // Otro teléfono recibe todo, incluida la imagen, y navega al punto.
+    const beto = await phone('Beto', log);
+    await beto.locator('.fila', { hasText: 'Op Registro' }).click();
+    await beto.more('Elementos');
+    await beto.locator('.fila', { hasText: 'Huella de bota' }).click();
+    await beto.locator('.foto img').waitFor();
+    await beto.btn('Volver').click();
+    await beto.locator('.fila', { hasText: 'Mochila roja' }).click();
+    await beto.context().setGeolocation({ ...HOME, latitude: HOME.latitude + 0.01 });
+    await beto.btn('Ir').click();
+    await beto.locator('.navegar .grande').getByText('1,11 km').waitFor();
+    await beto.waitForTimeout(1500);
+    await beto.shot('16-navegar');
+    await beto.context().setGeolocation(HOME);
+    await beto.getByText('Llegaste a Mochila roja').waitFor();
+  },
+
+  async busquedas(log) {
+    const p = await phone('Carla', log);
+    await operate(p, 'Op Búsquedas');
+    await p.more('Crear área');
+    await p.taps([[90, 300], [300, 280], [330, 500], [120, 540]]);
+    await p.shot('04-area');
+    await p.btn('Listo').click();
+    await p.getByRole('heading', { name: 'Sector A' }).waitFor();
+    await p.btn('Planificar rastrillo').click();
+    await p.type_(/^Separación entre rescatistas/, '20');
+    await p.getByText(/carriles cada 20 m/).waitFor();
+    await p.waitForTimeout(1200);
+    await p.shot('05-rastrillo');
+    await p.btn('En curso').click();
+    await p.locator('.hoja input[type=range]').fill('40');
+    await p.btn('Guardar búsqueda').click();
+    await p.getByText('Avance: 40%').waitFor();
+    await p.waitForTimeout(600);
+    await p.shot('06-rastrillo-avance');
+    await p.shut();
+
+    await p.btn('Búsqueda').click();
+    await p.getByRole('radio', { name: 'Abanico' }).click();
+    await p.type_(/^Ángulo a recorrer/, '120');
+    await p.locator('.hoja input[type=range]').fill('60');
+    await p.getByText('(72° de 120°)').waitFor();
+    await p.waitForTimeout(1200);
+    await p.shot('07-abanico');
+    await p.btn('Guardar búsqueda').click();
+    await p.getByText('72° de 120°').waitFor();
+    await p.shut();
+
+    await p.btn('Búsqueda').click();
+    await p.getByRole('radio', { name: 'Espiral' }).click();
+    await p.getByText(/vueltas cada 15 m/).waitFor();
+    await p.waitForTimeout(1200);
+    await p.shot('08-espiral');
+    await p.btn('Guardar búsqueda').click();
+    await p.getByRole('heading', { name: 'Espiral 1' }).waitFor();
+  },
+
+  async sin_senal(log) {
+    const p = await phone('Diego', log);
+    await operate(p, 'Op Sin Señal');
+    await p.btn('Marcar').click();
+    await p.type_('Nombre', 'Campamento');
+    await p.file('Tomar foto', picture);
+    await p.btn('Guardar').click();
+    await p.locator('.foto img').waitFor();
+    await p.shut();
+    await p.more('Crear ruta');
+    await p.taps([[100, 560], [200, 460], [180, 360], [310, 260]]);
+    await p.btn('Listo').click();
+    await p.locator('.perfil .linea').waitFor();
+    await p.locator('.perfil svg').scrollIntoViewIfNeeded();
+    await p.shot('09-ruta');
+    await p.shut();
+    await p.more('Mapas sin señal');
+    await p.btn('Descargar esta zona').click();
+    await p.getByText('Zona guardada en el teléfono').waitFor({ timeout: 40_000 });
+    await p.shot('10-descarga');
+    await p.shut();
+    await p.idle();
+    await p.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+
+    await p.context().setOffline(true);
+    await p.reload();
+    await p.locator('.barra').getByText('Op Sin Señal').waitFor();
+    await p.getByText('Sin señal').first().waitFor();
+    await p.waitForTimeout(3000);
+    await p.shot('11-sin-senal');
+    await p.btn('Grabar').click();
+    for (let i = 1; i <= 8; i++) {
+      await p.context().setGeolocation({ ...HOME, latitude: HOME.latitude + i * 0.0002, longitude: HOME.longitude + i * 0.0001 });
+      await p.waitForTimeout(350);
+    }
+    await p.shot('12-grabando');
+    await p.reload(); // un cierre inesperado no debe perder el recorrido
+    await p.getByText('Se retomó la grabación del recorrido').waitFor();
+    await p.waitForTimeout(800);
+    await p.btn('Detener').click();
+    const largo = parseInt(await p.fact('Largo'));
+    assert.ok(largo > 120 && largo < 260, `largo del recorrido: ${largo}`);
+    await p.shut();
+
+    await p.more('Exportar e importar');
+    for (const f of ['GPX', 'KMZ', 'GeoJSON', 'CSV', 'KML']) {
+      const w = p.waitForEvent('download');
+      await p.btn(`Descargar ${f}`).click();
+      const file = await w;
+      const b = readFileSync(await file.path());
+      assert.ok(file.suggestedFilename().startsWith('op-sin-se'), file.suggestedFilename());
+      if (f === 'KMZ') assert.ok(b.includes('fotos/'), 'el KMZ lleva las fotos'); else assert.ok(b.includes('Campamento'), `${f} lleva el punto`);
+    }
+    await p.shot('13-exportar');
+    await p.shut();
+    assert.match(await p.locator('.enlace').textContent(), /por enviar/);
+    await p.context().setOffline(false);
+    await p.idle();
+  },
+
+  async herramientas(log) {
+    const p = await phone('Elena', log);
+    await operate(p, 'Op Herramientas');
+    await p.more('Coordenadas');
+    await p.getByRole('textbox', { name: 'Coordenada', exact: true }).fill('19H 300000 6010000');
+    await p.btn('PSAD56').click();
+    await p.getByText(/Leída como .*PSAD56/).waitFor();
+    assert.equal(await p.locator('.leida b').textContent(), '19H 299815 E 6009623 N');
+    await p.btn('Ver en el mapa').click();
+    await p.locator('.formatos').waitFor();
+    await p.shot('14-coordenadas');
+    await p.shut();
+    await p.more('Brújula');
+    // La página enciende el sensor al abrir; la lectura simulada se repite como en un equipo real.
+    await p.evaluate(() => { setInterval(() => dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { absolute: true, alpha: 300, beta: 0, gamma: 0 })), 100); });
+    await p.locator('.rumbo-grande').getByText('060° M').waitFor();
+    await p.shot('15-brujula');
+    await p.shut();
+    await p.more('Triangular');
+    for (const [i, c] of ['19H 300000 6010000', '19H 301000 6010000'].entries()) {
+      const f = p.locator('.posicion').nth(i);
+      await f.getByRole('button', { name: 'Escribir' }).click();
+      await f.getByRole('textbox', { name: 'Coordenada' }).fill(c);
+      await f.getByRole('button', { name: 'Usar', exact: true }).click();
+    }
+    await p.getByText('casi paralelas').waitFor();
+    await p.box(/^Rumbo tomado/).nth(1).fill('315');
+    await p.box(/^Rumbo tomado/).nth(1).press('Tab');
+    await p.getByText('Ángulo de corte 45°').waitFor();
+    await p.shot('19-triangular');
+  },
+
+  async cartas(log) {
+    const p = await phone('Fabián', log);
+    await operate(p, 'Op Cartas');
+    const gpx = join(data, 'x.gpx');
+    writeFileSync(gpx, '<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="-36.02" lon="-71.2"><name>Refugio</name></wpt><rte><name>Huella</name><rtept lat="-36.02" lon="-71.2"/><rtept lat="-36.03" lon="-71.21"/></rte></gpx>');
+    await p.more('Exportar e importar');
+    await p.file('Elegir archivos', gpx);
+    await p.getByText('2 elemento(s) importados').waitFor();
+    await p.shut();
+    await p.more('Calibrar carta');
+    await p.file('Elegir imagen', picture);
+    for (const [x, y] of [[20, 20], [300, 30], [280, 200], [30, 190]]) {
+      await p.locator('.hoja-carta > div').click({ position: { x, y } });
+      await p.btn('WGS84 / SIRGAS').click();
+      await p.getByLabel(/Coordenada del punto/).fill(`19H ${300000 + x * 10} ${6012000 - y * 10}`);
+      await p.btn('Agregar punto de control').click();
+    }
+    const rms = parseFloat((await p.fact('Error medio')).replace(',', '.'));
+    assert.ok(rms < 15, `error medio ${rms} m`);
+    await p.shot('20-calibrar');
+    await p.btn('Agregar al mapa').click();
+    await p.getByText('Carta calibrada y agregada al mapa').waitFor();
+    await p.waitForTimeout(1200);
+    await p.shot('17-carta');
+  },
+
+  async mando(log) {
+    const p = await phone('Mando', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false });
+    await operate(p, 'Op Mando');
+    await p.more('Ajustes');
+    await p.btn('Noche').click();
+    await p.shut();
+    await p.btn('Búsqueda').click();
+    await p.getByRole('radio', { name: 'Abanico' }).click();
+    await p.waitForTimeout(2500);
+    await p.shot('18-mando-noche');
+  },
+};
+
+const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'warn' }, stdio: 'inherit' });
+let failed = 0;
+try {
+  for (let i = 0; !(await fetch(`${BASE}/api/salud`).then((r) => r.ok).catch(() => false)); i++) {
+    if (i > 50) throw new Error('el servidor no respondió');
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+  const c = await browser.newPage({ viewport: { width: 400, height: 300 } });
+  await c.setContent('<body style="background:#486b3d;color:#fff;font:40px sans-serif">Huella</body>');
+  picture = join(data, 'foto.png');
+  writeFileSync(picture, await c.screenshot());
+  await c.close();
+
+  const queue = Object.entries(scenarios).filter(([n]) => !process.argv[2] || process.argv.slice(2).includes(n));
+  const worker = async () => {
+    for (let job; (job = queue.shift());) {
+      const [name, run] = job;
+      const log = { pages: [], problems: [] };
+      const t = Date.now();
+      try {
+        await run(log);
+        assert.deepEqual(log.problems, [], 'errores en la consola');
+        console.log(`✓ ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+      } catch (e) {
+        failed++;
+        console.error(`✗ ${name}\n${e.stack?.split('\n').filter((l) => !/node_modules|node:/.test(l)).slice(0, 14).join('\n')}`, log.problems.slice(0, 5));
+        for (const [i, p] of log.pages.entries()) await p.shot(`fallo-${name}-${i}`).catch(() => {});
+      }
+      for (const p of log.pages) await p.context().close();
+    }
+  };
+  // El mapa se dibuja por software en la prueba: más de un teléfono por núcleo falsea los tiempos.
+  await Promise.all(Array.from({ length: Math.min(4, Math.max(1, availableParallelism() - 1)) }, worker));
+} catch (e) {
+  failed++;
+  console.error(e);
+} finally {
+  await browser?.close();
+  server.kill();
+  rmSync(data, { recursive: true, force: true });
+}
+console.log(failed ? `${failed} escenario(s) con fallas` : 'Todo correcto');
+process.exit(failed ? 1 : 0);

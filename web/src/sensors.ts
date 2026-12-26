@@ -1,0 +1,214 @@
+/** GPS, brújula, grabación de recorridos y pantalla encendida. */
+import { effect, signal } from '@preact/signals';
+import { leg, norths } from './core';
+import * as db from './db';
+import { ents, msg, opId, put, settings, target, toast } from './state';
+import type { Pos, Track } from './types';
+
+// ---------- GPS ----------
+
+export const fix = signal<(Pos & { t: number }) | null>(null);
+export const gpsError = signal<string | null>(null);
+let watch: number | null = null;
+
+export function startGps() {
+  if (watch !== null) return;
+  if (!('geolocation' in navigator) || !isSecureContext) {
+    gpsError.value = 'El GPS requiere abrir la app con HTTPS';
+    return;
+  }
+  watch = navigator.geolocation.watchPosition(
+    (p) => {
+      gpsError.value = null;
+      const c = p.coords;
+      const f = {
+        lat: c.latitude, lon: c.longitude, t: Math.round(p.timestamp), acc: Math.round(c.accuracy),
+        ...(c.altitude != null ? { ele: Math.round(c.altitude * 10) / 10 } : {}),
+      };
+      fix.value = f;
+      void onFix(f);
+    },
+    (e) => {
+      gpsError.value = e.code === e.PERMISSION_DENIED ? 'Permiso de ubicación denegado' : 'Buscando señal GPS…';
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
+  );
+}
+/** Posición solo si es reciente: una lectura vieja llevaría a marcar en otro lugar. */
+export const freshFix = (maxAge = 30_000) => (fix.value && Date.now() - fix.value.t < maxAge ? fix.value : null);
+
+// ---------- Brújula ----------
+
+/** Rumbo magnético del teléfono, suavizado. */
+export const heading = signal<number | null>(null);
+/** Error declarado por el sensor (solo iOS). */
+export const headingAccuracy = signal<number | null>(null);
+export const compassState = signal<'apagada' | 'activa' | 'denegada' | 'sin_sensor'>('apagada');
+const rad = Math.PI / 180;
+let sx = 0, sy = 0, compassOn = false;
+
+function feed(h: number) {
+  const k = heading.value === null ? 1 : 0.2;
+  sx += k * (Math.sin(h * rad) - sx);
+  sy += k * (Math.cos(h * rad) - sy);
+  const v = (Math.atan2(sx, sy) / rad + 360) % 360;
+  if (heading.value === null || Math.abs(((v - heading.value + 540) % 360) - 180) > 0.4) heading.value = v;
+  compassState.value = 'activa';
+}
+
+/** Rumbo compensando la inclinación. Acostado usa el borde superior; de pie, la cámara. */
+export function headingFrom(alpha: number, beta: number, gamma: number): number {
+  const [sa, ca, sb, cb, sg, cg] = [alpha, beta, gamma].flatMap((d) => [Math.sin(d * rad), Math.cos(d * rad)]);
+  const upright = Math.abs(sb) > 0.77;
+  const x = upright ? -(ca * sg + cg * sa * sb) : -cb * sa;
+  const y = upright ? -(sa * sg - ca * cg * sb) : ca * cb;
+  return (Math.atan2(x, y) / rad + 360) % 360;
+}
+
+type IosEvent = DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number };
+function onOrientation(e: IosEvent) {
+  const screenAngle = screen.orientation?.angle ?? 0;
+  if (typeof e.webkitCompassHeading === 'number') {
+    headingAccuracy.value = e.webkitCompassAccuracy ?? null;
+    if ((e.webkitCompassAccuracy ?? 0) >= 0) feed(e.webkitCompassHeading + screenAngle);
+  } else if (e.absolute && e.alpha !== null && e.beta !== null && e.gamma !== null) {
+    // El eje absoluto de Android es el norte magnético.
+    feed(headingFrom(e.alpha, e.beta, e.gamma) + screenAngle);
+  }
+}
+
+/** iOS exige que el permiso se pida desde un toque del usuario. */
+export async function startCompass() {
+  if (compassOn) return;
+  const D = globalThis.DeviceOrientationEvent as (typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }) | undefined;
+  if (!D) { compassState.value = 'sin_sensor'; return; }
+  if (D.requestPermission) {
+    try {
+      if ((await D.requestPermission()) !== 'granted') { compassState.value = 'denegada'; return; }
+    } catch { return; }
+  }
+  compassOn = true;
+  addEventListener('deviceorientationabsolute' as 'deviceorientation', onOrientation as EventListener);
+  addEventListener('deviceorientation', onOrientation as EventListener);
+  setTimeout(() => { if (heading.value === null) compassState.value = 'sin_sensor'; }, 3000);
+}
+export function trueHeading(): number | null {
+  if (heading.value === null) return null;
+  const d = fix.value ? norths(fix.value).declination : 0;
+  return (heading.value + d + 360) % 360;
+}
+
+// ---------- Grabación ----------
+
+const MIN_MOVE_M = 5;
+const MAX_WAIT_MS = 30_000;
+const MAX_ACC_M = 50;
+/** Sin lecturas por más de este tiempo se corta el tramo: no se inventa una recta. */
+const GAP_MS = 60_000;
+const FLUSH_MS = 60_000;
+
+export interface Recording { id: string; op: string; name: string; since: number }
+export const recording = signal<Recording | null>(null);
+export const livePoints = signal<Pos[][]>([]);
+let lastFlush = 0;
+
+const clean = ({ seg: _s, ...p }: Pos & { seg: number }): Pos => p;
+
+async function onFix(p: Pos & { t: number }) {
+  advance(p);
+  if (!recording.value || (p.acc ?? 0) > MAX_ACC_M) return;
+  const segs = livePoints.value;
+  const last = segs.at(-1)?.at(-1);
+  if (last) {
+    const dt = p.t - (last.t ?? 0);
+    if (dt <= 0 || (dt < MAX_WAIT_MS && leg(last, p).distance_m < MIN_MOVE_M)) return;
+  }
+  const cut = !last || p.t - (last.t ?? 0) > GAP_MS;
+  livePoints.value = cut ? [...segs, [p]] : [...segs.slice(0, -1), [...segs.at(-1)!, p]];
+  try {
+    await db.liveAdd({ ...p, seg: livePoints.value.length - 1 });
+    if (Date.now() - lastFlush > FLUSH_MS) await flush();
+  } catch (e) {
+    toast(`El recorrido no se está guardando: ${msg(e)}`, 'error');
+  }
+}
+
+async function flush() {
+  const r = recording.value;
+  if (!r || !livePoints.value.length) return;
+  lastFlush = Date.now();
+  const prev = ents.value.get(r.id)?.data as Track | undefined;
+  await put({
+    kind: 'track', search_id: null, notes: '', created_at: r.since, ...prev, name: prev?.name ?? r.name, segments: livePoints.value,
+  } as Track, r.id, r.op);
+}
+
+export async function startRecording() {
+  if (!opId.value) throw new Error('Primero crea o elige una operación');
+  startGps();
+  await db.liveClear();
+  const now = Date.now();
+  const hhmm = new Date(now).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const r = { id: crypto.randomUUID(), op: opId.value, name: `${settings.value.name || 'Recorrido'} ${hhmm}`, since: now };
+  await db.kvSet('grabando', r);
+  livePoints.value = [];
+  lastFlush = now;
+  recording.value = r;
+  if (freshFix()) await onFix(freshFix()!);
+}
+
+export async function stopRecording(): Promise<string | null> {
+  const r = recording.value;
+  if (!r) return null;
+  const has = livePoints.value.some((s) => s.length > 1);
+  if (has) await flush();
+  recording.value = null;
+  livePoints.value = [];
+  await db.kvSet('grabando', null);
+  await db.liveClear();
+  return has ? r.id : null;
+}
+
+/** Tras un cierre inesperado retoma el recorrido en un tramo nuevo. */
+export async function resumeRecording() {
+  const r = await db.kvGet<Recording>('grabando');
+  if (!r) return;
+  const segs: Pos[][] = [];
+  for (const p of await db.liveAll()) (segs[p.seg] ??= []).push(clean(p));
+  livePoints.value = segs.filter(Boolean);
+  recording.value = r;
+  startGps();
+  toast('Se retomó la grabación del recorrido');
+}
+
+// ---------- Navegación ----------
+
+export const ARRIVE_M = 25;
+function advance(p: Pos) {
+  const t = target.value;
+  if (!t) return;
+  const d = leg(p, t.points[t.index]).distance_m;
+  if (d > Math.max(ARRIVE_M, Math.min(p.acc ?? 0, 50))) return;
+  navigator.vibrate?.([200, 100, 200]);
+  if (t.index < t.points.length - 1) target.value = { ...t, index: t.index + 1 };
+  else {
+    toast(`Llegaste a ${t.name}`);
+    target.value = null;
+  }
+}
+
+// ---------- Pantalla encendida ----------
+
+let lock: WakeLockSentinel | null = null;
+async function keepAwake() {
+  const want = !!recording.value || !!target.value;
+  try {
+    if (want && !document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock?.request('screen') ?? null;
+    if (!want && lock) { await lock.release(); lock = null; }
+  } catch { /* batería baja: el sistema puede negarlo */ }
+}
+effect(() => { void recording.value; void target.value; void keepAwake(); });
+document.addEventListener('visibilitychange', () => {
+  void keepAwake();
+  if (document.hidden && recording.value) void flush();
+});
