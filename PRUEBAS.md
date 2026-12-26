@@ -6,7 +6,7 @@
 |---|---|
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 36 de 36 |
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
-| Jornada completa en teléfonos emulados | 9 de 9 escenarios |
+| Jornada completa en teléfonos emulados | 10 de 10 escenarios, incluido el sitio de GitHub |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
@@ -43,6 +43,11 @@ Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
 | Búsquedas | Abanico: ángulo recorrido de 72° | Pasa | 72.00° con radio 199.99–200.00 m |
 | Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.049 m |
 | Búsquedas | Las tres búsquedas van también en el GPX | Pasa | Espiral 1, Abanico 1, Rastrillo 1, Sector A |
+
+## Sitio de GitHub y Docker
+
+- **Sitio:** `docs/` se sirvió como lo hace GitHub Pages, bajo `/RAnav/` y sin nada más. Abrió sin clave, recibió relieve y OpenTopoMap reales, guardó la zona y, sin conexión, reabrió, marcó un punto con la misma altitud y exportó en los cinco formatos. Falta comprobarlo publicado en GitHub.
+- **Docker:** la imagen se construyó desde cero, inició, generó su clave y siguió operando tras un reinicio. No se probó con Caddy ni un dominio real.
 
 ## ¿Detectan errores estas pruebas?
 

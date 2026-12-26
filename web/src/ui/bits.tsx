@@ -5,6 +5,7 @@ import { Icon } from '../icons';
 import { pickPoint } from '../map';
 import { freshFix, heading, startCompass } from '../sensors';
 import { bearingText, dist, fmtCoord, fromTrue, msg, NORTH_NAME, ofKind, panel, settings, toast, toTrue, type Panel } from '../state';
+import { SOLO } from '../site';
 import { leg } from '../core';
 import type { Pos } from '../types';
 
@@ -186,7 +187,7 @@ export function Bearing({ label, value, at, onChange }: { label: string; value: 
 export function Delete({ what, onDelete }: { what: string; onDelete: () => void }) {
   const [ask, setAsk] = useState(false);
   return ask
-    ? <div class="confirmar" role="alertdialog" aria-label={`¿Eliminar ${what}?`}><p>¿Eliminar {what} para todo el equipo?</p>
+    ? <div class="confirmar" role="alertdialog" aria-label={`¿Eliminar ${what}?`}><p>¿Eliminar {what}{SOLO ? '' : ' para todo el equipo'}?</p>
         <div class="botones"><button type="button" class="peligro" onClick={onDelete}>Eliminar</button><button type="button" onClick={() => setAsk(false)}>Conservar</button></div></div>
     : <button type="button" class="texto-peligro" onClick={() => setAsk(true)}><Icon n="borrar" />Eliminar {what}</button>;
 }

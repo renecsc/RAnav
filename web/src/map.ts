@@ -3,6 +3,7 @@ import mlcontour from 'maplibre-contour';
 import type * as GeoJSON from 'geojson';
 import * as maplibregl from 'maplibre-gl';
 import { log } from './log';
+import { tileUrl } from './site';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as core from './core';
@@ -45,7 +46,7 @@ const SOURCES = ['malla', 'areas', 'zonas', 'carriles', 'rutas', 'recorridos', '
 
 function style(): maplibregl.StyleSpecification {
   const dem = new mlcontour.DemSource({
-    url: `${location.origin}/teselas/dem/{z}/{x}/{y}`, encoding: 'terrarium', maxzoom: 13, worker: true, cacheSize: 120, timeoutMs: 25_000,
+    url: tileUrl('dem'), encoding: 'terrarium', maxzoom: 13, worker: true, cacheSize: 120, timeoutMs: 25_000,
   });
   dem.setupMaplibre(maplibregl as never);
   const src = Object.fromEntries(SOURCES.map((s) => [s, { type: 'geojson', data: fc([]) }]));
@@ -327,7 +328,7 @@ function renderLayers() {
 
   const src = mapSources.value.find((m) => m.id === s.base && m.kind === 'raster');
   const cur = map.getSource('base') as (maplibregl.RasterTileSource & { tiles?: string[] }) | undefined;
-  const url = src && `${location.origin}/teselas/${src.id}/{z}/{x}/{y}`;
+  const url = src && tileUrl(src.id);
   if (cur && cur.tiles?.[0] !== url) {
     map.removeLayer('base');
     map.removeSource('base');

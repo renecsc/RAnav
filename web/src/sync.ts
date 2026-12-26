@@ -2,6 +2,7 @@
 import { signal } from '@preact/signals';
 import * as db from './db';
 import { describe, log } from './log';
+import { SITE_SOURCES, SOLO } from './site';
 import { ents, mapSources, merge, msg, opId, operations, pending, setOnLocalChange, setting, toast } from './state';
 import type { Entity, MapSource } from './types';
 
@@ -44,6 +45,7 @@ export async function logout() {
 }
 
 export async function refreshMaps() {
+  if (SOLO) { mapSources.value = SITE_SOURCES; return; }
   try {
     mapSources.value = (await (await req('/api/mapas')).json()) as MapSource[];
     await db.kvSet('mapas', mapSources.value);
@@ -183,6 +185,11 @@ export function schedule(ms = 1500) {
 }
 
 export function startSync() {
+  if (SOLO) {
+    addEventListener('online', () => onReconnect());
+    void refreshMaps();
+    return;
+  }
   setOnLocalChange(() => schedule());
   addEventListener('online', () => schedule(200));
   addEventListener('offline', () => { if (session.value) link.value = 'sin_senal'; });

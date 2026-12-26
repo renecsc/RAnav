@@ -4,6 +4,7 @@ import { fit, pickLine, pointsOf, startDraw } from '../map';
 import {
   ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
 } from '../state';
+import { SOLO } from '../site';
 import { login, logout, session, syncText } from '../sync';
 import type { Entity, Kind, Operation } from '../types';
 import { Choice, Delete, Row, Select, Sheet, Text, Toggle } from './bits';
@@ -148,8 +149,9 @@ export const Settings = () => {
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
       <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />
       <h3>Equipo</h3>
-      <p class="nota">{session.value ? `Conectado como ${session.value}. ` : ''}{syncText()}.</p>
-      {session.value ? <button type="button" onClick={() => void logout()}>Cerrar sesión</button> : <button type="button" class="acento" onClick={open({ t: 'login' })}>Ingresar al servidor del equipo</button>}
+      {SOLO ? <p class="nota">Esta versión no usa servidor: lo que registras queda solo en este teléfono. Para compartirlo o respaldarlo, usa Exportar.</p>
+        : <p class="nota">{session.value ? `Conectado como ${session.value}. ` : ''}{syncText()}.</p>}
+      {SOLO ? <button type="button" onClick={open({ t: 'io' })}>Exportar e importar</button> : session.value ? <button type="button" onClick={() => void logout()}>Cerrar sesión</button> : <button type="button" class="acento" onClick={open({ t: 'login' })}>Ingresar al servidor del equipo</button>}
     </Sheet>
   );
 };

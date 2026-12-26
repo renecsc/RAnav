@@ -21,6 +21,39 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 
 ## Ponerla en marcha
 
+| | Sitio de GitHub | En un computador | Servidor del equipo |
+|---|---|---|---|
+| Qué se necesita | El repositorio | Docker | Servidor, dominio y Docker |
+| Teléfonos | Sí | No, solo ese computador | Sí |
+| Mapas, brújula, búsquedas, fotos, registros y exportación | Sí | Sí | Sí |
+| Funciona sin señal | Sí | Sí | Sí |
+| Sincronizar entre teléfonos | **No**: se comparten archivos | No | Sí |
+| Mapas MBTiles propios | No | Sí | Sí |
+
+### Sitio de GitHub
+
+La carpeta `docs/` contiene la app ya compilada. Los cálculos en Rust corren en el teléfono y los mapas se piden directo a sus fuentes. No hay servidor: cada registro queda solo en el teléfono que lo hizo.
+
+1. En GitHub: **Settings → Pages → Build and deployment → Deploy from a branch**, elegir la rama y la carpeta `/docs`, y guardar.
+2. A los pocos minutos queda en `https://<usuario>.github.io/<repositorio>/`. Abrirla en cada teléfono y usar «Agregar a pantalla de inicio».
+
+Con una cuenta gratuita, GitHub solo publica sitios de repositorios **públicos**: el código y el historial quedan a la vista. Los datos de las búsquedas no, porque nunca salen del teléfono.
+
+Entre teléfonos se comparte con **Más → Exportar e importar**. Puntos, rutas, recorridos y áreas llegan al otro teléfono con nombre, ubicación y notas; el tipo de punto y el equipo, prioridad y estado del área hay que volver a ponerlos. Las búsquedas llegan como área y líneas dibujadas, sin sus parámetros, y las fotos como puntos sin imagen (la imagen va dentro del KMZ).
+
+Borrar los datos del navegador borra los registros: exporta al terminar cada jornada.
+
+### En un computador
+
+```sh
+docker build -t ranav .
+docker run --name ranav -p 127.0.0.1:8080:8080 -v ranav:/data ranav
+```
+
+Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los teléfonos no pueden entrar por la red local: sin HTTPS no entregan GPS ni brújula, y la app no queda guardada para usarla sin señal.
+
+### Servidor del equipo
+
 Se necesita un servidor pequeño con Docker y un dominio que apunte a él. **HTTPS es obligatorio**: sin él los teléfonos no entregan GPS, brújula ni funcionamiento sin señal. Caddy obtiene el certificado solo.
 
 ```sh
@@ -55,6 +88,8 @@ cd web && npm ci && npm run build && cd ..
 cargo run -p ranav-server         # http://localhost:8080; la clave queda en data/clave.txt
 ```
 
+`npm run build:pages` vuelve a generar `docs/`. Hay que ejecutarlo y subir el resultado para que el sitio de GitHub reciba los cambios.
+
 `npm run dev` levanta la interfaz con recarga y envía las llamadas al servidor. `localhost` cuenta como seguro, así que GPS y cámara funcionan ahí sin certificado.
 
 ```sh
@@ -83,6 +118,7 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 - `crates/wasm`: el mismo núcleo para el teléfono. Así el cálculo es idéntico con y sin señal.
 - `crates/server`: axum y SQLite. Sincronización, fotos, exportación y caché de mapas.
 - `web`: Preact y MapLibre.
+- `docs`: sitio compilado para GitHub Pages. No se edita a mano.
 - `tools`: valores de referencia y revisión independiente de los archivos exportados.
 
 ### Variables del servidor

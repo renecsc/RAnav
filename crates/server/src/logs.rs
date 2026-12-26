@@ -59,13 +59,14 @@ pub fn tail(data: &Path) -> Result<String> {
 }
 
 /// Anota lo que salió mal o tardó. Solo la ruta: los parámetros pueden traer nombres.
+/// Una tesela que falta o se pide sin sesión no se anota: son cientos por pantalla.
 pub async fn requests(r: Request, next: Next) -> Response {
     let (method, path, t) = (r.method().clone(), r.uri().path().to_string(), Instant::now());
     let res = next.run(r).await;
     let (status, ms) = (res.status().as_u16(), t.elapsed().as_millis());
     if status >= 500 {
         tracing::error!("{method} {path} {status} en {ms} ms");
-    } else if status >= 400 && !(status == 404 && path.starts_with("/teselas/")) {
+    } else if status >= 400 && !path.starts_with("/teselas/") {
         tracing::warn!("{method} {path} {status} en {ms} ms");
     } else if ms > 3000 {
         tracing::warn!("{method} {path} {status} lento: {ms} ms");

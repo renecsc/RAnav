@@ -3,6 +3,10 @@
 const SHELL = 'ranav-app-__VERSION__';
 const TILES = 'ranav-teselas';
 const FILES = __FILES__;
+// Sin servidor propio, los mapas llegan directo de estas fuentes.
+const REMOTE = __REMOTE__;
+// La app puede vivir en una subcarpeta, como en GitHub Pages.
+const HOME = new URL('./', self.location).href;
 
 self.addEventListener('install', (e) => {
   // 'reload' evita guardar una copia vieja desde la caché HTTP.
@@ -36,11 +40,12 @@ async function tile(req) {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
-  if (url.pathname.startsWith('/teselas/')) {
+  if (e.request.method !== 'GET') return;
+  if (url.href.startsWith(`${HOME}teselas/`) || REMOTE.some((r) => url.href.startsWith(r))) {
     e.respondWith(tile(e.request));
     return;
   }
-  const key = e.request.mode === 'navigate' ? '/' : e.request;
+  if (!url.href.startsWith(HOME) || url.href.startsWith(`${HOME}api/`)) return;
+  const key = e.request.mode === 'navigate' ? HOME : e.request;
   e.respondWith(caches.open(SHELL).then((c) => c.match(key)).then((r) => r || fetch(e.request)));
 });

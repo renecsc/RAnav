@@ -1,0 +1,51 @@
+// Service worker: la app abre completa sin señal y las teselas vistas o
+// descargadas quedan disponibles. El build completa la versión y la lista.
+const SHELL = 'ranav-app-59f0eff4e6b6';
+const TILES = 'ranav-teselas';
+const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-CeAkaLcs.js","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/index-CdG3zCc-.css","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/ranav_wasm_bg-BK_hsmGp.wasm"];
+// Sin servidor propio, los mapas llegan directo de estas fuentes.
+const REMOTE = ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/","https://tile.opentopomap.org/","https://tile.openstreetmap.org/"];
+// La app puede vivir en una subcarpeta, como en GitHub Pages.
+const HOME = new URL('./', self.location).href;
+
+self.addEventListener('install', (e) => {
+  // 'reload' evita guardar una copia vieja desde la caché HTTP.
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((ks) => Promise.all(ks.filter((k) => k.startsWith('ranav-app-') && k !== SHELL).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data === 'actualizar') self.skipWaiting();
+});
+
+async function tile(req) {
+  const cache = await caches.open(TILES);
+  const hit = await cache.match(req.url);
+  if (hit) return hit;
+  try {
+    const r = await fetch(req);
+    if (r.ok) cache.put(req.url, r.clone()).catch(() => {});
+    return r;
+  } catch {
+    return new Response(null, { status: 504 });
+  }
+}
+
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET') return;
+  if (url.href.startsWith(`${HOME}teselas/`) || REMOTE.some((r) => url.href.startsWith(r))) {
+    e.respondWith(tile(e.request));
+    return;
+  }
+  if (!url.href.startsWith(HOME) || url.href.startsWith(`${HOME}api/`)) return;
+  const key = e.request.mode === 'navigate' ? HOME : e.request;
+  e.respondWith(caches.open(SHELL).then((c) => c.match(key)).then((r) => r || fetch(e.request)));
+});

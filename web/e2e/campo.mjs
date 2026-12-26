@@ -2,9 +2,11 @@
 // independientes y corren a la vez.
 // Uso: npm run build && cargo build && npm run test:e2e [-- nombre-de-escenario]
 // CHROMIUM=/ruta/al/navegador si no se usa el de Playwright. CAPTURAS=carpeta guarda imágenes.
+// El escenario «sitio» prueba docs/ (npm run build:pages) y pide mapas reales por internet; usa HTTPS_PROXY si existe.
 // VIDEO=carpeta graba cada teléfono. EVIDENCIA=carpeta guarda lo que exporta la app para revisarlo con tools/verificar.py.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,7 +89,78 @@ async function operate(p, op) {
   await p.waitForTimeout(1500);
 }
 
+// Se comporta como GitHub Pages: sirve docs/ bajo /RAnav/ y nada más.
+async function pages() {
+  const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', wasm: 'application/wasm', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
+  const missing = [];
+  const site = createServer((req, res) => {
+    const path = new URL(req.url, 'http://x').pathname;
+    const file = path.startsWith('/RAnav/') && join(root, 'docs', path.slice(7) || 'index.html');
+    if (!file || !existsSync(file)) { missing.push(path); res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': types[file.split('.').pop()] ?? 'application/octet-stream', 'cache-control': 'max-age=600' }).end(readFileSync(file));
+  });
+  await new Promise((ok) => site.listen(0, '127.0.0.1', ok));
+  return { url: `http://localhost:${site.address().port}/RAnav/`, missing, close: () => { site.closeAllConnections(); site.close(); } };
+}
+
 const scenarios = {
+  async sitio(log) {
+    // GitHub Pages: sin servidor propio, en una subcarpeta y con mapas pedidos directo a sus fuentes.
+    const site = await pages();
+    const proxy = process.env.HTTPS_PROXY && { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' };
+    const outside = await chromium.launch({ executablePath: process.env.CHROMIUM, proxy });
+    try {
+      const p = await page(await outside.newContext(profile('Karen')), 'Karen', log);
+      const cached = (host) => p.evaluate(async (h) => (await (await caches.open('ranav-teselas')).keys()).filter((r) => r.url.includes(h)).length, host);
+      await p.goto(site.url);
+      await p.getByRole('heading', { name: 'Operaciones' }).waitFor(); // sin pedir clave
+      await p.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+      await operate(p, 'Op Sitio');
+      await p.btn('Marcar').click();
+      await p.type_('Nombre', 'Refugio');
+      await p.getByText(/^\d[\d.]* m$/).first().waitFor();
+      const altitud = await p.getByText(/^\d[\d.]* m$/).first().textContent();
+      await p.file('Tomar foto', picture);
+      await p.btn('Guardar').click();
+      await p.locator('.foto img').waitFor();
+      await p.shut();
+      await p.more('Ajustes');
+      await p.getByText('Esta versión no usa servidor').waitFor();
+      assert.equal(await p.btn('Ingresar al servidor del equipo').count(), 0);
+      await p.shut();
+      await p.more('Mapas sin señal');
+      await p.btn('Descargar esta zona').click();
+      await p.getByText('Zona guardada en el teléfono').waitFor({ timeout: 40_000 });
+      assert.ok(await cached('elevation-tiles-prod') > 20, 'relieve guardado');
+      await p.shut();
+      await p.btn('Capas del mapa').click();
+      await p.getByRole('radio', { name: /OpenTopoMap/ }).click();
+      for (let i = 0; !(await cached('tile.opentopomap.org')); i++) { assert.ok(i < 40, 'OpenTopoMap no llegó'); await p.waitForTimeout(500); }
+      await p.shut();
+      await p.waitForTimeout(2500);
+      await p.shot('24-sitio');
+
+      await p.context().setOffline(true);
+      await p.reload();
+      await p.locator('.barra').getByText('Op Sitio').waitFor();
+      await p.getByText('± 6 m').waitFor();
+      await p.waitForTimeout(2500);
+      await p.shot('25-sitio-sin-senal');
+      await p.btn('Marcar').click();
+      await p.type_('Nombre', 'Refugio sin señal');
+      await p.getByText(altitud, { exact: true }).first().waitFor(); // la misma altitud, desde la copia guardada
+      await p.shut();
+      await p.more('Exportar e importar');
+      const files = await p.exports('sitio', {});
+      for (const f of ['GPX', 'KML', 'GeoJSON', 'CSV']) assert.ok(files[f].bytes.includes('Refugio sin señal'), f);
+      assert.ok(files.KMZ.bytes.includes('fotos/'));
+      assert.deepEqual(site.missing, [], 'pidió algo que el sitio no tiene');
+    } finally {
+      await outside.close();
+      site.close();
+    }
+  },
+
   async registro(log) {
     const ana = await phone('Ana', log);
     await operate(ana, 'Op Registro');

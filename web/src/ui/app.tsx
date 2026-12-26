@@ -6,6 +6,7 @@ import { fix, freshFix, gpsError, livePoints, recording, startCompass, startGps,
 import {
   areaText, bearingText, coordLabel, dismiss, dist, fmtCoord, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts,
 } from '../state';
+import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Detail, navigate } from './detail';
 import { ChartForm, ExportImport, Offline } from './io';
@@ -24,7 +25,7 @@ export function App() {
     void createMap(box.current!).catch((e) => toast(`No se pudo iniciar el mapa: ${msg(e)}`, 'error'));
     setOnReconnect(refreshTiles);
     startGps();
-    if (!session.value && !settings.value.local) panel.value = { t: 'login' };
+    if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
     else if (!operation.value) panel.value = { t: 'ops' };
   }, []);
   // Los patrones se dibujan sin la hoja encima.
@@ -74,7 +75,7 @@ function TopBar() {
     <header class="barra">
       <div class="operacion-actual">
         <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={20} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
-        <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = session.value ? { t: 'settings' } : { t: 'login' }; }}><i />{syncText()}</button>
+        <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'settings' } : { t: 'login' }; }}><i />{syncText()}</button>
       </div>
       {target.value ? <NavReadout /> : <PositionReadout />}
       {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · mantén la pantalla encendida</p>}

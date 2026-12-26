@@ -6,6 +6,7 @@ import { log } from '../log';
 import { Icon } from '../icons';
 import { fit, mapBounds, pointsOf, view } from '../map';
 import { fmtCoord, items, mapSources, msg, num, operation, opId, panel, put, setting, settings, toast } from '../state';
+import { tileAt } from '../site';
 import { fetchBlob, session, uploadMap } from '../sync';
 import type { ControlPoint } from '../types';
 import { Choice, Facts, Field, Select, Sheet, Text, Warn } from './bits';
@@ -123,7 +124,7 @@ export function Offline() {
     const jobs: string[] = [];
     for (let k = Math.max(src.minzoom, 5); k <= top; k++) {
       const t = tilesIn(area, k);
-      for (let x = t.x0; x <= t.x1; x++) for (let y = t.y0; y <= t.y1; y++) jobs.push(`${location.origin}/teselas/${src.id}/${k}/${x}/${y}`);
+      for (let x = t.x0; x <= t.x1; x++) for (let y = t.y0; y <= t.y1; y++) jobs.push(tileAt(src.id, k, x, y));
     }
     const ac = (abort.current = new AbortController());
     let done = 0, fail = 0, next = 0;

@@ -31,7 +31,7 @@ async function start() {
   void resumeRecording().catch((e) => toast(msg(e), 'error'));
 
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
-    const reg = await navigator.serviceWorker.register('/sw.js').catch((e) => { log('error', 'app', `Modo sin señal no disponible: ${describe(e)}`); });
+    const reg = await navigator.serviceWorker.register('./sw.js').catch((e) => { log('error', 'app', `Modo sin señal no disponible: ${describe(e)}`); });
     if (!reg) return;
     const offer = (w: ServiceWorker | null) => {
       if (!w || !navigator.serviceWorker.controller) return;

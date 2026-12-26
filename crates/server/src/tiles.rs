@@ -43,20 +43,10 @@ fn raster() -> String {
     "raster".into()
 }
 
+/// Las políticas de uso de OpenTopoMap y OpenStreetMap prohíben la descarga masiva (`bulk`).
+/// La versión sin servidor usa este mismo listado.
 fn builtin() -> Vec<Source> {
-    let s = |id: &str, name: &str, kind: &str, url: &str, maxzoom, attribution: &str, bulk| Source {
-        id: id.into(), name: name.into(), kind: kind.into(), url: url.into(), minzoom: 0, maxzoom,
-        attribution: attribution.into(), bulk, bounds: None,
-    };
-    vec![
-        s("dem", "Relieve", "dem", "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png", 13,
-          "Relieve: Mapzen/AWS Terrain Tiles, SRTM", true),
-        // Las políticas de uso de ambos prohíben la descarga masiva.
-        s("otm", "OpenTopoMap", "raster", "https://tile.opentopomap.org/{z}/{x}/{y}.png", 17,
-          "© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)", false),
-        s("osm", "OpenStreetMap", "raster", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", 19,
-          "© colaboradores de OpenStreetMap", false),
-    ]
+    serde_json::from_str(include_str!("capas.json")).expect("capas.json incluido")
 }
 
 struct Mb {

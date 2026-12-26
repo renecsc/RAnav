@@ -8,6 +8,7 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "build": "npm run wasm && npm run check && vite build",
+    "build:pages": "npm run wasm && npm run check && vite build --mode pages",
     "test:e2e": "node e2e/campo.mjs"
   },
   "dependencies": {

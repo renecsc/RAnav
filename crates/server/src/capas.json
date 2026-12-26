@@ -1,0 +1,5 @@
+[
+  { "id": "dem", "name": "Relieve", "kind": "dem", "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png", "minzoom": 0, "maxzoom": 13, "attribution": "Relieve: Mapzen/AWS Terrain Tiles, SRTM", "bulk": true },
+  { "id": "otm", "name": "OpenTopoMap", "kind": "raster", "url": "https://tile.opentopomap.org/{z}/{x}/{y}.png", "minzoom": 0, "maxzoom": 17, "attribution": "© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)", "bulk": false },
+  { "id": "osm", "name": "OpenStreetMap", "kind": "raster", "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "minzoom": 0, "maxzoom": 19, "attribution": "© colaboradores de OpenStreetMap", "bulk": false }
+]
