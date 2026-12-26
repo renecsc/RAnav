@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
-        prueba: [grabacion, grabacion-2, actualizacion, actualizacion-2] # dos veces cada una: hay fallas que no aparecen siempre
+        prueba: [grabacion, grabacion-2, actualizacion, actualizacion-2, independiente] # dos veces cada una: hay fallas que no aparecen siempre
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -43,7 +43,7 @@ jobs:
           ram-size: 4096M # con la memoria de fábrica Android cierra procesos del sistema
           cores: 4
           disable-animations: true
-          script: node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || 'android.mjs actual.apk' }}
+          script: node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || matrix.prueba == 'independiente' && 'android-independiente.mjs actual.apk' || 'android.mjs actual.apk' }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: "falla-${{ matrix.api }}-${{ matrix.prueba }}", path: falla.png, if-no-files-found: ignore }
