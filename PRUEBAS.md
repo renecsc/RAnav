@@ -79,7 +79,7 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
 - **Defecto de la app, corregido:** al grabar, anunciaba «puedes apagar la pantalla» antes de que el servicio estuviera activo.
 - **Espera corta de la prueba:** aguardaba 30 s, menos que el segundo reintento de la app. Ahora aguarda 100 s.
 - **Google Play Services:** Android cerró la app recién abierta, como se explica arriba. La prueba lo acepta solo si el registro del sistema confirma esa causa; entonces la abre otra vez y exige los mismos datos. Ocurrió en una de las cuatro corridas de la revisión 080fbc3.
-- **Sin resolver, Ajustes de Android no se cierra:** en tres corridas, todas en Android 14 emulado, Ajustes siguió al frente 40 s después de dar el permiso, aunque la prueba pulsaba Atrás. No se conoce la causa. Una de ellas fue después de publicar la 0.5.0: de sus 10 corridas pasaron 9.
+- **Falla del emulador, no de la app:** en cuatro corridas con Android 14 la prueba no pudo salir de Ajustes. Al registrar la pantalla se vio la causa: el aviso «Pixel Launcher isn't responding» del propio emulador la tapaba. Ahora esos avisos se desactivan antes de probar.
 - **Sin causa conocida, visto una vez:** en Android 16 la prueba no encontró el botón del instalador del sistema en 40 s.
 
 ## Sitio de GitHub y Docker

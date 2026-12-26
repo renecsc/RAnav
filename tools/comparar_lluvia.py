@@ -26,10 +26,9 @@ def o1280(la, lo):
 
 
 regular = lambda la0, dla, dlo: lambda la, lo: (round((la - la0) / dla), round((lo + 180) / dlo))
-gem = regular(-90, 0.15, 0.15)
 # horas por archivo, paso en horas, posición de un punto
 MODELOS = {"ecmwf_ifs": (504, 1, o1280), "ncep_gfs013": (481, 1, regular(-89.912125, 0.11714935, 0.1171875)), "dwd_icon": (253, 1, regular(-90, 0.125, 0.125)),
-           "cmc_gem_gdps": (110, 3, lambda la, lo: (gem(la, lo)[0] * 2400 + gem(la, lo)[1],)), "ukmo_global_deterministic_10km": (193, 1, regular(-90, 0.09375, 0.140625))}
+           "cmc_gem_gdps": (110, 3, regular(-90, 0.15, 0.15)), "ukmo_global_deterministic_10km": (193, 1, regular(-90, 0.09375, 0.140625))}
 fs = s3fs.S3FileSystem(anon=True, client_kwargs={"region_name": "us-west-2"})
 
 
@@ -39,7 +38,8 @@ def serie(modelo, puntos):
 
     def uno(k):
         r = OmFileReader.from_fsspec(fs, f"openmeteo/data/{modelo}/precipitation/chunk_{k}.om")
-        return k, [np.asarray(r[(*donde(*p), slice(None))]).ravel() for p in puntos]
+        plano = lambda i: i if len(i) == len(r.shape) - 1 else (i[0] * 2400 + i[1],)  # algunos archivos de GEM vienen sin filas
+        return k, [np.asarray(r[(*plano(donde(*p)), slice(None))]).ravel() for p in puntos]
 
     with ThreadPoolExecutor(8) as ex:
         for k, filas in ex.map(uno, range(H0 // paso // largo, H1 // paso // largo + 1)):
