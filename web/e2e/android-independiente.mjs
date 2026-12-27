@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
-import { quienCerro } from './android-cierre.mjs';
+import { quienCerro, vigilar } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -26,6 +26,7 @@ function ties() {
 let failed = false;
 const seen = [];
 const look = (where) => { const t = ties(); console.log(`  ${where}: ${t.join(', ') || 'sin dependencias'}`); seen.push(...t.filter((x) => !/ s0\//.test(x)).map((x) => `${where}: ${x}`)); };
+vigilar(PKG);
 const [device] = await _android.devices();
 try {
   try { adb('uninstall', PKG); } catch { /* no estaba */ }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
-import { quienCerro } from './android-cierre.mjs';
+import { quienCerro, vigilar } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -35,6 +35,7 @@ const gpx = (name) => `<?xml version="1.0"?><gpx version="1.1" creator="x" xmlns
 // Lo último que la app escribió en Más → Registros.
 const journal = (q) => q.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result.slice(-3).map((e) => e.text).join(' / ')); }; }; }));
 
+vigilar(PKG);
 const [device] = await _android.devices();
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
 let failed = false;
@@ -57,12 +58,14 @@ try {
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
   const p = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
   p.setDefaultTimeout(30_000);
+  console.log('  conectada a la ventana de la app');
   const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
   await p.getByLabel('Nueva operación').fill('Op Importar');
   await btn('Crear operación').click();
   await p.locator('.barra').getByText('Op Importar').waitFor();
   await btn('Más').click();
   await p.locator('.fila', { hasText: 'Exportar e importar' }).click();
+  console.log('  operación creada');
   const choose = async (root, file) => {
     await btn('Elegir archivos').click();
     for (const t = Date.now(); !/documentsui/i.test(front()); await wait(500)) assert.ok(Date.now() - t < 30_000, `no abrió el selector: ${front()}`);

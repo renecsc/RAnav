@@ -1,5 +1,6 @@
 // Quién cerró la app y por qué, según Android. Sin esto, una falla no se puede explicar.
 import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 
 const adb = (...a) => execFileSync('adb', a, { timeout: 60_000, encoding: 'utf8', maxBuffer: 1e8 }).trim();
 /** Lo que hacía el hilo principal en la última vez que la app no respondió. Requiere un emulador con adb root. */
@@ -20,4 +21,19 @@ export function quienCerro(pkg) {
   tryTo(() => adb('shell', `logcat -d | grep -A14 'ANR in ${pkg}' | tail -30 || true`));
   tryTo(() => adb('shell', `logcat -d | grep -E 'Choreographer.*Skipped' | tail -8 || true`));
   tryTo(() => hiloPrincipal(pkg));
+}
+
+/** Si la prueba se cuelga, falla antes de que la corten desde afuera y deja escrito en qué estaba la app. */
+export function vigilar(pkg) {
+  setTimeout(() => {
+    const tryTo = (f) => { try { console.error(f()); } catch (e) { console.error(`  sin dato: ${e.message.slice(0, 200)}`); } };
+    console.error('✗ la prueba lleva 8 minutos: se colgó después del último paso anotado');
+    tryTo(() => { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { timeout: 30_000, maxBuffer: 5e7 })); return '  captura en falla.png'; });
+    tryTo(() => adb('shell', "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"));
+    tryTo(() => `  procesos: ${adb('shell', `ps -A -o PID,S,%CPU,ARGS | grep -E '${pkg}|sandboxed' | grep -v grep || true`)}`);
+    tryTo(() => adb('logcat', '-d', '-t', '60', 'RAnav:V', 'AndroidRuntime:E', 'chromium:V', 'cr_*:W', '*:S'));
+    quienCerro(pkg);
+    tryTo(() => `  ahora:\n${/"main" prio[\s\S]*?\n\n/.exec(adb('shell', `debuggerd -j $(pidof ${pkg})`))?.[0]}`);
+    process.exit(1);
+  }, 8 * 60_000).unref();
 }

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
-import { quienCerro } from './android-cierre.mjs';
+import { quienCerro, vigilar } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -38,6 +38,7 @@ const awake = () => /mWakefulness=(\w+)/.exec(sh('dumpsys power'))?.[1];
 const service = () => sh(`dumpsys activity services ${PKG}`).includes('isForeground=true');
 const step = (t) => console.log(`✓ ${t}`);
 
+vigilar(PKG);
 const [device] = await _android.devices();
 assert.ok(device, 'no hay un Android conectado');
 console.log(`Android ${sh('getprop ro.build.version.release')} (API ${sh('getprop ro.build.version.sdk')}), WebView ${/\(com[^,)]*webview, ([\d.]+)/.exec(sh('dumpsys webviewupdate'))?.[1]}`);

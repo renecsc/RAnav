@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
-import { quienCerro } from './android-cierre.mjs';
+import { quienCerro, vigilar } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -51,6 +51,7 @@ const site = createServer((q, r) => {
 });
 await new Promise((ok) => site.listen(8123, '127.0.0.1', ok));
 
+vigilar(PKG);
 const [device] = await _android.devices();
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }).first();

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
-import { quienCerro } from './android-cierre.mjs';
+import { quienCerro, vigilar } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -12,6 +12,7 @@ const sh = (c) => adb('shell', c);
 const DECLINATION = 2.15; // WMM2025 en este lugar, calculada con pygeomag
 const gap = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
+vigilar(PKG);
 const [device] = await _android.devices();
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
 let failed = false;
