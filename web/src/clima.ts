@@ -176,12 +176,16 @@ async function loadField(kind: MapKind) {
   }
 }
 
+const cloudReady = async (t: number) => (await fetch(cloudUrl(t).replace('{z}/{y}/{x}', '0/0/0'), { signal: AbortSignal.timeout(20_000) })).ok;
 async function loadClouds() {
   busy.value = true;
   try {
     const r = await fetch(cloudIndexUrl(Date.now()), { signal: AbortSignal.timeout(20_000) });
     if (!r.ok) throw new Error(String(r.status));
-    const ts = cloudFrames(await r.text());
+    const xml = await r.text();
+    let ts = cloudFrames(xml);
+    // El índice anuncia imágenes que todavía no se pueden bajar: se retrocede hasta una que sí, una hora a lo más.
+    for (let i = 0; ts.length && !(await cloudReady(ts.at(-1)!)); i++) ts = i < 6 ? cloudFrames(xml, ts.at(-1)! - 10 * 60_000) : [];
     if (!ts.length) throw new Error('sin imágenes');
     if (layer.value === 'nubes') batch(() => { cloudTimes.value = ts; frame.value = ts.length - 1; mapError.value = null; });
   } catch (e) {

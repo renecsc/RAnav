@@ -34,6 +34,10 @@ No influyen el mapa ni su resolución: sin mapa, la espera era igual. Como el m�
 
 **Vuelta a la pantalla de inicio, causa probable:** dos veces, al importar en Android 14, el teléfono emulado volvió a su pantalla de inicio antes del último archivo. En otra prueba quedó registrado cómo ocurre: si una pantalla de Android abierta desde RAnav (el instalador, el selector de archivos) no responde durante 5 s, el emulador la cierra junto con RAnav, que está debajo. En un teléfono normal Android pregunta antes de cerrarla.
 
+**Corrección en la prueba de importar:** buscaba el CSV por el final de su nombre y a veces tocaba el botón «Preview the file …» de Android, que lo contiene, en vez del archivo. Ahora exige el nombre desde el principio.
+
+**Nubes en blanco:** el índice de la NASA anuncia a veces imágenes que todavía responden 404, y la app mostraba una capa vacía. Ahora retrocede hasta la última que sí se puede bajar. El escenario `clima` lo comprueba con un servicio simulado y falla con el código anterior.
+
 **Sin resolver:** una vez la prueba de importar en Android 14 se colgó 10 minutos sin decir dónde; no se ha repetido, y desde entonces una prueba colgada falla a los 8 minutos y anota en qué estaba la app.
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).

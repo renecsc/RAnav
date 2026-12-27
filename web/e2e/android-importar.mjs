@@ -87,7 +87,8 @@ try {
   const problems = [];
   const each = async (what, f) => { try { await f(); } catch (e) { problems.push(what); console.error(`✗ ${what}`, e.message); } };
   await each('archivo del teléfono', async () => { await choose(/^downloads$/i, /^local\.gpx$/); await said(/local\.gpx: 1 elemento/, 'importa un archivo guardado en el teléfono'); });
-  await each('CSV de Gaia con tildes', async () => { await choose(/^downloads$/i, /Tarde B.+ rescate\.csv$/); await said(/^miércoles Tarde Búsqueda y rescate\.csv: 1 elemento/, 'importa un CSV de Gaia GPS con tildes y espacios en el nombre'); });
+  // Desde el principio del nombre: el botón «Preview the file …» de Android lo contiene y no elige el archivo.
+  await each('CSV de Gaia con tildes', async () => { await choose(/^downloads$/i, /^mi.+ Tarde B.+ rescate\.csv$/); await said(/^miércoles Tarde Búsqueda y rescate\.csv: 1 elemento/, 'importa un CSV de Gaia GPS con tildes y espacios en el nombre'); });
   await each('archivo sin tamaño', async () => { await choose(/^nube de prueba$/i, /^sin-tamano\.gpx$/); await said(/sin-tamano\.gpx: 1 elemento/, 'importa un archivo que no declara su tamaño'); });
   await each('archivo vacío', async () => { await choose(/^nube de prueba$/i, /^vacio\.gpx$/); await said(/vacio\.gpx: .*vacío/, 'de un archivo vacío dice que está vacío'); });
   assert.deepEqual(problems, []);

@@ -263,6 +263,25 @@ const scenarios = {
     const more = asked.slice(4).flatMap(points);
     const repeated = more.filter((c, i) => points(asked[3]).includes(c) || more.indexOf(c) !== i);
     assert.ok(more.length > 0 && more.length < points(asked[3]).length / 2 && repeated.length === 0, `${asked.length - 4} consultas, ${more.length} puntos nuevos, ${repeated.length} repetidos`);
+
+    // Nubes: el índice de la NASA anuncia imágenes que aún no entrega. Se muestra la última que sí llega.
+    const newest = Math.floor(Date.now() / 600_000) * 600_000;
+    const cors = { 'access-control-allow-origin': '*' };
+    const second = (t) => new Date(t).toISOString().replace('.000', '');
+    const drawn = new Set();
+    await ctx.route('https://gibs.earthdata.nasa.gov/**', (r) => {
+      const url = r.request().url();
+      if (url.endsWith('.xml')) return r.fulfill({ body: `<Domains><Domain>${second(newest - 12 * HOUR)}/${second(newest)}/PT10M</Domain></Domains>`, contentType: 'text/xml', headers: cors });
+      const t = Date.parse(url.split('/').at(-5));
+      if (t > newest - 20 * 60_000) return r.fulfill({ status: 404, headers: cors });
+      drawn.add(t);
+      return r.fulfill({ path: picture, headers: cors });
+    });
+    await p.locator('.tiempo').getByRole('button', { name: 'Nubes' }).click();
+    const d = new Date(newest - 20 * 60_000);
+    await p.locator('.tiempo p b', { hasText: hhmm(d) }).waitFor();
+    await p.waitForTimeout(1000);
+    assert.deepEqual([...drawn].map(second), [second(newest - 20 * 60_000)], 'solo baja la última imagen disponible');
     await p.btn('Cerrar mapa del tiempo').click();
     await p.btn('Marcar').waitFor();
 
