@@ -16,7 +16,7 @@
 | App de Android: el mapa gira con los sensores, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
-Las corridas de Android son de la versión 0.7.0 (corrida 52021036710 de GitHub Actions): pasaron las 14. Una, la del giro en Android 14, se repitió en un emulador nuevo porque el primero dejó de existir a mitad de la prueba. Esa repetición ocurre una sola vez y únicamente si el emulador ya no responde; con el emulador vivo, una falla cuenta.
+Las corridas de Android son de la versión 0.8.0 (corrida 52051699662 de GitHub Actions): pasaron las 14 a la primera, sin repetir ninguna. Una prueba se repite una sola vez, y únicamente si el emulador ya no responde; con el emulador vivo, una falla cuenta.
 
 **La app no respondía al abrirse, corregido en parte en la 0.8.0:** dos veces Android 16 cerró la app recién instalada por no responder durante 5 s. El hilo principal esperaba el primer dibujo de la pantalla. Se midió en emuladores saturados, que dibujan con el procesador:
 
