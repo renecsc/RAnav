@@ -28,7 +28,9 @@ Las corridas de Android son de la versión 0.7.0 (corrida 52021036710 de GitHub 
 
 No influyen el mapa ni su resolución: sin mapa, la espera era igual. Como el máximo aún supera los 5 s, en un emulador saturado puede repetirse. En un teléfono con tarjeta gráfica debería ser mucho menor, pero **no se ha medido**.
 
-**Por qué moría el emulador:** a menudo desaparecía segundos después de abrir la app, con cualquier versión: 9 de 47 aperturas con la 0.6.0 y 7 de 43 con la 0.7.0. Era su modo de dibujo. Con el de fábrica (`swiftshader_indirect`) murieron 6 de 6 emuladores con Android 16; con `swangle_indirect` y `guest`, ninguno de 6 en 60 aperturas. Las pruebas usan ahora `swangle_indirect`: `guest` dibuja tan lento que ni las pantallas del propio Android respondían a tiempo.
+**Por qué moría el emulador:** a menudo desaparecía segundos después de abrir la app, con cualquier versión: 9 de 47 aperturas con la 0.6.0 y 7 de 43 con la 0.7.0. Era su modo de dibujo. Con el de fábrica (`swiftshader_indirect`) murieron 6 de 6 emuladores con Android 16; con `swangle_indirect` y `guest`, ninguno de 6 en 60 aperturas. Las pruebas usan ahora `swangle_indirect`: `guest` dibuja tan lento que ni las pantallas del propio Android respondían a tiempo. La pantalla emulada pasó a 720 × 1600 puntos, con el mismo tamaño aparente, para que alcance a dibujarse sin tarjeta gráfica.
+
+**Defecto encontrado al investigarlo:** mientras se grababa, el punto rojo parpadeante obligaba a redibujar la pantalla 60 veces por segundo con el mapa quieto; ahora son 0. El escenario `sin_senal` comprueba que no vuelva: falla con el código anterior.
 
 **Vuelta a la pantalla de inicio, causa probable:** dos veces, al importar en Android 14, el teléfono emulado volvió a su pantalla de inicio antes del último archivo. En otra prueba quedó registrado cómo ocurre: si una pantalla de Android abierta desde RAnav (el instalador, el selector de archivos) no responde durante 5 s, el emulador la cierra junto con RAnav, que está debajo. En un teléfono normal Android pregunta antes de cerrarla.
 

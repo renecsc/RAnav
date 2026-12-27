@@ -701,6 +701,8 @@ const scenarios = {
     await p.btn('Detener').waitFor();
     for (let i = 0; i <= 8; i++) await p.walk(HOME.latitude + i * 0.0002, HOME.longitude + i * 0.0001);
     await p.shot('12-grabando');
+    // Grabar dura horas: con el mapa quieto nada debe obligar a redibujar la pantalla.
+    assert.deepEqual(await p.evaluate(() => document.getAnimations().filter((x) => x.effect.getTiming().iterations === Infinity).map((x) => x.animationName)), [], 'animaciones sin fin al grabar');
     await p.reload(); // un cierre inesperado no debe perder el recorrido
     await p.getByText('Se retomó la grabación del recorrido').waitFor();
     await p.waitForTimeout(800);
