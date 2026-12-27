@@ -18,7 +18,17 @@
 
 Las corridas de Android son de la versión 0.7.0 (corrida 52021036710 de GitHub Actions): pasaron las 14. Una, la del giro en Android 14, se repitió en un emulador nuevo porque el primero dejó de existir a mitad de la prueba. Esa repetición ocurre una sola vez y únicamente si el emulador ya no responde; con el emulador vivo, una falla cuenta.
 
-**Sin resolver:** en las corridas anteriores el emulador murió a menudo segundos después de abrir la app. En una comparación simultánea ocurrió en 9 de 47 aperturas con la 0.6.0 y en 7 de 43 con la 0.7.0, y también con cuatro versiones distintas del emulador. No se conoce la causa. Además, una vez Android 16 cerró la app por no responder durante 5 s al abrirla; no volvió a ocurrir en las 90 aperturas de esa comparación.
+**La app no respondía al abrirse, corregido en parte en la 0.8.0:** dos veces Android 16 cerró la app recién instalada por no responder durante 5 s. El hilo principal esperaba el primer dibujo de la pantalla. Se midió en emuladores saturados, que dibujan con el procesador:
+
+| Mayor espera por apertura | Mediana | Máximo |
+|---|---|---|
+| Con sombras difuminadas (antes) | 5,1 s, 10 aperturas | 8,3 s |
+| Con bordes finos (0.8.0) | 3,2 s, 10 aperturas | 5,2 s |
+| Sin sombras, redondeos ni animaciones | 3,2 s, 11 aperturas | 4,3 s |
+
+No influyen el mapa ni su resolución: sin mapa, la espera era igual. Como el máximo aún supera los 5 s, en un emulador saturado puede repetirse. En un teléfono con tarjeta gráfica debería ser mucho menor, pero **no se ha medido**.
+
+**Sin resolver:** el emulador muere a menudo segundos después de abrir la app, con cualquier versión: 9 de 47 aperturas con la 0.6.0 y 7 de 43 con la 0.7.0 en una comparación simultánea. No se conoce la causa. Y una vez la prueba de importar en Android 14 se colgó 10 minutos sin decir dónde; no se ha repetido, y desde entonces una prueba colgada falla a los 8 minutos y anota en qué estaba la app.
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
 
