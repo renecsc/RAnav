@@ -17,6 +17,8 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web ./
+# La interfaz usa el mismo listado de capas que el servidor.
+COPY crates/server/src/capas.json /crates/server/src/capas.json
 COPY --from=nucleo /wasm src/wasm
 RUN npm run check && npx vite build
 

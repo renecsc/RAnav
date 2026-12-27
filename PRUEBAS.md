@@ -133,6 +133,7 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
 
 - **Sitio:** `docs/` se sirvió como lo hace GitHub Pages, bajo `/RAnav/` y sin nada más. Abrió sin clave, recibió relieve y OpenTopoMap reales, guardó la zona y, sin conexión, reabrió, marcó un punto con la misma altitud y exportó en los cinco formatos. También descargó la capa satelital y la mostró sin conexión con una búsqueda encima.
 - **Docker:** la imagen se construyó desde cero, inició, generó su clave y siguió operando tras un reinicio. No se probó con Caddy ni un dominio real.
+- **Preparación para Fly.io:** la imagen de la 0.8.0 se construyó desde cero y se probó como la usa ese servicio: disco a nombre de root, 256 MB de memoria y poco espacio. Arrancó sin privilegios, siguió guardando datos del equipo cuando dejó de guardar mapas y los conservó tras un reinicio. **No se ha instalado todavía en Fly.io.**
 
 ## ¿Detectan errores estas pruebas?
 
@@ -155,6 +156,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **El registro guardaba el nombre de los archivos** con extensión desconocida. Ahora se tacha cualquiera.
 
 - **Quien perdía el acceso a una foto podía seguir bajando la imagen** (encontrado antes de publicar la 0.8.0). Leer y enviar una imagen son ahora permisos separados.
+- **La imagen del servidor no se construía** en los primeros cambios de la 0.8.0: faltaba copiar el listado de capas. Se encontró antes de publicarla.
 - **Los créditos del mapa no se leían en los temas oscuros.** Ahora siguen los colores del tema.
 
 ## Valores de prueba que cambiaron, y por qué
