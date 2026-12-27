@@ -45,6 +45,8 @@ jobs:
           ram-size: 4096M # con la memoria de fábrica Android cierra procesos del sistema
           cores: 4
           disable-animations: true
+          # Con el dibujo de fábrica (swiftshader_indirect) el emulador moría al abrir cualquier versión: 6 de 6. Con este, 0 de 3 en 30 aperturas.
+          emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
           avd-name: ${{ steps.primera.outcome == 'failure' && 'repuesto' || 'test' }}
           # Si el emulador mismo murió, y solo entonces, se repite en uno nuevo. Con el emulador vivo, una falla es una falla.
           script: rm -f caido; timeout -k 10 600 node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || matrix.prueba == 'independiente' && 'android-independiente.mjs actual.apk' || matrix.prueba == 'giro' && 'android-giro.mjs actual.apk' || matrix.prueba == 'importar' && 'android-importar.mjs actual.apk' || 'android.mjs actual.apk' }} || { timeout 60 adb shell true || touch caido; exit 1; }
