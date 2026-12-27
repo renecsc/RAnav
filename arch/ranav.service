@@ -1,0 +1,29 @@
+[Unit]
+Description=RAnav, servidor del equipo
+After=network.target
+Wants=ranav-despierto.service
+
+[Service]
+User=ranav
+Environment=RANAV_DATOS=/var/lib/ranav RANAV_WEB=/usr/share/ranav/web RANAV_DIRECCION=127.0.0.1:8080
+EnvironmentFile=-/etc/ranav.conf
+ExecStart=/usr/bin/ranav-server
+Restart=always
+RestartSec=2
+StateDirectory=ranav
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
+Also=ranav-respaldo.timer

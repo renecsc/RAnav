@@ -1,0 +1,7 @@
+[Unit]
+Description=Evita que el computador se suspenda mientras RAnav funciona
+BindsTo=ranav.service
+After=ranav.service
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle:handle-lid-switch --mode=block --who=RAnav "--why=Servidor del equipo en uso" sleep infinity

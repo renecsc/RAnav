@@ -13,7 +13,7 @@ axum = "0.8"
 futures-util = "0.3"
 rand = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "system-proxy"] }
-rustix = { version = "1", features = ["fs"] }
+fs4 = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
 sha2 = "0.11"
 subtle = "2"

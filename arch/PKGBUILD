@@ -1,0 +1,40 @@
+# Servidor del equipo para Arch Linux. Desde esta carpeta: makepkg -si
+pkgname=ranav-servidor
+pkgver=0.8.0
+pkgrel=1
+pkgdesc="Servidor de RAnav para el puesto de mando: mapas, cordadas y sincronización"
+arch=(x86_64 aarch64)
+url="https://github.com/renecsc/RAnav"
+license=(MIT)
+depends=(glibc gcc-libs curl jq sqlite tailscale)
+makedepends=(rust rust-wasm nodejs npm)
+backup=(etc/ranav.conf)
+options=(!debug !lto)
+_wasm=0.2.131 # la misma de crates/wasm/Cargo.toml
+
+_repo() { realpath "$startdir/.."; }
+
+build() {
+  cd "$(_repo)"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked -p ranav-server
+  [ -x "$srcdir/tools/bin/wasm-bindgen" ] || cargo install wasm-bindgen-cli --version "$_wasm" --locked --root "$srcdir/tools"
+  cargo build --locked -p ranav-wasm --profile wasm --target wasm32-unknown-unknown
+  "$srcdir/tools/bin/wasm-bindgen" "$srcdir/target/wasm32-unknown-unknown/wasm/ranav_wasm.wasm" --out-dir web/src/wasm --target web
+  cd web
+  npm ci
+  npm run check
+  npx vite build --outDir "$srcdir/web" --emptyOutDir
+}
+
+package() {
+  install -Dm755 "$srcdir/target/release/ranav-server" "$pkgdir/usr/bin/ranav-server"
+  install -d "$pkgdir/usr/share/ranav"
+  cp -r "$srcdir/web" "$pkgdir/usr/share/ranav/web"
+  cd "$startdir"
+  install -Dm755 ranav "$pkgdir/usr/bin/ranav"
+  install -Dm644 ranav.conf "$pkgdir/etc/ranav.conf"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" ranav.service ranav-despierto.service ranav-respaldo.service ranav-respaldo.timer
+  install -Dm644 ranav.sysusers "$pkgdir/usr/lib/sysusers.d/ranav.conf"
+  install -Dm644 "$(_repo)/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

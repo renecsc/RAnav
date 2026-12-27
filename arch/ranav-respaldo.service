@@ -1,0 +1,6 @@
+[Unit]
+Description=Copia de seguridad de la base de datos de RAnav
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ranav respaldar

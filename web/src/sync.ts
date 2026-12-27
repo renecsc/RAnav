@@ -71,7 +71,7 @@ export async function uploadMap(f: File): Promise<MapSource> {
 
 // ---------- Equipo ----------
 
-export const serverOrigin = () => session.value?.server ?? location.origin;
+export const serverOrigin = () => (session.value?.server || roster.value?.public?.replace(/\/+$/, '') || location.origin);
 export async function refreshRoster() {
   roster.value = (await (await req('/api/equipo')).json()) as Roster;
 }

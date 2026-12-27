@@ -12,7 +12,7 @@ export interface Me {
 }
 export interface Cordada { id: string; code: string; name: string; active: boolean }
 export interface Person { id: string; code: string; name: string; role: Role; cordada: string | null; admin: boolean; active: boolean }
-export interface Roster { rev: number; cordadas: Cordada[]; people: Person[]; roles: Record<Role, { read: Scope; write: Scope }> }
+export interface Roster { rev: number; cordadas: Cordada[]; people: Person[]; roles: Record<Role, { read: Scope; write: Scope }>; public?: string | null }
 
 export const ROLES: [Role, string][] = [
   ['lider', 'Líder del grupo'], ['planificacion', 'Planificación'], ['jefe', 'Jefatura de cordada'], ['navegacion', 'Navegación de cordada'], ['rescatista', 'Navegante o rescatista'],

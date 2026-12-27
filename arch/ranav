@@ -1,0 +1,82 @@
+#!/bin/bash
+# Administra el servidor RAnav de este computador.
+set -euo pipefail
+local=http://127.0.0.1:8080
+datos=/var/lib/ranav
+conf=/etc/ranav.conf
+
+falla() { echo "✗ $*" >&2; exit 1; }
+root() { [ "$EUID" = 0 ] || falla "Ejecuta: sudo ranav $orden"; }
+responde() { curl -fsS -m 10 "$@" 2>/dev/null | grep -q '"ok":true'; }
+publica() { sed -n 's/^RANAV_PUBLICA=//p' "$conf" 2>/dev/null | tail -1; }
+
+# En este computador Tailscale resuelve la dirección por dentro. Para comprobarla de verdad se pregunta
+# la dirección a un DNS de internet y se entra por ahí, igual que un teléfono.
+desde_afuera() {
+  local host=${1#https://} ip
+  ip=$(curl -fsS -m 10 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$host&type=A" 2>/dev/null | jq -r '[.Answer[]? | select(.type == 1).data][0] // empty') || return 1
+  [ -n "$ip" ] && responde --resolve "$host:443:$ip" "$1/api/salud"
+}
+
+orden=${1:-ayuda}
+case $orden in
+  iniciar)
+    root
+    systemctl enable --now ranav.service ranav-respaldo.timer
+    for _ in {1..30}; do responde $local/api/salud && break; sleep 1; done
+    responde $local/api/salud || falla "No responde. Mira: journalctl -u ranav -n 50"
+    echo "✓ RAnav funciona en $local y partirá solo al encender el computador"
+    echo "  Falta publicarlo para los teléfonos: sudo ranav publicar" ;;
+  publicar)
+    root
+    responde $local/api/salud || falla "Primero: sudo ranav iniciar"
+    systemctl enable --now tailscaled.service
+    [ "$(tailscale status --json 2>/dev/null | jq -r .BackendState)" = Running ] || { echo "Abre este enlace e inicia sesión en Tailscale:"; tailscale up; }
+    url=https://$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')
+    [ "$url" != https:// ] || falla "Tailscale no entregó una dirección. Activa MagicDNS en su panel"
+    # La primera vez puede mostrar un enlace para autorizarlo en la cuenta.
+    tailscale funnel --bg --yes 8080
+    sed -i '/^#\?RANAV_PUBLICA=/d' "$conf"
+    echo "RANAV_PUBLICA=$url" >> "$conf"
+    systemctl restart ranav.service
+    echo "Comprobando desde internet; la primera vez puede tardar unos 10 minutos…"
+    for _ in $(seq "${RANAV_ESPERA:-60}"); do
+      desde_afuera "$url" && { echo "✓ Dirección para el equipo: $url"; exit 0; }
+      sleep 10
+    done
+    falla "$url todavía no responde desde internet. Revisa Starlink y prueba después: ranav estado" ;;
+  estado)
+    if responde $local/api/salud; then echo "✓ Servidor funcionando"; else echo "✗ Servidor detenido: sudo ranav iniciar"; fi
+    url=$(publica)
+    if [ -z "$url" ]; then echo "✗ Sin publicar: sudo ranav publicar"
+    elif desde_afuera "$url"; then echo "✓ Los teléfonos llegan por $url"
+    else echo "✗ $url no responde desde internet: revisa Starlink y Tailscale"; fi
+    echo "  Espacio libre: $(df -h --output=avail /var/lib | tail -1 | tr -d ' ')" ;;
+  clave)
+    root
+    echo "Clave de administración (no la repartas: cada persona recibe la suya desde la app):"
+    cat $datos/clave.txt; echo ;;
+  respaldar)
+    root
+    [ -f $datos/ranav.db ] || exit 0
+    destino=/var/backups/ranav
+    install -d -m 700 $destino
+    copia=$destino/ranav-$(date +%Y-%m-%d_%H%M%S).db
+    # Copia coherente aunque el equipo esté sincronizando. Lee como dueño de los datos y escribe solo root.
+    runuser -u ranav -- sqlite3 -readonly $datos/ranav.db "PRAGMA busy_timeout=10000; VACUUM INTO '$datos/.respaldo.db'" >/dev/null
+    [ "$(sqlite3 $datos/.respaldo.db 'PRAGMA integrity_check')" = ok ] || falla "La copia salió dañada"
+    mv $datos/.respaldo.db "$copia" && chown root: "$copia" && chmod 600 "$copia"
+    # Las 72 más recientes: tres días encendido.
+    find $destino -name 'ranav-*.db' | sort -r | tail -n +73 | xargs -r rm --
+    echo "✓ $copia" ;;
+  *)
+    cat <<'FIN'
+Uso:
+  sudo ranav iniciar     enciende el servidor, ahora y cada vez que parta el computador
+  sudo ranav publicar    le da una dirección https para los teléfonos
+  ranav estado           comprueba el servidor y si se llega desde internet
+  sudo ranav clave       muestra la clave de administración
+  sudo ranav respaldar   copia la base de datos en /var/backups/ranav (también cada hora)
+FIN
+    [ "$orden" = ayuda ] || exit 1 ;;
+esac

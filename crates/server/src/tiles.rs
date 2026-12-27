@@ -201,7 +201,7 @@ impl Tiles {
         }
         match self.fetch(src, z, x, y).await {
             Ok(Some((b, m))) => {
-                if free_space(&self.dir).is_some_and(|n| n < self.reserve) {
+                if fs4::available_space(&self.dir).is_ok_and(|n| n < self.reserve) {
                     tracing::debug!("poco espacio: el mapa se entrega sin guardar copia");
                 } else if let Err(e) = save(&path, &b).await {
                     tracing::warn!("no se pudo guardar tesela: {e:#}");
@@ -314,11 +314,6 @@ fn open_mbtiles(p: &Path, id: &str) -> Result<Mb> {
 }
 
 /// Escritura atómica: un corte de energía no debe dejar archivos a medias.
-fn free_space(dir: &Path) -> Option<u64> {
-    let s = rustix::fs::statvfs(dir).ok()?;
-    Some(s.f_bavail * s.f_frsize)
-}
-
 pub async fn save(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path.parent().context("ruta sin carpeta")?;
     tokio::fs::create_dir_all(dir).await?;

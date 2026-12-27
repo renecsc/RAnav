@@ -131,6 +131,7 @@ export function PersonForm({ id }: { id?: string }) {
     return (
       <Sheet title={`${p.code} · ${p.name}`} back={back}>
         <p>Envíale su invitación ahora: <b>la clave no se vuelve a mostrar.</b></p>
+        {/^http:/.test(serverOrigin()) && <p class="error">Esta invitación solo sirve en este computador: falta publicar el servidor en internet.</p>}
         <dl class="datos"><div><dt>Código</dt><dd>{p.code}</dd></div><div><dt>Clave</dt><dd class="mono">{key}</dd></div></dl>
         <div class="botones">
           <button type="button" class="acento" onClick={() => void invite(text)}>Enviar invitación</button>

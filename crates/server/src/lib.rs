@@ -236,8 +236,11 @@ fn checked<T>(r: std::result::Result<T, &'static str>) -> Res<T> {
     r.map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, e))
 }
 
-async fn roster(State(app): State<Shared>, User(a): User) -> Res<Json<equipo::Roster>> {
-    Ok(Json(app.db(move |c| equipo::roster(c, &a)).await?))
+async fn roster(State(app): State<Shared>, User(a): User) -> Res<Json<Value>> {
+    let mut r = serde_json::to_value(app.db(move |c| equipo::roster(c, &a)).await?).map_err(anyhow::Error::from)?;
+    // Dirección con la que se llega desde afuera. Quien administra puede estar mirando «localhost» en el mismo computador.
+    r["public"] = std::env::var("RANAV_PUBLICA").ok().filter(|u| u.starts_with("https://")).into();
+    Ok(Json(r))
 }
 
 async fn save_cordada(State(app): State<Shared>, _: Admin, Json(t): Json<Cordada>) -> Res<Json<Cordada>> {

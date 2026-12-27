@@ -1,0 +1,34 @@
+name: Servidor en Arch Linux
+on:
+  push:
+    paths: ["arch/**", "crates/**", "Cargo.lock", ".github/workflows/arch.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arch-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  paquete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construye el paquete en Arch
+        run: |
+          docker run --rm -v "$PWD:/ranav" archlinux:base-devel bash -euc '
+            pacman -Syu --noconfirm --needed rust rust-wasm nodejs npm curl jq sqlite tailscale namcap >/dev/null
+            useradd -m obrero && chown -R obrero /ranav
+            cd /ranav/arch && runuser -u obrero -- makepkg --noconfirm
+            namcap PKGBUILD *.pkg.tar.zst || true'
+          sudo chown -R "$USER" . && ls -la arch/*.pkg.tar.zst
+      - name: Lo instala en otro Arch, con systemd
+        run: |
+          docker run -d --name puesto --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run -v "$PWD/arch:/arch:ro" archlinux:latest /usr/lib/systemd/systemd
+          sleep 5
+          docker exec puesto pacman -Syu --noconfirm >/dev/null
+          docker exec puesto bash /arch/probar.sh /arch/$(basename arch/*.pkg.tar.zst)
+          docker restart puesto && sleep 5
+          docker exec puesto bash /arch/probar.sh --tras-reinicio
+      - uses: actions/upload-artifact@v4
+        with: { name: ranav-servidor-arch, path: "arch/*.pkg.tar.zst", if-no-files-found: error }
