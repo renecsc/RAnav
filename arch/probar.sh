@@ -76,9 +76,29 @@ ok "publica con Tailscale, no da por bueno lo que no responde, y las invitacione
 
 # La comprobación desde internet, contra un sitio real que no es RAnav y contra uno que no existe.
 sed -i 's|^RANAV_PUBLICA=.*|RANAV_PUBLICA=https://example.com|' /etc/ranav.conf
-ranav estado | grep -q '✗ https://example.com' || no "confunde otro sitio con RAnav"
+[[ "$(curl -fsS -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=example.com&type=A' | jq -r '.Answer[0].data')" =~ ^[0-9.]+$ ]] || no "el DNS de internet no entregó una dirección"
+dice=$(ranav estado) || no "ranav estado terminó con error: $dice"
+[[ $dice == *'✗ https://example.com'* ]] || no "confunde otro sitio con RAnav: $dice"
 sed -i 's|^RANAV_PUBLICA=.*|RANAV_PUBLICA=https://puesto.prueba.ts.net|' /etc/ranav.conf
 ok "«ranav estado» distingue un sitio que no es RAnav"
+
+# El caso bueno: HTTPS verdadero con Caddy. Solo se simula lo que respondería el DNS de internet.
+pacman -S --noconfirm caddy >/dev/null
+caddy reverse-proxy --from puesto.prueba.ts.net --to 127.0.0.1:8080 --internal-certs >/tmp/caddy.txt 2>&1 &
+raiz=/root/.local/share/caddy/pki/authorities/local/root.crt
+for _ in {1..20}; do [ -s $raiz ] && break; sleep 1; done
+cat > /usr/local/bin/curl <<'D'
+#!/bin/bash
+case "$*" in *cloudflare-dns.com*) echo '{"Answer":[{"type":5,"data":"alias.ts.net."},{"type":1,"data":"127.0.0.1"}]}' ;; *) exec /usr/bin/curl "$@" ;; esac
+D
+chmod +x /usr/local/bin/curl
+dice=$(PATH=/usr/local/bin:$PATH ranav estado)
+[[ $dice == *'✗ https://puesto.prueba.ts.net'* ]] || no "aceptó un certificado que no es de confianza: $dice"
+trust anchor --store $raiz
+dice=$(PATH=/usr/local/bin:$PATH ranav estado)
+[[ $dice == *'✓ Los teléfonos llegan por https://puesto.prueba.ts.net'* ]] || no "no reconoce una dirección que sí responde: $dice $(tail -3 /tmp/caddy.txt)"
+rm /usr/local/bin/curl; kill %1
+ok "«ranav estado» reconoce una dirección que responde, y exige un certificado válido"
 
 pacman -U --noconfirm "$1" >/dev/null; systemctl restart ranav; listo
 equipo "$t" | jq -e '.cordadas[] | select(.name == "Norte")' >/dev/null || no "actualizar borró datos"
