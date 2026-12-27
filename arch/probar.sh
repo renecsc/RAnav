@@ -84,7 +84,9 @@ ok "«ranav estado» distingue un sitio que no es RAnav"
 
 # El caso bueno: HTTPS verdadero con Caddy. Solo se simula lo que respondería el DNS de internet.
 pacman -S --noconfirm caddy >/dev/null
-caddy reverse-proxy --from puesto.prueba.ts.net --to 127.0.0.1:8080 --internal-certs >/tmp/caddy.txt 2>&1 &
+# Sin skip_install_trust, Caddy se declara de confianza en todo el sistema al partir, y no se probaría el rechazo.
+printf '{\n skip_install_trust\n}\npuesto.prueba.ts.net {\n tls internal\n reverse_proxy 127.0.0.1:8080\n}\n' > /tmp/Caddyfile
+caddy run --config /tmp/Caddyfile --adapter caddyfile >/tmp/caddy.txt 2>&1 &
 raiz=/root/.local/share/caddy/pki/authorities/local/root.crt
 for _ in {1..20}; do [ -s $raiz ] && break; sleep 1; done
 cat > /usr/local/bin/curl <<'D'
@@ -92,6 +94,8 @@ cat > /usr/local/bin/curl <<'D'
 case "$*" in *cloudflare-dns.com*) echo '{"Answer":[{"type":5,"data":"alias.ts.net."},{"type":1,"data":"127.0.0.1"}]}' ;; *) exec /usr/bin/curl "$@" ;; esac
 D
 chmod +x /usr/local/bin/curl
+for _ in {1..20}; do /usr/bin/curl -fsS --cacert $raiz --resolve puesto.prueba.ts.net:443:127.0.0.1 https://puesto.prueba.ts.net/api/salud >/dev/null 2>&1 && break; sleep 1; done
+trust list | grep -qi caddy && no "el certificado de prueba ya era de confianza: no se probaría el rechazo"
 dice=$(PATH=/usr/local/bin:$PATH ranav estado)
 [[ $dice == *'✗ https://puesto.prueba.ts.net'* ]] || no "aceptó un certificado que no es de confianza: $dice"
 trust anchor --store $raiz
