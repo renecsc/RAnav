@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
+import { quienCerro } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -166,6 +167,7 @@ try {
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
   try { console.error(sh(`logcat -b events -d | grep -E 'am_kill|am_proc_died|am_crash|am_anr|wm_finish_activity' | tail -40`)); } catch (e) { console.error(`  eventos: ${e.message}`); } // aparte: «-b all» a veces se corta
   try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died|wm_relaunch|configuration_changed|wm_destroy_activity' | grep -v lowmemorykiller | grep -iE '${PKG}|webview|fatal|configuration_changed' | tail -40`)); } catch { /* nada */ }
+  quienCerro(PKG);
 }
 await device.close();
 site.closeAllConnections();

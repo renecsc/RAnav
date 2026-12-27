@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
+import { quienCerro } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -86,8 +87,7 @@ try {
   failed = true;
   console.error('✗', e);
   // Quién cerró la app, según Android: sin esto una falla no se puede explicar.
-  try { console.error(sh(`logcat -b events -d | grep -E 'am_kill|am_proc_died|am_crash|am_anr' | grep -E '${PKG}|gms' | tail -20 || true`)); } catch (e2) { console.error(`  eventos: ${e2.message}`); }
-  try { console.error(sh(`logcat -b all -d | grep -E "am_kill|Killing" | grep ${PKG} | tail -5`)); } catch { /* nada */ }
+  quienCerro(PKG);
 }
 await device.close().catch(() => {});
 console.log(failed ? 'Con fallas' : 'Todo correcto');
