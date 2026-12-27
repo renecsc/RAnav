@@ -159,6 +159,8 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e);
+  // Quién cerró la app, según Android: sin esto una falla no se puede explicar.
+  try { console.error(sh(`logcat -b events -d | grep -E 'am_kill|am_proc_died|am_crash|am_anr' | grep -E '${PKG}|gms' | tail -20 || true`)); } catch (e2) { console.error(`  eventos: ${e2.message}`); }
   console.error(problems);
   try { console.error(adb('logcat', '-d', '-t', '150', 'RAnav:V', 'AndroidRuntime:E', 'chromium:W', 'ActivityManager:W', '*:S')); } catch { /* sin registro */ }
 }

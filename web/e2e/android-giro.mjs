@@ -72,6 +72,8 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e);
+  // Quién cerró la app, según Android: sin esto una falla no se puede explicar.
+  try { console.error(sh(`logcat -b events -d | grep -E 'am_kill|am_proc_died|am_crash|am_anr' | grep -E '${PKG}|gms' | tail -20 || true`)); } catch (e2) { console.error(`  eventos: ${e2.message}`); }
   try { console.error(await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result.slice(-6).map((x) => x.text).join(' / ')); }; }; }))); } catch { /* sin registro */ }
 }
 await device.close().catch(() => {});
