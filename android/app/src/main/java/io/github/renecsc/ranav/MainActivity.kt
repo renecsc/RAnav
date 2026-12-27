@@ -103,24 +103,6 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        if (BuildConfig.DEBUG) { // DIAGNOSTICO TEMPORAL
-            val h = android.os.Handler(mainLooper); val hilo = mainLooper.thread
-            thread(isDaemon = true) {
-                val t0 = System.nanoTime(); val ms = { (System.nanoTime() - t0) / 1_000_000 }
-                while (ms() < 25_000) {
-                    val listo = AtomicBoolean(); val a = ms(); h.post { listo.set(true) }
-                    val pilas = LinkedHashMap<String, Int>()
-                    while (!listo.get()) {
-                        Thread.sleep(100)
-                        val e = hilo.stackTrace.filterNot { it.className.startsWith("android.os.") || it.className.startsWith("com.android.internal.os") || it.className.startsWith("java.lang.reflect") || it.className == "android.app.ActivityThread" }
-                        val k = e.take(5).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName } + " … " + e.takeLast(2).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }
-                        pilas[k] = (pilas[k] ?: 0) + 1
-                    }
-                    if (ms() - a > 400) android.util.Log.i("RAnavDiag", "bloqueo desde $a de ${ms() - a} ms :: " + pilas.entries.sortedByDescending { it.value }.take(4).joinToString(" ## ") { "${it.value}x ${it.key}" })
-                    Thread.sleep(50)
-                }
-            }
-        }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         web = WebView(this)
         val marco = FrameLayout(this).apply { setBackgroundResource(R.color.fondo); addView(web) }
@@ -175,7 +157,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = evento("ranav-atras", JSONObject())
         })
-        web.loadUrl(if (BuildConfig.DEBUG && intent.hasExtra("blanco")) "about:blank" else "https://$HOST/index.html")
+        web.loadUrl("https://$HOST/index.html")
     }
 
     override fun onStart() {
@@ -204,12 +186,6 @@ class MainActivity : ComponentActivity() {
     private fun incluido(u: Uri): WebResourceResponse? {
         if (u.host != HOST) return null
         val ruta = u.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
-        val variante = if (BuildConfig.DEBUG) intent.getStringExtra("variante") else null // DIAGNOSTICO TEMPORAL
-        if (variante != null && ruta == "index.html") {
-            val html = if (variante == "simple") "<!doctype html><meta name=viewport content='width=device-width'><body style='font:20px sans-serif;background:#fff;color:#123'><h1>Operaciones</h1><p>Una página mínima con texto.</p><input value=Nombre><button>Crear</button>"
-                else assets.open("www/index.html").readBytes().decodeToString().replace("</head>", (if (variante == "liso") "<style>*,*::before,*::after{box-shadow:none!important;filter:none!important;border-radius:0!important;text-shadow:none!important;animation:none!important;transition:none!important}</style>" else if (variante == "antes") "<style>:root{--sombra:0 1px 3px rgb(0 0 0 / 0.28), 0 4px 14px rgb(0 0 0 / 0.2)!important}.hoja{box-shadow:0 -3px 18px rgb(0 0 0 / 0.28)!important}</style>" else "") + "</head>")
-            return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(html.toByteArray()))
-        }
         return try {
             WebResourceResponse(TIPOS[ruta.substringAfterLast('.')] ?: "application/octet-stream", null, assets.open("www/$ruta"))
         } catch (_: FileNotFoundException) {
