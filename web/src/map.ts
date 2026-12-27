@@ -9,7 +9,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import * as core from './core';
 import { P, pinSvg } from './icons';
 import { fix, heading, livePoints, trueHeading } from './sensors';
-import { bearingText, items, mapSources, ofKind, panel, preview, probe, settings, target, weather } from './state';
+import { bearingText, items, mapSources, ofKind, panel, preview, probe, setting, settings, target, weather, type Orient } from './state';
 import { fetchBlob } from './sync';
 import type { Entity, PatternGeometry, Payload, Pos, Search } from './types';
 
@@ -404,18 +404,29 @@ function renderHeading() {
 // ---------- Giro y seguimiento ----------
 
 /** El mapa está girando con el teléfono. */
-export const turning = computed(() => settings.value.rotate && heading.value !== null);
+export const turning = computed(() => settings.value.orient === 'rumbo' && heading.value !== null);
+/** Lo que el mapa hace de verdad: sin lectura de brújula no puede seguir el rumbo. */
+export const orient = computed(() => (settings.value.orient === 'rumbo' && !turning.value ? 'libre' : settings.value.orient));
+export function setOrient(o: Orient) {
+  setting({ orient: o });
+  if (o === 'libre') follow.value = false; // libre: el mapa no se mueve solo
+}
 /** Con la mano sobre el mapa la cámara no se mueve sola: cortaría el gesto. */
 const fingers = new Set<number>();
 let holdUntil = 0;
 let ticking = false, lastTick = 0, swinging = false;
+/** Más que esto entre cuadros es un equipo que no da abasto: se le deja aire para atender los toques. */
+const SLOW_MS = 60;
+let rested = false;
 const EASE_MS = 120;
 /** Un temblor de la mano no redibuja el mapa, que gasta batería: lo chico se corrige una vez por segundo. */
 const SHAKE_DEG = 2, FINE_DEG = 0.5, FINE_MS = 1000;
 let steadySince = 0, recheck: ReturnType<typeof setTimeout> | undefined;
 
-/** El mapa se deja quieto al dibujar, en el del tiempo y al elegir la zona que se descarga. */
-const frozen = () => !!draw.value || !!weather.value || panel.value?.t === 'offline';
+/** Hojas que se usan mirando el mapa. Detrás de las demás no gira: gastaría batería y frenaría lo que se escribe. */
+const WITH_MAP = new Set(['compass', 'detail', 'search', 'layers']);
+/** El mapa se deja quieto al dibujar, en el del tiempo y con otra hoja abierta. */
+const frozen = () => !!draw.value || !!weather.value || (!!panel.value && !WITH_MAP.has(panel.value.t));
 function chase() {
   if (ticking) return;
   ticking = true;
@@ -426,10 +437,13 @@ function tick(now: number) {
   ticking = false;
   if (frozen()) return;
   if (fingers.size || now < holdUntil || map.isMoving()) { ticking = true; lastTick = now; requestAnimationFrame(tick); return; }
-  const k = 1 - Math.exp(-Math.min(now - lastTick, 100) / EASE_MS);
+  const took = now - lastTick;
+  if (took > SLOW_MS && !rested) { rested = ticking = true; setTimeout(() => requestAnimationFrame(tick), Math.min(took, 400)); return; }
+  rested = false;
+  const k = 1 - Math.exp(-Math.min(took, 400) / EASE_MS);
   lastTick = now;
   const at = map.getBearing();
-  const goal = !settings.value.rotate ? 0 : turning.value ? trueHeading()! : at;
+  const goal = orient.value === 'norte' ? 0 : turning.value ? trueHeading()! : at;
   const left = ((goal - at + 540) % 360 + 360) % 360 - 180;
   const was = swinging;
   const fine = now - steadySince > FINE_MS;
@@ -444,7 +458,7 @@ function tick(now: number) {
   // Lejos se llega de una vez; cerca se desliza.
   const s = px > innerHeight ? 1 : k;
   map.jumpTo({
-    ...(swinging ? { bearing: Math.abs(left) < 0.2 ? goal : at + left * k } : {}),
+    ...(swinging ? { bearing: Math.abs(left) * (1 - k) < 0.2 ? goal : at + left * k } : {}),
     ...(sliding && f ? { center: px < 1 ? ll(f) : [c.lng + (f.lon - c.lng) * s, c.lat + (f.lat - c.lat) * s] as [number, number] } : {}),
   }, { auto: true });
   ticking = true;
@@ -470,9 +484,9 @@ const CLICKABLE = ['puntos', 'recorridos', 'rutas', 'carriles-pend', 'carriles-h
 export async function createMap(container: HTMLElement) {
   // Los rótulos se dibujan con la fuente local: debe estar cargada antes.
   await Promise.all([document.fonts.load('13px B612'), document.fonts.load('13px "B612 Bold"')]).catch(() => {});
-  const saved = JSON.parse(localStorage.getItem('vista') ?? 'null') as { c: [number, number]; z: number } | null;
+  const saved = JSON.parse(localStorage.getItem('vista') ?? 'null') as { c: [number, number]; z: number; b?: number } | null;
   map = new maplibregl.Map({
-    container, style: style(), center: saved?.c ?? [-71.35, -35.92], zoom: saved?.z ?? 9.5, maxZoom: 19, minZoom: 3,
+    container, style: style(), center: saved?.c ?? [-71.35, -35.92], zoom: saved?.z ?? 9.5, bearing: orient.value === 'libre' ? saved?.b ?? 0 : 0, maxZoom: 19, minZoom: 3,
     attributionControl: { compact: true }, maxPitch: 0, pitchWithRotate: false, touchPitch: false, fadeDuration: 0,
   });
   // Las teselas ausentes son normales sin señal: no deben ensuciar la consola.
@@ -494,7 +508,7 @@ export async function createMap(container: HTMLElement) {
   const settle = () => {
     renderGrid();
     const c = view.value.center;
-    localStorage.setItem('vista', JSON.stringify({ c: [c.lon, c.lat], z: view.value.zoom }));
+    localStorage.setItem('vista', JSON.stringify({ c: [c.lon, c.lat], z: view.value.zoom, b: view.value.bearing }));
   };
   // Al girar termina un movimiento por cuadro: la cuadrícula se rehace unas pocas veces por segundo.
   let later: ReturnType<typeof setTimeout> | undefined;
@@ -530,12 +544,12 @@ export async function createMap(container: HTMLElement) {
   effect(renderMe);
   effect(renderHeading);
   effect(() => {
-    void settings.value.rotate; void heading.value; void fix.value; void follow.value;
+    void settings.value.orient; void heading.value; void fix.value; void follow.value;
     if (!frozen()) chase();
   });
   // Girar con los dedos solo sirve sin brújula: con ella manda el rumbo, y el norte fijo no se suelta por accidente.
   effect(() => {
-    const free = settings.value.rotate && !turning.value;
+    const free = orient.value === 'libre';
     for (const h of [map.touchZoomRotate, map.keyboard]) if (free) h.enableRotation(); else h.disableRotation();
     if (free) map.dragRotate.enable(); else map.dragRotate.disable();
   });

@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         web.destroy()
+        cola.shutdown()
         super.onDestroy()
     }
 
@@ -204,26 +205,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private var nueva: JSONObject? = null
-    private val ocupado = AtomicBoolean()
+    /** De a una y en orden: lo que se pide durante una revisión automática espera su turno, no se pierde. */
+    private val cola = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val pedida = AtomicBoolean()
 
     private fun version(fase: String, vararg d: Pair<String, Any>) = runOnUiThread {
         if (!isDestroyed) evento("ranav-actualizacion", JSONObject(d.toMap()).put("fase", fase))
     }
     private fun enFondo(f: () -> Unit) {
-        if (!ocupado.compareAndSet(false, true)) return
-        thread {
+        cola.execute {
             try { f() } catch (e: Exception) {
                 version("error", "error" to if (e is IOException) "No se pudo descargar: revisa la señal y el espacio del teléfono" else e.message ?: "No se pudo actualizar")
-            } finally { ocupado.set(false) }
+            }
         }
     }
 
     fun buscarActualizacion() = enFondo {
-        nueva = Actualizador.buscar()
-        nueva?.let { version("disponible", "version" to it) } ?: version("al_dia")
+        try {
+            nueva = Actualizador.buscar()
+            if (!pedida.get()) nueva?.let { version("disponible", "version" to it) } ?: version("al_dia")
+        } catch (e: Exception) { if (!pedida.get()) throw e } // la descarga que espera dará su propio resultado
     }
 
-    fun actualizar() = enFondo {
+    fun actualizar() { if (pedida.compareAndSet(false, true)) enFondo { try { descargarEInstalar() } finally { pedida.set(false) } } }
+
+    private fun descargarEInstalar() {
         exigirSinGrabar()
         val v = checkNotNull(nueva ?: Actualizador.buscar()) { "Ya tienes la última versión" }
         version("bajando", "avance" to 0)

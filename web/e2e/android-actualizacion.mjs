@@ -9,7 +9,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8' }).trim();
+const adb = (...a) => execFileSync('adb', a, { timeout: 60_000, encoding: 'utf8' }).trim();
 const sh = (c) => adb('shell', c);
 const step = (t) => console.log(`✓ ${t}`);
 const code = () => +(/versionCode=(\d+)/.exec(sh(`dumpsys package ${PKG}`))?.[1] ?? NaN); // mientras Android reemplaza la app, no figura
@@ -39,11 +39,12 @@ const journal = (q) => q.evaluate(() => new Promise((ok) => { const r = indexedD
 let served = bad;
 let failures = 1; // señal que aún no llega: la primera consulta muere sin respuesta
 const asked = [];
+let slow = 0; // señal lenta: cuánto demora la próxima revisión
 const site = createServer((q, r) => {
   asked.push(q.url);
   console.log(`  ${clock()} el sitio recibe ${q.url}`);
   if (failures > 0) { failures--; q.socket.destroy(); return; }
-  if (q.url === '/version.json') r.end(JSON.stringify({ codigo: 99, nombre: '9.9.9', novedades: 'Versión de prueba', bytes: good.length, sha256: createHash('sha256').update(good).digest('hex') }));
+  if (q.url === '/version.json') setTimeout((t) => r.end(t), slow, JSON.stringify({ codigo: 99, nombre: '9.9.9', novedades: 'Versión de prueba', bytes: good.length, sha256: createHash('sha256').update(good).digest('hex') }));
   else if (q.url.startsWith('/RAnav.apk')) r.end(served);
   else r.writeHead(404).end();
 });
@@ -52,7 +53,18 @@ await new Promise((ok) => site.listen(8123, '127.0.0.1', ok));
 const [device] = await _android.devices();
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }).first();
-const attach = async () => { const p = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page(); p.setDefaultTimeout(30_000); return p; };
+/** Se conecta a la app que está corriendo: Playwright sigue ofreciendo un rato la ventana de un proceso ya cerrado. */
+const attach = async () => {
+  const w = await until('ventana de la app', () => {
+    let pid = 0;
+    try { pid = +sh(`pidof ${PKG}`); } catch { /* aún no parte */ }
+    return pid && device.webViews().find((v) => v.pkg() === PKG && v.pid() === pid);
+  }, 60_000);
+  // Playwright no limita esta espera: si la app se cierra mientras se conecta, quedaría esperando para siempre.
+  const q = await Promise.race([w.page(), wait(30_000).then(() => { throw new Error('la ventana de la app no respondió al conectarse'); })]);
+  q.setDefaultTimeout(30_000);
+  return q;
+};
 let failed = false;
 let p;
 try {
@@ -91,7 +103,14 @@ try {
 
   await btn(p, 'Más').click();
   await p.locator('.fila', { hasText: 'Ajustes' }).click();
+  // El toque llega mientras una revisión con señal lenta sigue esperando respuesta: no se puede perder.
+  slow = 4000;
+  const checks = asked.length;
+  await p.evaluate(() => RanavNativo.buscarActualizacion());
+  await until('revisión en curso', () => asked.length > checks);
+  assert.ok(!asked.some((u) => u.includes('.apk')));
   await btn(p, 'Actualizar a la 9.9.9').click();
+  slow = 0;
   await p.getByText('El archivo llegó dañado o cambió').waitFor();
   assert.equal(sh(`run-as ${PKG} ls cache/salida`).includes('.apk'), false);
   assert.equal(code(), before);
@@ -127,10 +146,11 @@ try {
   };
   try { await check(); } catch (e) {
     // Único cierre ajeno que se acepta, y solo si Android lo confirma: ver android-independiente.mjs.
+    // Manda el registro del sistema, no el texto del error: según el instante, la ventana se cierra, no responde o ya no está.
     const why = sh(`logcat -b events -d | grep am_kill | grep ${PKG} | tail -1 || true`);
-    if (!/closed/.test(e.message) || !/dying proc com\.google\.android\.gms/.test(why)) throw e;
+    const running = sh(`pidof ${PKG} || true`);
+    if (running || !/dying proc com\.google\.android\.gms/.test(why)) throw e;
     console.log(`  Android cerró la app al reiniciarse Google Play Services; se vuelve a abrir. ${why}`);
-    await wait(4000); // Playwright tarda en soltar la ventana cerrada
     sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
     await check();
   }
@@ -144,6 +164,7 @@ try {
   try { sh('uiautomator dump /sdcard/f.xml'); console.error(`  textos: ${[...sh('cat /sdcard/f.xml').matchAll(/ text="([^"]+)"/g)].map((m) => m[1]).join(' | ')}`); } catch (e) { console.error(`  textos: no se pudo leer: ${e.stderr || e.message}`); }
   try { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7 })); } catch { /* sin captura */ }
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
+  try { console.error(sh(`logcat -b events -d | grep -E 'am_kill|am_proc_died|am_crash|am_anr|wm_finish_activity' | tail -40`)); } catch (e) { console.error(`  eventos: ${e.message}`); } // aparte: «-b all» a veces se corta
   try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died|wm_relaunch|configuration_changed|wm_destroy_activity' | grep -v lowmemorykiller | grep -iE '${PKG}|webview|fatal|configuration_changed' | tail -40`)); } catch { /* nada */ }
 }
 await device.close();

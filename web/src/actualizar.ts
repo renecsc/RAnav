@@ -33,6 +33,7 @@ let quiet = true;
 export function checkUpdate(silent = false) {
   if (!nativo?.buscarActualizacion || updateStep.value === 'buscando' || updateStep.value === 'bajando') return;
   if (silent && Date.now() - last < EVERY_MS) return;
+  if (silent && updateStep.value === 'error' && updateError.value) return; // no borra un error que la persona aún no lee
   if (silent && !navigator.onLine) return again();
   last = Date.now();
   quiet = silent;
@@ -42,7 +43,10 @@ export function checkUpdate(silent = false) {
 export function installUpdate() {
   if (!nativo || updateStep.value === 'bajando') return;
   quiet = false;
+  clearTimeout(retry); // un reintento automático pendiente borraría lo que diga esta descarga
   updateError.value = '';
+  updateProgress.value = 0;
+  updateStep.value = 'bajando'; // responde al toque aunque haya una revisión en curso
   nativo.actualizar();
 }
 

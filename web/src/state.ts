@@ -7,18 +7,22 @@ import type { Entity, Kind, MapSource, Pattern, Payload, Pos } from './types';
 // ---------- Ajustes del dispositivo ----------
 
 export type NorthRef = 'magnetico' | 'verdadero' | 'cuadricula';
+/** El mapa gira con el teléfono, queda con el norte arriba o se deja como lo ponga la mano. */
+export type Orient = 'rumbo' | 'norte' | 'libre';
 export interface Settings {
   coord: string; north: NorthRef; mils: boolean; theme: 'sol' | 'noche'; base: string; contours: boolean;
   grid: boolean; gridDatum: 'wgs84' | 'psad56' | 'sad69'; overlays: Record<string, number>; name: string; local: boolean;
-  /** El mapa gira con el teléfono; en falso, norte fijo arriba. */
-  rotate: boolean;
+  orient: Orient;
 }
 const DEFAULTS: Settings = {
   coord: 'utm', north: 'magnetico', mils: false, theme: 'sol', base: 'relieve', contours: true,
-  grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false, rotate: true,
+  grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false, orient: 'rumbo',
 };
 export const settings = signal<Settings>(DEFAULTS);
-db.keep('ajustes', settings, (v) => ({ ...DEFAULTS, ...(v as Partial<Settings>) }));
+db.keep('ajustes', settings, (v) => {
+  const { rotate, ...s } = v as Partial<Settings> & { rotate?: boolean }; // así se guardó por unas horas en la web
+  return { ...DEFAULTS, ...(rotate === false ? { orient: 'norte' as const } : {}), ...s };
+});
 export const setting = (p: Partial<Settings>) => { settings.value = { ...settings.value, ...p }; };
 effect(() => { document.documentElement.dataset.theme = settings.value.theme; });
 

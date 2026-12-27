@@ -103,11 +103,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Botones redondos sobre el mapa */
 .controles { position: absolute; z-index: 2; right: 10px; bottom: calc(var(--barra-inf) + 44px); display: grid; gap: 10px; }
 .controles > button { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 50%; box-shadow: var(--sombra); }
-.controles > button[aria-pressed='true'] { background: var(--agua); color: var(--panel); }
+.controles > button:is([aria-pressed='true'], [data-modo='norte']) { background: var(--agua); color: var(--panel); }
 .controles .orientar { flex-direction: column; gap: 0; }
 .orientar small { font: 700 11px/1.1 B612, sans-serif; color: inherit; }
-.controles .orientar[aria-pressed='true'] path { fill: currentColor; }
-.controles .orientar[aria-pressed='true'] .s { opacity: 0.5; }
+.controles .orientar[data-modo='norte'] path { fill: currentColor; }
+.controles .orientar[data-modo='norte'] .s { opacity: 0.5; }
 .controles .n { fill: var(--acento); }
 .controles .s { fill: var(--tinta2); }
 .acercar { position: fixed; left: 50%; bottom: calc(var(--barra-inf) + 44px); transform: translateX(-50%); display: flex; gap: 2px; border-radius: 14px; overflow: hidden; box-shadow: var(--sombra); }

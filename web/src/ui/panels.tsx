@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../icons';
-import { fit, pickLine, pointsOf, startDraw } from '../map';
+import { fit, pickLine, pointsOf, setOrient, startDraw } from '../map';
 import {
   BAD_CHART, ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
 } from '../state';
@@ -185,7 +185,7 @@ export const Settings = () => {
     <Sheet title="Ajustes" back={{ t: 'menu' }}>
       <Choice label="Pantalla" value={s.theme} options={[['sol', 'Día'], ['noche', 'Noche']]} onChange={(theme) => setting({ theme })} />
       <Select label="Formato de coordenadas" value={s.coord} options={[...COORDS]} onChange={(coord) => setting({ coord })} />
-      <Choice label="Orientación del mapa" value={s.rotate ? 'r' : 'n'} options={[['r', 'Gira con mi rumbo'], ['n', 'Norte fijo arriba']]} onChange={(v) => setting({ rotate: v === 'r' })} />
+      <Choice label="Orientación del mapa" value={s.orient} options={[['rumbo', 'Gira con mi rumbo'], ['libre', 'Libre'], ['norte', 'Norte fijo arriba']]} onChange={setOrient} />
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
       <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />
       {nativo && <><AppVersion /><Background /></>}

@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }).trim();
+const adb = (...a) => execFileSync('adb', a, { timeout: 60_000, encoding: 'utf8', maxBuffer: 1e8 }).trim();
 const sh = (c) => adb('shell', c);
 const pid = (name) => sh(`pidof ${name} || true`);
 /** Conexiones de RAnav con proveedores de otras apps: «sN/N» son las estables. */

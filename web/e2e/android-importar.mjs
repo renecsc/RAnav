@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1e8 }).trim();
+const adb = (...a) => execFileSync('adb', a, { timeout: 60_000, encoding: 'utf8', maxBuffer: 1e8 }).trim();
 const sh = (c) => adb('shell', c);
 // Solo consulta: si el emulador corta la conexión («error: closed»), quien espera vuelve a preguntar.
 const front = () => { try { return sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? ''; } catch (e) { return `sin respuesta: ${e.stderr || e.message}`; } };
@@ -41,6 +41,8 @@ try {
   try { adb('uninstall', PKG); } catch { /* no estaba */ }
   adb('install', '-g', process.argv[2]);
   writeFileSync('/tmp/local.gpx', gpx('Refugio Local'));
+  // Recién encendido, Android puede no haber montado aún la memoria compartida.
+  for (let i = 0; i < 30; i++) { try { sh('touch /sdcard/Download/.lista && rm /sdcard/Download/.lista'); break; } catch { await wait(1000); } }
   adb('push', '/tmp/local.gpx', '/sdcard/Download/local.gpx');
   // Con el formato y el nombre que da Gaia GPS: tildes, espacios y dos tramos.
   const row = (s, k) => `"P","2026-03-18T19:2${s}:0${k}Z","-36.0${s}${k}","-71.2","768.5","0","0","0",,,"${s}"`;

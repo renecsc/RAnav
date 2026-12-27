@@ -63,13 +63,23 @@ export const headingAccuracy = signal<number | null>(null);
 export const compassState = signal<'apagada' | 'activa' | 'denegada' | 'sin_sensor'>('apagada');
 const rad = Math.PI / 180;
 let sx = 0, sy = 0, compassOn = false;
+let raw = 0, settling: ReturnType<typeof setTimeout> | undefined;
 
 function feed(h: number) {
+  raw = h;
+  smooth();
+}
+/** El sistema deja de avisar cuando el teléfono se detiene: se sigue hasta alcanzar la última lectura. */
+function smooth() {
+  const h = raw;
   const k = heading.value === null ? 1 : 0.2;
   sx += k * (Math.sin(h * rad) - sx);
   sy += k * (Math.cos(h * rad) - sy);
   const v = (Math.atan2(sx, sy) / rad + 360) % 360;
-  if (heading.value === null || Math.abs(((v - heading.value + 540) % 360) - 180) > 0.4) heading.value = v;
+  const off = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+  if (heading.value === null || off(v, heading.value) > 0.4) heading.value = v;
+  clearTimeout(settling);
+  if (off(v, h) > 0.1) settling = setTimeout(smooth, 30);
   compassState.value = 'activa';
 }
 

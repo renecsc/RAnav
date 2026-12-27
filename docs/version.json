@@ -1,7 +1,7 @@
 {
-  "codigo": 6,
-  "nombre": "0.6.0",
-  "novedades": "Pantalla nueva con más mapa a la vista. Importa más archivos, también CSV. La lluvia compara cinco modelos. Corrige la barra de escala y la calibración de cartas: las cartas calibradas antes quedaron mal ubicadas y hay que repetirlas.",
-  "bytes": 2869748,
-  "sha256": "532194ebdd7dc84da40f18732563e7d3a59cedb9f9f3a4aa46d2fe23bbaed5a1"
+  "codigo": 7,
+  "nombre": "0.7.0",
+  "novedades": "El mapa gira con tu rumbo, queda libre o con el norte fijo. Foto y Marcar solo con icono. Los CSV de Gaia GPS conservan nombre y tramos. Corrige un toque en Actualizar que se perdía.",
+  "bytes": 2871364,
+  "sha256": "201ba21b1c7fc238e5d1ec3d7cb6fddc0f167ba1ca74b68c666fd0cfaec270bf"
 }

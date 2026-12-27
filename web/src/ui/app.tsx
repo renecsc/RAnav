@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { area, leg, stats } from '../core';
 import { closeMap, startWeather } from '../clima';
 import { Icon } from '../icons';
-import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, refreshTiles, turning, view } from '../map';
+import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, orient, refreshTiles, setOrient, view } from '../map';
 import { compassState, fix, freshFix, gpsError, heading, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
 import {
   areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
@@ -186,9 +186,10 @@ function NavReadout() {
   );
 }
 
+const ORIENT = { rumbo: ['Rumbo', 'gira con mi rumbo'], libre: ['Libre', 'libre'], norte: ['N fijo', 'norte fijo arriba'] };
 function MapButtons() {
   const b = view.value.bearing;
-  const free = turning.value;
+  const o = orient.value;
   const cycle = () => {
     if (follow.value) { follow.value = false; return; }
     if (!fix.value) { toast(gpsError.value ?? 'Buscando señal GPS…', 'error'); startGps(); return; }
@@ -196,23 +197,22 @@ function MapButtons() {
     follow.value = true;
     map.easeTo({ center: [fix.value.lon, fix.value.lat], zoom: Math.max(map.getZoom(), 14) });
   };
+  // Rumbo → Libre → Norte fijo → Rumbo.
   const turn = async () => {
-    if (free) { setting({ rotate: false }); toast('Norte fijo arriba'); return; }
-    setting({ rotate: true });
+    if (o === 'rumbo') { setOrient('libre'); toast('Mapa libre: muévelo y gíralo con los dedos'); return; }
+    if (o === 'libre') { setOrient('norte'); toast('Norte fijo arriba'); return; }
     await startCompass();
     for (let i = 0; i < 15 && heading.value === null; i++) await new Promise((ok) => setTimeout(ok, 100));
-    if (turning.value) toast('El mapa gira con tu rumbo');
-    else {
-      map.easeTo({ bearing: 0 });
-      toast(compassState.value === 'denegada' ? 'Sin permiso para usar la brújula: el mapa no puede girar' : 'Este equipo no entrega lectura de brújula: el mapa no puede girar', 'error');
-    }
+    if (heading.value !== null) { setOrient('rumbo'); toast('El mapa gira con tu rumbo'); return; }
+    setOrient('libre');
+    toast(`${compassState.value === 'denegada' ? 'Sin permiso para usar la brújula' : 'Este equipo no entrega lectura de brújula'}: el mapa no puede seguir tu rumbo y queda libre`, 'error');
   };
   return (
     <div class="controles">
       <button type="button" aria-label={clear.value ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-pressed={clear.value} onClick={() => { probe.value = null; clear.value = !clear.value; }}><Icon n={clear.value ? 'reducir' : 'ampliar'} /></button>
-      <button type="button" class="orientar" aria-label="Norte fijo arriba" aria-pressed={!free} onClick={() => void turn()}>
+      <button type="button" class="orientar" data-modo={o} aria-label={`Orientación del mapa: ${ORIENT[o][1]}`} onClick={() => void turn()}>
         <svg width="24" height="24" viewBox="-13 -13 26 26" style={{ transform: `rotate(${-b}deg)` }} aria-hidden="true"><path d="M0-12L5 0H-5z" class="n" /><path d="M0 12L5 0H-5z" class="s" /></svg>
-        <small aria-hidden="true">{free ? 'Rumbo' : 'N fijo'}</small>
+        <small aria-hidden="true">{ORIENT[o][0]}</small>
       </button>
       <button type="button" aria-label="Seguir mi posición" aria-pressed={follow.value} onClick={cycle}><Icon n="ubicar" /></button>
       <button type="button" aria-label="Capas del mapa" onClick={() => { panel.value = { t: 'layers' }; }}><Icon n="capas" /></button>
