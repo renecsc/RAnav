@@ -1,12 +1,14 @@
 # Resultados de las pruebas
 
-Última revisión: 26 de diciembre de 2026, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
+Última revisión: 27 de diciembre de 2026, versión 0.8.0, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
 
 | Conjunto | Resultado |
 |---|---|
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 40 de 40 |
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
-| Jornada completa en teléfonos emulados | 12 de 12 escenarios, incluido el sitio de GitHub |
+| Servidor: personas, cordadas y permisos | 6 de 6 |
+| Servidor: leyendas vectoriales | 1 de 1 |
+| Jornada completa en teléfonos emulados | 15 de 15 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
 | App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 corridas |
 | App de Android: independencia de Google Play Services, en Android 14 y 16 emulados | 2 de 2 corridas |
@@ -50,8 +52,22 @@ Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
 | Búsquedas | Rastrillo: parte recorrida cercana al avance | Pasa | 38.5% del largo, avance 40% del tiempo del equipo |
 | Búsquedas | Abanico: ángulo total de 120° | Pasa | 120.00° con radio 199.99–200.00 m |
 | Búsquedas | Abanico: ángulo recorrido de 72° | Pasa | 72.00° con radio 199.99–200.00 m |
-| Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.049 m |
+| Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.014 m |
 | Búsquedas | Las tres búsquedas van también en el GPX | Pasa | Espiral 1, Abanico 1, Rastrillo 1, Sector A |
+
+## Mapas sin señal
+
+Dos teléfonos miran los mismos seis lugares, a escalas de 1:140.000 a 1:1.800 aproximadamente. Uno tiene conexión; el otro guardó antes la zona y trabaja sin ella. Se comparan las imágenes del mapa punto por punto y difieren en menos de 1%. Las curvas pasan de 100 a 50, 20 y 10 m en ambos.
+
+También se comprueba que fuera de la zona la app lo avisa, que nota y repone las partes borradas por el sistema, que respeta el límite de 4 consultas simultáneas de OpenFreeMap y que al eliminar la zona se libera el espacio.
+
+## Colores
+
+El contraste de textos y rótulos se calcula en los siete temas, y se lee en pantalla el de los créditos del mapa. En los dos temas para daltonismo, los colores de pendiente, hecho, ruta y recorrido se comparan de a pares con protanopia, deuteranopia y tritanopia completas (modelo de Machado y otros, 2009). En el tema rojo se mide la pantalla: no queda verde ni azul que encandile. Ninguna persona con daltonismo lo ha revisado.
+
+## Cordadas y permisos
+
+En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
 
 ## Clima
 
@@ -138,12 +154,18 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **La barra de escala medía el largo del texto**, no la distancia escrita, por la misma causa. La escala numérica estaba bien. Ahora se compara con dos coordenadas tomadas del propio mapa.
 - **El registro guardaba el nombre de los archivos** con extensión desconocida. Ahora se tacha cualquiera.
 
+- **Quien perdía el acceso a una foto podía seguir bajando la imagen** (encontrado antes de publicar la 0.8.0). Leer y enviar una imagen son ahora permisos separados.
+- **Los créditos del mapa no se leían en los temas oscuros.** Ahora siguen los colores del tema.
+
 ## Valores de prueba que cambiaron, y por qué
 
 - **Punto PSAD56 de la jornada emulada:** se esperaba 299818 E y era un error de quien escribió la prueba. PROJ da 299815,3 E, 6009623,2 N.
 - **Calibración de cartas:** durante el desarrollo el margen se amplió de 6 a 15 m sin necesidad. Volvió a 6 m y pasa.
 - **Triangulación:** los rumbos de la primera versión de la prueba no se cortaban, y la app los rechazaba con razón. Se corrigieron los rumbos.
 - **Recorrido sin señal:** la simulación mandaba lecturas más rápido de lo que el navegador las entrega. Ahora va una por segundo, como un GPS real, y un segundo receptor confirma cada una. Se siguen exigiendo las 9 posiciones, en orden.
+
+- **Versión 0.8.0:** cambiaron los textos y botones que tocan las pruebas de zonas, satélite, tema e ingreso, porque cambió la función. La medición de la escala espera ahora a que la aguja llegue al norte: con el mapa nuevo alcanzaba a medir a mitad del giro. El margen sigue en 2%.
+- **Espiral, en la revisión con otros programas:** falló con 0,088 m y la app estaba bien. La orientación se tomaba del primer punto, a 20 cm del centro, donde el redondeo del archivo tuerce el ángulo 2°. Ahora se toma del último y se mide la distancia a la espiral ideal. El margen bajó de 5 a 2 cm, y se comprobó que detecta una separación alterada en 0,3 % y un punto corrido 5 cm.
 
 ## Lo que no se ha probado
 

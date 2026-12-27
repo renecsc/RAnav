@@ -165,16 +165,19 @@ def busquedas(d):
     e = lineas_kml(doc, "Espiral 1")
     c = e["Pendiente"][0][0]
     s = x["espiral"]["separacion"]
-    giro, peor, previo = 0.0, 0.0, None
-    for q in e["Pendiente"][0][1:]:
-        b = az(q)
-        if previo is not None:
-            giro += (b - previo) % 360
-        else:
-            giro = radio(q) / s * 360
-        previo = b
-        peor = max(peor, abs(radio(q) - s * giro / 360))
-    revisa(tema, f"Espiral: se abre {s} m por vuelta", peor < 0.05, f"{giro / 360:.1f} vueltas, error máximo {peor:.3f} m")
+    # Se mide a cuántos metros queda cada punto de la espiral ideal, orientada según el último punto.
+    # El primero no sirve de referencia: está a 20 cm del centro, y ahí el redondeo del archivo (1 cm) tuerce el ángulo 2°.
+    puntos = e["Pendiente"][0][1:]
+    vueltas = radio(puntos[-1]) / s
+    giro, peor, siguiente = vueltas * 360, 0.0, az(puntos[-1])
+    for q in reversed(puntos):
+        giro -= (siguiente - az(q)) % 360
+        siguiente = az(q)
+        hacia_afuera = abs(radio(q) - s * giro / 360)
+        de_lado = radio(q) * math.radians(abs(giro - radio(q) / s * 360))
+        if hacia_afuera:
+            peor = max(peor, hacia_afuera * de_lado / math.hypot(hacia_afuera, de_lado))
+    revisa(tema, f"Espiral: se abre {s} m por vuelta", peor < 0.02, f"{vueltas:.1f} vueltas, error máximo {peor:.3f} m")
     revisa(tema, "Las tres búsquedas van también en el GPX", {"Rastrillo 1", "Abanico 1", "Espiral 1"} <= set(figuras), ", ".join(figuras))
 
 

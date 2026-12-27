@@ -38,8 +38,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .app .mapa { position: absolute; inset: 0; }
 /* Las licencias de los mapas exigen que la atribución se vea. */
 .app .maplibregl-ctrl-bottom-right { bottom: var(--barra-inf); }
-.maplibregl-ctrl.maplibregl-ctrl-attrib { font: 11px var(--letra), sans-serif; color: var(--tinta); background-color: var(--panel); }
-.maplibregl-ctrl.maplibregl-ctrl-attrib a { color: var(--tinta); }
+/* Con .mapa delante: el estilo de MapLibre se carga después y ganaría. */
+.mapa .maplibregl-ctrl.maplibregl-ctrl-attrib { font: 11px var(--letra), sans-serif; color: var(--tinta); background-color: var(--panel); }
+.mapa .maplibregl-ctrl.maplibregl-ctrl-attrib a { color: var(--tinta); }
+.mapa .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button { background: none; }
+.maplibregl-ctrl-attrib-button::before { content: 'i'; display: grid; place-items: center; width: 16px; height: 16px; margin: 4px; border-radius: 50%; font: 700 11px/1 var(--letra), sans-serif; color: var(--panel); background: var(--tinta); }
 
 /* Tarjeta flotante: la posición es lo primero que se mira y se dicta por radio. */
 .superior { position: absolute; z-index: 3; top: calc(env(safe-area-inset-top) + 8px); left: 8px; right: 8px; display: grid; gap: 8px; pointer-events: none; }

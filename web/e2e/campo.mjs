@@ -307,10 +307,11 @@ const scenarios = {
       await p.btn('Guardar').click();
       await p.locator('.foto img').waitFor();
       await p.shut();
-      await p.more('Ajustes');
-      await p.getByText('Esta versión no usa servidor').waitFor();
-      assert.equal(await p.btn('Ingresar al servidor del equipo').count(), 0);
+      // Sin ingresar a un servidor trabaja sola; conectada a uno se prueba en «cordadas».
+      await p.more('Equipo');
+      await p.getByText('Lo que registras está solo en este teléfono').waitFor();
       await p.shut();
+      await p.locator('.barra').getByText('Solo en este teléfono').waitFor();
       await p.more('Mapas sin señal');
       await p.saveZone('Zona Sitio');
       assert.ok(await cached('elevation-tiles-prod') > 20, 'relieve guardado');
@@ -541,6 +542,9 @@ const scenarios = {
       await p.getByRole('radio', { name: new RegExp(`^${t.name} ?${t.hint.slice(0, 6)}`) }).click();
       await p.shut();
       assert.equal(await p.locator('.barra').evaluate((e) => getComputedStyle(e).backgroundColor), `rgb(${[1, 3, 5].map((i) => parseInt(t.ui.panel.slice(i, i + 2), 16)).join(', ')})`, t.name);
+      // Los créditos del mapa son una obligación de licencia: se leen en cualquier tema.
+      const [ink, link, paper] = await p.locator('.maplibregl-ctrl-attrib').evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e.querySelector('a')).color, getComputedStyle(e).backgroundColor].map((c) => `#${c.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`));
+      for (const c of [ink, link]) assert.ok(contrast(c, paper) >= 4.5, `${t.name}: créditos ${c} sobre ${paper}`);
       seen.add(await shot());
       await p.shot(`43-tema-${t.id}`);
     }
