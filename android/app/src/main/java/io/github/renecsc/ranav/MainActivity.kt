@@ -103,6 +103,24 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (BuildConfig.DEBUG) { // DIAGNOSTICO TEMPORAL
+            val h = android.os.Handler(mainLooper); val hilo = mainLooper.thread
+            thread(isDaemon = true) {
+                val t0 = System.nanoTime(); val ms = { (System.nanoTime() - t0) / 1_000_000 }
+                while (ms() < 25_000) {
+                    val listo = AtomicBoolean(); val a = ms(); h.post { listo.set(true) }
+                    val pilas = LinkedHashMap<String, Int>()
+                    while (!listo.get()) {
+                        Thread.sleep(100)
+                        val e = hilo.stackTrace.filterNot { it.className.startsWith("android.os.") || it.className.startsWith("com.android.internal.os") || it.className.startsWith("java.lang.reflect") || it.className == "android.app.ActivityThread" }
+                        val k = e.take(5).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName } + " … " + e.takeLast(2).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }
+                        pilas[k] = (pilas[k] ?: 0) + 1
+                    }
+                    if (ms() - a > 400) android.util.Log.i("RAnavDiag", "bloqueo desde $a de ${ms() - a} ms :: " + pilas.entries.sortedByDescending { it.value }.take(4).joinToString(" ## ") { "${it.value}x ${it.key}" })
+                    Thread.sleep(50)
+                }
+            }
+        }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         web = WebView(this)
         val marco = FrameLayout(this).apply { setBackgroundResource(R.color.fondo); addView(web) }
@@ -157,7 +175,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = evento("ranav-atras", JSONObject())
         })
-        web.loadUrl("https://$HOST/index.html")
+        web.loadUrl(if (BuildConfig.DEBUG && intent.hasExtra("blanco")) "about:blank" else "https://$HOST/index.html")
     }
 
     override fun onStart() {

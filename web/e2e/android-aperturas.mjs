@@ -12,12 +12,12 @@ for (let i = 1; i <= 8; i++) {
   adb('install', '-g', process.argv[2]);
   sh('logcat -c');
   const load = sh('cat /proc/loadavg');
-  const muestreo = i % 2 === 0;
-  const start = sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity${muestreo ? ` & for t in 1 2 3 4 5; do sleep 1; p=$(pidof ${PKG}) && debuggerd -j $p 2>/dev/null | grep -A22 '"main" prio' | grep ' at ' | head -14; echo "--- $t"; done; wait` : ''}`);
+  const blanco = i % 2 === 0;
+  const start = sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity${blanco ? ' --es blanco si' : ''}`);
   await wait(12_000);
   const skipped = sh(`logcat -d --pid=$(pidof ${PKG} || echo 1) | grep -oE 'Skipped [0-9]+ frames' || true`).split('\n').join(', ');
   const anr = sh(`logcat -b events -d | grep am_anr | grep ${PKG} || true`);
-  console.log(`== ${i} carga ${load} | ${/TotalTime: \d+/.exec(start)?.[0]} | ${skipped || 'sin saltos'} | vive ${!!sh(`pidof ${PKG} || true`)} ${anr}`);
-  if (muestreo) console.log(start.split('\n').filter((l) => /^\s+at |^---/.test(l)).join('\n'));
+  console.log(`== ${i} ${blanco ? 'BLANCO' : 'RANAV'} carga ${load} | ${/TotalTime: \d+/.exec(start)?.[0]} | ${skipped || 'sin saltos'} | vive ${!!sh(`pidof ${PKG} || true`)} ${anr}`);
+  console.log(sh('logcat -d -s RAnavDiag:I').split('\n').filter((l) => l.includes('bloqueo')).map((l) => `${blanco ? 'BLANCO' : 'RANAV '} ${l.slice(l.indexOf('bloqueo'))}`).join('\n'));
   if (anr) { console.log(sh(`logcat -d | grep -A14 'ANR in ${PKG}' || true`)); console.log(hiloPrincipal(PKG)); }
 }
