@@ -1,7 +1,7 @@
 {
-  "codigo": 7,
-  "nombre": "0.7.0",
-  "novedades": "El mapa gira con tu rumbo, queda libre o con el norte fijo. Foto y Marcar solo con icono. Los CSV de Gaia GPS conservan nombre y tramos. Corrige un toque en Actualizar que se perdía.",
-  "bytes": 2871364,
-  "sha256": "201ba21b1c7fc238e5d1ec3d7cb6fddc0f167ba1ca74b68c666fd0cfaec270bf"
+  "codigo": 8,
+  "nombre": "0.8.0",
+  "novedades": "Mapas sin señal con zoom y curvas detalladas, topográfico con leyendas, satélite de fondo, temas de color y letra, y trabajo por cordadas con roles. Grabar gasta menos batería.",
+  "bytes": 3017162,
+  "sha256": "d5a7ad638c15fb24296d13ea5b80165750c0f64040f3e58fde8a285650a21efc"
 }
