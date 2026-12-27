@@ -206,13 +206,8 @@ class MainActivity : ComponentActivity() {
         val ruta = u.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
         val variante = if (BuildConfig.DEBUG) intent.getStringExtra("variante") else null // DIAGNOSTICO TEMPORAL
         if (variante != null && ruta == "index.html") {
-            val js = when (variante) {
-                "sinmapa" -> "const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return /webgl/.test(t)?null:g.call(this,t,...a)};"
-                "dpr1" -> "Object.defineProperty(window,'devicePixelRatio',{get:()=>1});"
-                else -> ""
-            }
-            val medir = "const T=performance.now();const P=WebGL2RenderingContext.prototype;for(const n of ['linkProgram','getProgramParameter','drawElements','texImage2D','texSubImage2D','bufferData']){const f=P[n];let c=0,s=0;P[n]=function(...a){const t=performance.now();const r=f.apply(this,a);c++;s+=performance.now()-t;(window.__gl??={})[n]=[c,Math.round(s)];return r}}setTimeout(()=>console.log('RAnavGL '+JSON.stringify(window.__gl??null)+' lienzos '+[...document.querySelectorAll('canvas')].map(c=>c.width+'x'+c.height)+' dpr '+devicePixelRatio+' hoja '+(document.querySelector('.panel:not([hidden]) h2')?.textContent??'')),11000);"
-            val html = assets.open("www/index.html").readBytes().decodeToString().replace("<head>", "<head><script>$js$medir</script>")
+            val html = if (variante == "simple") "<!doctype html><meta name=viewport content='width=device-width'><body style='font:20px sans-serif;background:#fff;color:#123'><h1>Operaciones</h1><p>Una página mínima con texto.</p><input value=Nombre><button>Crear</button>"
+                else assets.open("www/index.html").readBytes().decodeToString().replace("</head>", (if (variante == "liso") "<style>*,*::before,*::after{box-shadow:none!important;filter:none!important;border-radius:0!important;text-shadow:none!important;animation:none!important;transition:none!important}</style>" else "") + "</head>")
             return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(html.toByteArray()))
         }
         return try {

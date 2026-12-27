@@ -12,7 +12,7 @@ for (let i = 1; i <= 9; i++) {
   adb('install', '-g', process.argv[2]);
   sh('logcat -c');
   const load = sh('cat /proc/loadavg');
-  const variante = ['ranav', 'sinmapa', 'dpr1'][(i + Number(process.env.N ?? 0)) % 3];
+  const variante = ['ranav', 'simple', 'liso'][(i + Number(process.env.N ?? 0)) % 3];
   const start = sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity --es variante ${variante}`);
   await wait(12_000);
   const skipped = sh(`logcat -d --pid=$(pidof ${PKG} || echo 1) | grep -oE 'Skipped [0-9]+ frames' || true`).split('\n').join(', ');

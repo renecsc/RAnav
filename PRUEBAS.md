@@ -133,6 +133,14 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
 
 - **Sitio:** `docs/` se sirvió como lo hace GitHub Pages, bajo `/RAnav/` y sin nada más. Abrió sin clave, recibió relieve y OpenTopoMap reales, guardó la zona y, sin conexión, reabrió, marcó un punto con la misma altitud y exportó en los cinco formatos. También descargó la capa satelital y la mostró sin conexión con una búsqueda encima.
 - **Docker:** la imagen se construyó desde cero, inició, generó su clave y siguió operando tras un reinicio. No se probó con Caddy ni un dominio real.
+- **Arch Linux:** `arch/probar.sh` instala el paquete en un Arch recién creado, con systemd real, y comprueba:
+  - el servidor corre con su propia cuenta y la clave solo la ve root;
+  - vuelve solo y con los datos tras matarlo y tras reiniciar el sistema, e impide que el computador se suspenda;
+  - las copias se hacen con el servidor en uso, salen íntegras y se borran solo las más viejas;
+  - `ranav estado` no confunde otro sitio con RAnav y exige un certificado válido;
+  - actualizar el paquete conserva los datos y la configuración.
+
+  Tailscale se reemplaza por un doble, porque el real exige una cuenta. **La publicación por Tailscale y Starlink todavía no se ha probado.**
 - **Preparación para Fly.io:** la imagen de la 0.8.0 se construyó desde cero y se probó como la usa ese servicio: disco a nombre de root, 256 MB de memoria y poco espacio. Arrancó sin privilegios, siguió guardando datos del equipo cuando dejó de guardar mapas y los conservó tras un reinicio. **No se ha instalado todavía en Fly.io.**
 
 ## ¿Detectan errores estas pruebas?
