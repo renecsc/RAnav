@@ -17,14 +17,18 @@ use tokio::sync::Semaphore;
 const MAX_AGE: Duration = Duration::from_secs(90 * 86_400);
 const OFFLINE_PAUSE: Duration = Duration::from_secs(30);
 const MAX_TILE: usize = 4 << 20;
+/// Las teselas vectoriales cambian de dirección con cada edición.
+const TEMPLATE_AGE: Duration = Duration::from_secs(12 * 3600);
+const VECTOR: &str = "application/vnd.mapbox-vector-tile";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Source {
     pub id: String,
     pub name: String,
-    /// dem | raster
+    /// dem | raster | vector
     #[serde(default = "raster")]
     pub kind: String,
+    /// Plantilla con {z}/{x}/{y}, o un TileJSON que la entrega.
     #[serde(skip_serializing, default)]
     pub url: String,
     #[serde(default)]
@@ -64,6 +68,7 @@ pub struct Tiles {
     http: reqwest::Client,
     slots: Semaphore,
     offline_until: Mutex<HashMap<String, Instant>>,
+    templates: Mutex<HashMap<String, (String, Instant)>>,
 }
 
 pub enum Tile {
@@ -79,6 +84,15 @@ fn mime(b: &[u8]) -> Option<&'static str> {
         [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
         _ => None,
     }
+}
+
+/// Tipo del contenido, o None si la fuente entregó otra cosa (una página de error, por ejemplo).
+fn valid(kind: &str, b: &[u8]) -> Option<&'static str> {
+    if kind != "vector" {
+        return mime(b);
+    }
+    // Una tesela vectorial es una serie de capas (campo 3, 0x1A). Vacía es válida: ahí no hay nada que dibujar.
+    matches!(b.first(), None | Some(0x1A)).then_some(VECTOR)
 }
 
 impl Tiles {
@@ -108,6 +122,7 @@ impl Tiles {
                 .build()?,
             slots: Semaphore::new(8),
             offline_until: Mutex::default(),
+            templates: Mutex::default(),
         };
         t.scan();
         Ok(t)
@@ -168,7 +183,7 @@ impl Tiles {
             return Ok(Tile::Missing);
         }
         let path = self.dir.join("teselas").join(&src.id).join(z.to_string()).join(x.to_string()).join(y.to_string());
-        let cached = tokio::fs::read(&path).await.ok().and_then(|b| mime(&b).map(|m| (b, m)));
+        let cached = tokio::fs::read(&path).await.ok().and_then(|b| valid(&src.kind, &b).map(|m| (b, m)));
         let fresh = std::fs::metadata(&path).and_then(|m| m.modified()).is_ok_and(|t| SystemTime::now().duration_since(t).is_ok_and(|a| a < MAX_AGE));
         if let (Some((b, m)), true) = (&cached, fresh) {
             return Ok(Tile::Found(b.clone(), m));
@@ -194,14 +209,22 @@ impl Tiles {
 
     async fn fetch(&self, s: &Source, z: u8, x: u32, y: u32) -> Result<Option<(Vec<u8>, &'static str)>> {
         let _slot = self.slots.acquire().await?;
-        let url = s.url.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string());
-        let r = match self.http.get(url).send().await {
+        let fill = |t: &str| t.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string());
+        let sent = async {
+            let r = self.http.get(fill(&self.template(s, false).await?)).send().await?;
+            // La edición guardada ya no existe: se pide la vigente.
+            if r.status() == 404 && !s.url.contains("{z}") {
+                return Ok(self.http.get(fill(&self.template(s, true).await?)).send().await?);
+            }
+            anyhow::Ok(r)
+        };
+        let r = match sent.await {
             Ok(r) => r,
             Err(e) => {
                 // Sin internet cada tesela tardaría segundos en fallar: se deja de
                 // insistir un momento para que el mapa responda con lo que hay.
                 self.offline_until.lock().unwrap().insert(s.id.clone(), Instant::now() + OFFLINE_PAUSE);
-                return Err(e.into());
+                return Err(e);
             }
         };
         if matches!(r.status().as_u16(), 404 | 204) {
@@ -212,8 +235,28 @@ impl Tiles {
             bail!("tesela demasiado grande");
         }
         let b = r.bytes().await?;
-        let m = mime(&b).context("la fuente no devolvió una imagen")?;
+        let m = valid(&s.kind, &b).context("la fuente no devolvió una tesela")?;
         Ok(Some((b.to_vec(), m)))
+    }
+
+    /// Dirección de las teselas de una fuente.
+    async fn template(&self, s: &Source, renew: bool) -> Result<String> {
+        #[derive(Deserialize)]
+        struct TileJson {
+            tiles: Vec<String>,
+        }
+        if s.url.contains("{z}") {
+            return Ok(s.url.clone());
+        }
+        if let Some((t, at)) = self.templates.lock().unwrap().get(&s.id) {
+            if !renew && at.elapsed() < TEMPLATE_AGE {
+                return Ok(t.clone());
+            }
+        }
+        let b = self.http.get(&s.url).send().await?.error_for_status()?.bytes().await?;
+        let t = serde_json::from_slice::<TileJson>(&b)?.tiles.into_iter().find(|t| t.starts_with("http") && t.contains("{z}")).context("TileJSON sin teselas")?;
+        self.templates.lock().unwrap().insert(s.id.clone(), (t.clone(), Instant::now()));
+        Ok(t)
     }
 
     /// Valida un MBTiles recién subido y lo publica.

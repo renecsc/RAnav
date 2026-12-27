@@ -3,10 +3,13 @@
  * En un sitio estático (GitHub Pages) cada teléfono trabaja por su cuenta y pide los
  * mapas directo a sus fuentes; vite.config.ts entrega entonces ese listado.
  */
+import capas from '../../crates/server/src/capas.json';
 import type { MapSource } from './types';
 
 declare const __CAPAS__: (MapSource & { url: string })[];
 export const SITE_SOURCES = __CAPAS__;
+/** Fuentes que trae la app, con sus créditos, también cuando los mapas pasan por el servidor. */
+export const BUILTIN = capas as MapSource[];
 export const SOLO = SITE_SOURCES.length > 0;
 
 /** Plantilla {z}/{x}/{y} de una fuente. */

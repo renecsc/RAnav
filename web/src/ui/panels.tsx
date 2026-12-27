@@ -8,9 +8,10 @@ import { checkUpdate, installUpdate, megas, update, updateError, updateProgress,
 import { nativo } from '../nativo';
 import { recording } from '../sensors';
 import { SOLO } from '../site';
+import { fontOf, themeOf } from '../temas';
 import { login, logout, session, syncText } from '../sync';
 import type { Entity, Kind, Operation } from '../types';
-import { Choice, Delete, Row, Select, Sheet, Text, Toggle } from './bits';
+import { Choice, Delete, Field, Row, Select, Sheet, Text, Toggle } from './bits';
 import { KIND, subtitle } from './detail';
 
 const open = (p: Panel) => () => { panel.value = p; };
@@ -120,16 +121,20 @@ export function Ops() {
 
 export function Layers() {
   const s = settings.value;
-  const rasters = mapSources.value.filter((m) => m.kind === 'raster');
+  const rasters = mapSources.value.filter((m) => m.kind === 'raster' && m.id !== 'satelite');
+  const own = s.base === 'relieve';
   const charts = ofKind('overlay');
   return (
     <Sheet title="Capas">
       <div class="bases" role="radiogroup" aria-label="Mapa base">
-        {[['relieve', 'Topográfico RAnav', 'Relieve y curvas de nivel propias'], ...rasters.map((m) => [m.id, m.name, m.note ? m.note : m.bulk ? 'Mapa del equipo' : 'Necesita señal la primera vez'])].map(([id, n, d]) => (
-          <button type="button" role="radio" key={id} aria-checked={s.base === id} onClick={() => setting({ base: id, contours: id === 'relieve' || id === 'satelite' })}><b>{n}</b><small>{d}</small></button>
+        {[['relieve', 'Topográfico RAnav', 'Curvas de nivel, relieve y leyendas de OpenStreetMap. Funciona sin señal'], ...rasters.map((m) => [m.id, m.name, m.note ? m.note : m.bulk ? 'Mapa del equipo' : 'Solo con señal'])].map(([id, n, d]) => (
+          <button type="button" role="radio" key={id} aria-checked={s.base === id} onClick={() => setting({ base: id, contours: id === 'relieve' })}><b>{n}</b><small>{d}</small></button>
         ))}
       </div>
-      <Toggle label="Curvas de nivel" hint="Calculadas desde el modelo de elevación (30 m de resolución)" value={s.contours} onChange={(contours) => setting({ contours })} />
+      {mapSources.value.some((m) => m.id === 'satelite') && <Toggle label="Satélite de fondo" hint="Detrás de las curvas y las leyendas. Sentinel-2 de 2025, 10 m por píxel" value={own && s.sat} onChange={(sat) => setting({ sat, base: 'relieve', contours: own ? s.contours : true })} />}
+      {own && s.sat && <Field label={`Intensidad del satélite: ${Math.round(s.satOpacity * 100)}%`}><input type="range" min={0.2} max={1} step={0.05} value={s.satOpacity} onInput={(e) => setting({ satOpacity: Number(e.currentTarget.value) })} /></Field>}
+      {own && <Toggle label="Leyendas y caminos" hint="Nombres, senderos, ríos y cumbres" value={s.labels} onChange={(labels) => setting({ labels })} />}
+      <Toggle label="Curvas de nivel" hint="Más juntas al acercarte. Calculadas con un punto de altura cada 30 m" value={s.contours} onChange={(contours) => setting({ contours })} />
       <Toggle label="Cuadrícula UTM" value={s.grid} onChange={(grid) => setting({ grid })} />
       {s.grid && <Choice label="Datum de la cuadrícula" value={s.gridDatum} options={[['wgs84', 'WGS84'], ['psad56', 'PSAD56'], ['sad69', 'SAD69']]} onChange={(gridDatum) => setting({ gridDatum })} />}
       {charts.length > 0 && <h3>Cartas calibradas</h3>}
@@ -183,7 +188,7 @@ export const Settings = () => {
   const s = settings.value;
   return (
     <Sheet title="Ajustes" back={{ t: 'menu' }}>
-      <Choice label="Pantalla" value={s.theme} options={[['sol', 'Día'], ['noche', 'Noche']]} onChange={(theme) => setting({ theme })} />
+      <Row icon="sol" title="Colores y letra" sub={`${themeOf(s.theme).name} · ${fontOf(s.font)}`} onClick={open({ t: 'look' })} />
       <Select label="Formato de coordenadas" value={s.coord} options={[...COORDS]} onChange={(coord) => setting({ coord })} />
       <Choice label="Orientación del mapa" value={s.orient} options={[['rumbo', 'Gira con mi rumbo'], ['libre', 'Libre'], ['norte', 'Norte fijo arriba']]} onChange={setOrient} />
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />

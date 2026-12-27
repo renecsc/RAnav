@@ -60,6 +60,8 @@ export const freshFix = (maxAge = 30_000) => (fix.value && Date.now() - fix.valu
 export const heading = signal<number | null>(null);
 /** Error declarado por el sensor (solo iOS). */
 export const headingAccuracy = signal<number | null>(null);
+/** El teléfono avisa que la brújula está mal calibrada (solo en la app de Android). */
+export const compassPoor = signal(false);
 export const compassState = signal<'apagada' | 'activa' | 'denegada' | 'sin_sensor'>('apagada');
 const rad = Math.PI / 180;
 let sx = 0, sy = 0, compassOn = false;
@@ -107,6 +109,18 @@ function onOrientation(e: IosEvent) {
 /** iOS exige que el permiso se pida desde un toque del usuario. */
 export async function startCompass() {
   if (compassOn) return;
+  if (nativo?.brujula) {
+    compassOn = true;
+    addEventListener('ranav-rumbo', (e) => {
+      const d = (e as CustomEvent<{ rumbo: number; calidad: number }>).detail;
+      // Android gradúa la calibración de 0 a 3; 0 y 1 no sirven para orientarse.
+      const bad = d.calidad === 0 || d.calidad === 1;
+      if (bad !== compassPoor.value) { compassPoor.value = bad; log(bad ? 'aviso' : 'info', 'brújula', bad ? 'Sin calibrar' : 'Calibrada'); }
+      feed(d.rumbo);
+    });
+    if (!nativo.brujula()) compassState.value = 'sin_sensor';
+    return;
+  }
   const D = globalThis.DeviceOrientationEvent as (typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }) | undefined;
   if (!D) { compassState.value = 'sin_sensor'; return; }
   if (D.requestPermission) {

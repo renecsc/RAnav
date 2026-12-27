@@ -32,6 +32,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -164,6 +165,16 @@ class MainActivity : ComponentActivity() {
         // Tras un reinicio o un cierre del sistema, al abrir la app se sigue grabando.
         Registro.activo(this)?.let { if (tiene(ACCESS_FINE_LOCATION)) runCatching { GrabadorService.iniciar(this, it) } }
     }
+
+    private val brujula by lazy { Brujula(this) { r, c -> evento("ranav-rumbo", JSONObject().put("rumbo", Math.round(r * 10) / 10.0).put("calidad", c)) } }
+    private var conBrujula = false
+    fun brujula(): Boolean {
+        if (brujula.hay) runOnUiThread { conBrujula = true; if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) brujula.medir() }
+        return brujula.hay
+    }
+    // Con la app oculta no se mide: el sensor gasta batería y el recorrido no lo usa.
+    override fun onResume() { super.onResume(); if (conBrujula) brujula.medir() }
+    override fun onPause() { if (conBrujula) brujula.parar(); super.onPause() }
 
     override fun onDestroy() {
         web.destroy()

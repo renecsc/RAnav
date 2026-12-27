@@ -2,6 +2,7 @@ import { computed, effect, signal } from '@preact/signals';
 import { formatAll, norths } from './core';
 import * as db from './db';
 import { log } from './log';
+import { applyTheme } from './temas';
 import type { Entity, Kind, MapSource, Pattern, Payload, Pos } from './types';
 
 // ---------- Ajustes del dispositivo ----------
@@ -10,21 +11,29 @@ export type NorthRef = 'magnetico' | 'verdadero' | 'cuadricula';
 /** El mapa gira con el teléfono, queda con el norte arriba o se deja como lo ponga la mano. */
 export type Orient = 'rumbo' | 'norte' | 'libre';
 export interface Settings {
-  coord: string; north: NorthRef; mils: boolean; theme: 'sol' | 'noche'; base: string; contours: boolean;
+  coord: string; north: NorthRef; mils: boolean; theme: string; font: string; base: string; contours: boolean;
   grid: boolean; gridDatum: 'wgs84' | 'psad56' | 'sad69'; overlays: Record<string, number>; name: string; local: boolean;
   orient: Orient;
+  /** Nombres, caminos y agua de OpenStreetMap sobre el topográfico propio. */
+  labels: boolean;
+  /** Imagen satelital detrás de las curvas y las leyendas, y cuánto se nota. */
+  sat: boolean; satOpacity: number;
 }
 const DEFAULTS: Settings = {
-  coord: 'utm', north: 'magnetico', mils: false, theme: 'sol', base: 'relieve', contours: true,
+  coord: 'utm', north: 'magnetico', mils: false, theme: 'dia', font: 'B612', base: 'relieve', contours: true,
   grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false, orient: 'rumbo',
+  labels: true, sat: false, satOpacity: 1,
 };
 export const settings = signal<Settings>(DEFAULTS);
 db.keep('ajustes', settings, (v) => {
   const { rotate, ...s } = v as Partial<Settings> & { rotate?: boolean }; // así se guardó por unas horas en la web
+  // Hasta la 0.7.0 el satélite era un mapa aparte y había dos temas.
+  if (s.base === 'satelite') Object.assign(s, { base: 'relieve', sat: true });
+  if (s.theme === 'sol') s.theme = 'dia';
   return { ...DEFAULTS, ...(rotate === false ? { orient: 'norte' as const } : {}), ...s };
 });
 export const setting = (p: Partial<Settings>) => { settings.value = { ...settings.value, ...p }; };
-effect(() => { document.documentElement.dataset.theme = settings.value.theme; });
+effect(() => applyTheme(settings.value.theme, settings.value.font));
 
 // ---------- Datos de la operación ----------
 
@@ -94,7 +103,7 @@ export async function remove(id: string) {
 export type Panel =
   | { t: 'menu' } | { t: 'ops' } | { t: 'list' } | { t: 'detail'; id: string } | { t: 'search'; id?: string; pattern?: Pattern }
   | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'offline' } | { t: 'chart' }
-  | { t: 'settings' } | { t: 'layers' } | { t: 'login' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
+  | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
 export const panel = signal<Panel | null>(null);
 /** Capa del mapa del tiempo, si está abierto. */
 export const weather = signal<'lluvia' | 'viento' | 'nubes' | null>(null);

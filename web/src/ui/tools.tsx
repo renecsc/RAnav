@@ -3,7 +3,7 @@ import { intersect, norths, project } from '../core';
 import { elevation } from '../elevation';
 import { Icon } from '../icons';
 import { goTo, pickPoint, view } from '../map';
-import { compassState, fix, headingAccuracy, startCompass, trueHeading } from '../sensors';
+import { compassPoor, compassState, fix, headingAccuracy, startCompass, trueHeading } from '../sensors';
 import { bearingText, dist, fmtCoord, fromTrue, msg, NORTH_NAME, num, probe, setting, settings, toTrue, type NorthRef } from '../state';
 import type { Pos } from '../types';
 import { Bearing, Choice, CoordInput, CoordTable, Facts, Num, PosPicker, Sheet, Text, Warn } from './bits';
@@ -45,6 +45,7 @@ export function Compass() {
         apagada: 'El sensor está apagado.', denegada: 'El navegador bloqueó los sensores de movimiento. Permítelos en los ajustes del sitio.', sin_sensor: 'Este equipo no entrega lectura de brújula. Las conversiones de abajo funcionan igual.',
       }[compassState.value]}{compassState.value === 'denegada' || compassState.value === 'apagada' ? <button type="button" onClick={() => void startCompass()}>Activar brújula</button> : null}</p>}
       {(headingAccuracy.value ?? 0) > 20 && <Warn list={[`Sensor descalibrado (± ${Math.round(headingAccuracy.value!)}°): mueve el teléfono dibujando un 8`]} />}
+      {compassPoor.value && <Warn list={['Sensor descalibrado: mueve el teléfono dibujando un 8 y aléjate de metales']} />}
       <p class="nota">Aléjate de radios, vehículos y objetos metálicos. Contrasta siempre con una brújula de mano.</p>
       <Choice label="Mostrar rumbos con norte" value={north} options={NORTHS} onChange={(v: NorthRef) => setting({ north: v })} />
       <Choice label="Unidad" value={settings.value.mils ? 'm' : 'g'} options={[['g', 'Grados'], ['m', 'Milésimas (6400)']]} onChange={(v) => setting({ mils: v === 'm' })} />

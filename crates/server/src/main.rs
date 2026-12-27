@@ -24,7 +24,7 @@ fn team_key(data: &Path) -> Result<String> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opt, 0o600);
     std::io::Write::write_all(&mut opt.open(&file)?, k.as_bytes())?;
-    println!("Clave del equipo generada: {k}\n(guardada en {})", file.display());
+    println!("Clave de administración generada: {k}\n(guardada en {})", file.display());
     Ok(k)
 }
 

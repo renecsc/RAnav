@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { calibrate, exportAs, importFile, parseCoord, type Calibration } from '../core';
 import * as db from '../db';
 import { CAN_SHARE, download, shareFile, toFile } from '../files';
 import { log } from '../log';
 import { Icon } from '../icons';
-import { fit, mapBounds, pointsOf, view } from '../map';
-import { fmtCoord, items, mapSources, msg, num, operation, opId, panel, put, setting, settings, toast } from '../state';
-import { tileAt } from '../site';
-import { fetchBlob, session, uploadMap } from '../sync';
+import { fit, pointsOf } from '../map';
+import { fmtCoord, items, msg, num, operation, opId, panel, put, setting, settings, toast } from '../state';
+import { fetchBlob, uploadMap } from '../sync';
 import type { ControlPoint } from '../types';
-import { Choice, Facts, Field, Select, Sheet, Text, Warn } from './bits';
+import { Choice, Facts, Field, Sheet, Text, Warn } from './bits';
 import { KIND } from './detail';
 import { shrink } from './photo';
 
@@ -88,92 +87,7 @@ export function ExportImport() {
 
 // ---------- Mapas sin señal ----------
 
-function tilesIn([w, s, e, n]: number[], z: number) {
-  const k = 2 ** z;
-  const y = (lat: number) => { const v = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + v) / (1 - v)) / (4 * Math.PI)) * k; };
-  const c = (v: number) => Math.min(k - 1, Math.max(0, Math.floor(v)));
-  return { x0: c(((w + 180) / 360) * k), x1: c(((e + 180) / 360) * k), y0: c(y(n)), y1: c(y(s)) };
-}
-const AVG_KB: Record<string, number> = { dem: 90, raster: 35 };
-const MAX_TILES = 20_000;
-
-export function Offline() {
-  const list = mapSources.value.filter((m) => m.bulk);
-  const [id, setId] = useState(list[0]?.id ?? '');
-  const src = list.find((m) => m.id === id) ?? list[0];
-  const [z, setZ] = useState(15);
-  const [prog, setProg] = useState<{ done: number; total: number; fail: number } | null>(null);
-  const [usage, setUsage] = useState<{ used: number; quota: number; persisted: boolean } | null>(null);
-  const abort = useRef<AbortController | null>(null);
-  void view.value; // se recalcula al mover el mapa
-  const refresh = async () => {
-    const q = await navigator.storage?.estimate?.();
-    if (q) setUsage({ used: q.usage ?? 0, quota: q.quota ?? 0, persisted: await navigator.storage.persisted() });
-  };
-  useEffect(() => { void refresh(); return () => abort.current?.abort(); }, []);
-  const top = src ? Math.min(src.kind === 'dem' ? src.maxzoom : z, src.maxzoom) : 0;
-  const b = mapBounds();
-  // Un marco más amplio evita bordes vacíos: las curvas usan teselas vecinas.
-  const pad = [(b[2] - b[0]) * 0.1, (b[3] - b[1]) * 0.1];
-  const area = [b[0] - pad[0], b[1] - pad[1], b[2] + pad[0], b[3] + pad[1]];
-  let total = 0;
-  if (src) for (let k = Math.max(src.minzoom, 5); k <= top; k++) { const t = tilesIn(area, k); total += (t.x1 - t.x0 + 1) * (t.y1 - t.y0 + 1); }
-
-  const start = async () => {
-    if (!src) return;
-    await navigator.storage?.persist?.();
-    const cache = await caches.open('ranav-teselas');
-    const jobs: string[] = [];
-    for (let k = Math.max(src.minzoom, 5); k <= top; k++) {
-      const t = tilesIn(area, k);
-      for (let x = t.x0; x <= t.x1; x++) for (let y = t.y0; y <= t.y1; y++) jobs.push(tileAt(src.id, k, x, y));
-    }
-    const ac = (abort.current = new AbortController());
-    let done = 0, fail = 0, next = 0;
-    setProg({ done, total: jobs.length, fail });
-    const worker = async () => {
-      while (next < jobs.length && !ac.signal.aborted) {
-        const u = jobs[next++];
-        try {
-          if (!(await cache.match(u))) {
-            const r = await fetch(u, { signal: ac.signal });
-            if (r.ok) await cache.put(u, r); else if (r.status !== 404) fail++;
-          }
-        } catch { if (!ac.signal.aborted) fail++; }
-        if (++done % 10 === 0 || done === jobs.length) setProg({ done, total: jobs.length, fail });
-      }
-    };
-    await Promise.all(Array.from({ length: 6 }, worker));
-    await refresh();
-    log(fail ? 'aviso' : 'info', 'mapa', `Descarga de zona ${src.id}: ${done} de ${jobs.length} teselas, ${fail} con error${ac.signal.aborted ? ', detenida' : ''}`);
-    if (ac.signal.aborted) return;
-    setProg(null);
-    toast(fail ? `Faltaron ${fail} teselas: repite la descarga con mejor señal` : 'Zona guardada en el teléfono', fail ? 'error' : 'info');
-  };
-  return (
-    <Sheet title="Mapas sin señal" back={{ t: 'menu' }}>
-      <p class="nota">Encuadra la zona en el mapa y descárgala antes de salir. Lo que ya viste también queda guardado.</p>
-      {!src ? <p class="nota">Ingresa al servidor del equipo para descargar mapas.</p> : <>
-        <Select label="Mapa" value={src.id} options={list.map((m) => [m.id, m.kind === 'dem' ? 'Topográfico RAnav (relieve y curvas)' : m.name] as const)} onChange={setId} />
-        {src.kind !== 'dem' && <Field label={`Detalle: nivel ${top}`}><input type="range" min={10} max={src.maxzoom} value={z} onInput={(e) => setZ(Number(e.currentTarget.value))} /></Field>}
-        <Facts rows={[['Teselas en este encuadre', num(total)], ['Tamaño aproximado', `${num((total * AVG_KB[src.kind]) / 1000, 1)} MB`]]} />
-        {total > MAX_TILES && <Warn list={['El encuadre es muy grande: acerca el mapa o baja el detalle']} />}
-        {prog ? <div class="progreso"><progress max={prog.total} value={prog.done} /><p>{num(prog.done)} de {num(prog.total)}{prog.fail ? ` · ${prog.fail} con error` : ''}</p>
-          <button type="button" onClick={() => { abort.current?.abort(); setProg(null); }}>Detener</button></div>
-          : <button type="button" class="principal" disabled={total > MAX_TILES} onClick={() => void start()}>Descargar esta zona</button>}
-      </>}
-      <p class="nota">OpenTopoMap y OpenStreetMap no permiten descargas masivas: de ellos solo queda lo que navegues con señal.</p>
-      {session.value && <>
-        <h3>Agregar un mapa al servidor</h3>
-        <p class="nota">Archivo MBTiles de imágenes, por ejemplo exportado desde QGIS. Quedará disponible para todo el equipo.</p>
-        <UploadMap />
-      </>}
-      {usage && <Facts rows={[['Espacio usado', `${num(usage.used / 1e6)} MB de ${num(usage.quota / 1e9, 1)} GB`], ['Almacenamiento protegido', usage.persisted ? 'Sí' : 'No: instala la app en la pantalla de inicio']]} />}
-    </Sheet>
-  );
-}
-
-function UploadMap() {
+export function UploadMap() {
   const [busy, setBusy] = useState(false);
   return <button type="button" disabled={busy} onClick={() => pickFiles('.mbtiles', (f) => void (async () => {
     if (!f[0]) return;

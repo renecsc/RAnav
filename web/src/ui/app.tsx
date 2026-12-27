@@ -4,7 +4,7 @@ import { area, leg, stats } from '../core';
 import { closeMap, startWeather } from '../clima';
 import { Icon } from '../icons';
 import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, orient, refreshTiles, setOrient, view } from '../map';
-import { compassState, fix, freshFix, gpsError, heading, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
+import { compassPoor, compassState, fix, freshFix, gpsError, heading, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
 import {
   areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
 } from '../state';
@@ -13,7 +13,10 @@ import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Weather, WeatherBar } from './clima';
 import { Detail, navigate } from './detail';
-import { ChartForm, ExportImport, Offline } from './io';
+import { ChartForm, ExportImport } from './io';
+import { AreaPicker, DownloadChip, Offline } from './zonas';
+import { picking } from '../zonas';
+import { Appearance } from './apariencia';
 import { Logs } from './logs';
 import { Layers, List, Login, Menu, Ops, Settings } from './panels';
 import { PhotoForm, quickMark, takePhoto } from './photo';
@@ -39,6 +42,7 @@ export function App() {
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
     addEventListener('ranav-atras', () => {
       if (draw.value) return;
+      if (picking.value) { picking.value = false; panel.value = { t: 'offline' }; return; }
       if (weather.value) closeMap(); else if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else if (clear.value) clear.value = false; else nativo?.minimizar();
     });
   }, []);
@@ -50,10 +54,11 @@ export function App() {
     <div class={`app${p ? ' con-hoja' : ''}${clear.value && !p ? ' despejado' : ''}${recording.value ? ' con-cinta' : ''}`}>
       <div class="mapa" ref={box} />
       <TopBar />
-      {!draw.value && !weather.value && <MapButtons />}
+      {!draw.value && !weather.value && !picking.value && <MapButtons />}
       {(draw.value || (weather.value && weather.value !== 'nubes')) && <Crosshair />}
-      {draw.value ? <DrawBar /> : weather.value ? <WeatherBar /> : <><Probe /><MainActions /></>}
-      {!draw.value && !weather.value && <Tabs />}
+      {picking.value && <AreaPicker />}
+      {picking.value ? null : draw.value ? <DrawBar /> : weather.value ? <WeatherBar /> : <><Probe /><MainActions /></>}
+      {!draw.value && !weather.value && !picking.value && <Tabs />}
       {/* La hoja sigue montada al dibujar: no se pierde lo escrito en el formulario. */}
       <div class="panel" hidden={!!draw.value || !panel.value}><PanelView /></div>
       <Toasts />
@@ -78,6 +83,7 @@ function PanelView() {
     case 'offline': return <Offline />;
     case 'chart': return <ChartForm />;
     case 'settings': return <Settings />;
+    case 'look': return <Appearance />;
     case 'layers': return <Layers />;
     case 'login': return <Login />;
     case 'logs': return <Logs />;
@@ -100,6 +106,7 @@ function TopBar() {
         </div>
       </header>
       {!weather.value && <div class="instrumentos"><ScaleBar /><Tape /></div>}
+      {!weather.value && <div class="avisos-mapa"><DownloadChip />{compassPoor.value && <button type="button" class="aviso-mapa" onClick={() => { panel.value = { t: 'compass' }; }}>Brújula sin calibrar: dibuja un 8</button>}</div>}
     </div>
   );
 }
