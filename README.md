@@ -30,7 +30,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 
 | | Sitio de GitHub | En un computador | Servidor del equipo |
 |---|---|---|---|
-| Qué se necesita | El repositorio | Docker | Cuenta en Fly.io, o servidor propio con dominio |
+| Qué se necesita | El repositorio | Docker | Un computador con Arch Linux, una cuenta en Fly.io o un servidor con dominio |
 | Teléfonos | Sí | No, solo ese computador | Sí |
 | Mapas, brújula, búsquedas, fotos, registros y exportación | Sí | Sí | Sí |
 | Funciona sin señal | Sí | Sí | Sí |
@@ -82,7 +82,28 @@ Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los t
 
 ### Servidor del equipo
 
-Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay dos formas de tenerlo.
+Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay tres formas de tenerlo.
+
+#### En un computador del puesto de mando (Arch Linux)
+
+Los datos quedan en el computador del grupo. Sirve cualquier conexión, también Starlink: no hay que abrir puertos ni tener dominio, porque [Tailscale](https://tailscale.com/docs/features/tailscale-funnel) entrega una dirección `https://` fija. Los teléfonos no necesitan instalarlo.
+
+1. Instala el paquete:
+
+   ```sh
+   git clone https://github.com/renecsc/RAnav.git && cd RAnav/arch
+   makepkg -si
+   ```
+2. Enciéndelo: `sudo ranav iniciar`. Desde ahí parte solo con el computador.
+3. Publícalo: `sudo ranav publicar`. La primera vez muestra enlaces para crear o abrir la cuenta de Tailscale y autorizar la publicación. Al final comprueba, desde internet, que la dirección responda.
+4. Ve la clave de administración con `sudo ranav clave` y entra en esa dirección.
+5. En [el panel de Tailscale](https://login.tailscale.com/admin/machines), abre el menú del computador y elige **Disable key expiry**. Si no, a los 180 días la dirección deja de funcionar hasta volver a iniciar sesión.
+
+`ranav estado` dice si los teléfonos pueden llegar. Cada hora se copia la base de datos en `/var/backups/ranav`. Esa copia está en el mismo disco y no incluye las fotos: respalda `/var/lib/ranav` en otro equipo o en un disco externo.
+
+- **Sin Starlink, o con el computador apagado**, los teléfonos siguen registrando y envían todo cuando vuelve la conexión.
+- **Una cordada sin señal no sincroniza en terreno.** Lo hace al recuperar señal o al volver al alcance del wifi del puesto.
+- El plan Personal de Tailscale es gratuito, para uso no comercial y hasta 6 cuentas. Basta una para el servidor: los rescatistas no necesitan cuenta. Funnel está en fase beta y tiene un límite de velocidad que no se publica.
 
 #### En Fly.io, sin computador
 
