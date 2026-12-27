@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
         val variante = if (BuildConfig.DEBUG) intent.getStringExtra("variante") else null // DIAGNOSTICO TEMPORAL
         if (variante != null && ruta == "index.html") {
             val html = if (variante == "simple") "<!doctype html><meta name=viewport content='width=device-width'><body style='font:20px sans-serif;background:#fff;color:#123'><h1>Operaciones</h1><p>Una página mínima con texto.</p><input value=Nombre><button>Crear</button>"
-                else assets.open("www/index.html").readBytes().decodeToString().replace("</head>", (if (variante == "liso") "<style>*,*::before,*::after{box-shadow:none!important;filter:none!important;border-radius:0!important;text-shadow:none!important;animation:none!important;transition:none!important}</style>" else "") + "</head>")
+                else assets.open("www/index.html").readBytes().decodeToString().replace("</head>", (if (variante == "liso") "<style>*,*::before,*::after{box-shadow:none!important;filter:none!important;border-radius:0!important;text-shadow:none!important;animation:none!important;transition:none!important}</style>" else if (variante == "antes") "<style>:root{--sombra:0 1px 3px rgb(0 0 0 / 0.28), 0 4px 14px rgb(0 0 0 / 0.2)!important}.hoja{box-shadow:0 -3px 18px rgb(0 0 0 / 0.28)!important}</style>" else "") + "</head>")
             return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(html.toByteArray()))
         }
         return try {

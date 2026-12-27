@@ -111,6 +111,6 @@ export function applyTheme(theme: string, font: string) {
   r.dataset.theme = t.id;
   r.style.colorScheme = t.dark ? 'dark' : 'light';
   for (const [k, v] of Object.entries(t.ui)) r.style.setProperty(`--${k}`, v);
-  r.style.setProperty('--sombra', t.dark ? `0 0 0 1px ${t.ui.linea}, 0 4px 14px rgb(0 0 0 / 0.5)` : '0 1px 3px rgb(0 0 0 / 0.28), 0 4px 14px rgb(0 0 0 / 0.2)');
+  r.style.setProperty('--sombra', t.dark ? `0 0 0 1.5px ${t.ui.linea}` : '0 0 0 1.5px rgb(0 0 0 / 0.3)');
   r.style.setProperty('--letra', `'${fontOf(font)}'`);
 }
