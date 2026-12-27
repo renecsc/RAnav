@@ -11,6 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: { n: [1, 2, 3, 4] }
+    env: { N: "${{ matrix.n }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -24,3 +25,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with: { api-level: 36, target: google_apis, arch: x86_64, profile: pixel_6, ram-size: 4096M, cores: 4, disable-animations: true, script: timeout -k 10 700 node web/e2e/android-aperturas.mjs actual.apk }
+      - if: always()
+        run: sudo dmesg | grep -iE "oom|segfault|killed" | tail; find /tmp/android-runner -type f | head -20; sudo chmod -R a+rX /tmp/android-runner
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "volcado-${{ matrix.n }}", path: /tmp/android-runner, if-no-files-found: ignore }
