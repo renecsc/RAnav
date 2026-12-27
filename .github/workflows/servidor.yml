@@ -1,0 +1,62 @@
+name: Servidor del equipo
+# Instala o actualiza el servidor en Fly.io. Solo a mano, desde la pestaña Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      nombre:
+        description: "Nombre del servidor: será https://NOMBRE.fly.dev (minúsculas, números y guiones)"
+        required: true
+      organizacion:
+        description: "Organización de Fly.io"
+        default: personal
+permissions:
+  contents: read
+concurrency: servidor
+jobs:
+  instalar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      APP: ${{ inputs.nombre }}
+      ORG: ${{ inputs.organizacion }}
+    steps:
+      - name: Revisa los datos
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          RANAV_CLAVE: ${{ secrets.RANAV_CLAVE }}
+        run: |
+          mal() { echo "::error::$1"; exit 1; }
+          [ -n "$FLY_API_TOKEN" ] || mal "Falta el secreto FLY_API_TOKEN en Settings → Secrets and variables → Actions"
+          [ "${#RANAV_CLAVE}" -ge 12 ] || mal "Falta el secreto RANAV_CLAVE, o tiene menos de 12 caracteres"
+          [[ "$APP" =~ ^[a-z][a-z0-9-]{2,28}[a-z0-9]$ ]] || mal "El nombre va en minúsculas, con números o guiones, de 4 a 30 caracteres"
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Crea el servidor si no existe
+        env: { FLY_API_TOKEN: "${{ secrets.FLY_API_TOKEN }}" }
+        run: |
+          flyctl status -a "$APP" >/dev/null 2>&1 && { echo "Ya existe: se actualiza"; exit 0; }
+          flyctl apps create "$APP" --org "$ORG" || { echo "::error::No se pudo crear. Si el nombre ya está ocupado, prueba con otro"; exit 1; }
+      - name: Guarda la clave de administración
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          RANAV_CLAVE: ${{ secrets.RANAV_CLAVE }}
+        run: printf 'RANAV_CLAVE=%s\n' "$RANAV_CLAVE" | flyctl secrets import --stage -a "$APP"
+      - name: Instala
+        env: { FLY_API_TOKEN: "${{ secrets.FLY_API_TOKEN }}" }
+        run: flyctl deploy --remote-only --ha=false -a "$APP" # una sola máquina: los datos viven en su disco
+      - name: Comprueba desde afuera
+        env: { RANAV_CLAVE: "${{ secrets.RANAV_CLAVE }}" }
+        run: |
+          for i in $(seq 30); do
+            curl -fsS -m 10 "https://$APP.fly.dev/api/salud" && break
+            [ "$i" = 30 ] && { echo "::error::No responde en https://$APP.fly.dev"; exit 1; }
+            sleep 5
+          done
+          echo
+          node -e '
+            const entrar = (key) => fetch(`https://${process.env.APP}.fly.dev/api/entrar`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Instalación", key }) });
+            (async () => {
+              if (!(await entrar(process.env.RANAV_CLAVE.trim())).ok) throw new Error("la clave de administración no entra");
+              if ((await entrar("esta-no-es-la-clave")).ok) throw new Error("entra con cualquier clave");
+            })().catch((e) => { console.log(`::error::${e.message}`); process.exit(1); });'
+          echo "Servidor listo: https://$APP.fly.dev" >> "$GITHUB_STEP_SUMMARY"

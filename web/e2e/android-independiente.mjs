@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
+import { quienCerro, vigilar } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -25,6 +26,7 @@ function ties() {
 let failed = false;
 const seen = [];
 const look = (where) => { const t = ties(); console.log(`  ${where}: ${t.join(', ') || 'sin dependencias'}`); seen.push(...t.filter((x) => !/ s0\//.test(x)).map((x) => `${where}: ${x}`)); };
+vigilar(PKG);
 const [device] = await _android.devices();
 try {
   try { adb('uninstall', PKG); } catch { /* no estaba */ }
@@ -85,7 +87,8 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e);
-  try { console.error(sh(`logcat -b all -d | grep -E "am_kill|Killing" | grep ${PKG} | tail -5`)); } catch { /* nada */ }
+  // Quién cerró la app, según Android: sin esto una falla no se puede explicar.
+  quienCerro(PKG);
 }
 await device.close().catch(() => {});
 console.log(failed ? 'Con fallas' : 'Todo correcto');

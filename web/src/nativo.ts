@@ -12,6 +12,8 @@ interface Puente {
   compartir(nombre: string, tipo: string, base64: string): void;
   compartirTexto(texto: string): void;
   pantalla(encendida: boolean): void;
+  /** Falso si faltan sensores. Entrega `ranav-rumbo`: { rumbo, calidad }. Falta en versiones antiguas de la app. */
+  brujula?(): boolean;
   minimizar(): void;
   sinRestriccion(): boolean;
   pedirSinRestriccion(): void;

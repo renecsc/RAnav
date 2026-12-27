@@ -1,0 +1,110 @@
+#!/bin/bash
+# Prueba el paquete en un Arch Linux recién instalado, con systemd de verdad. Se ejecuta dentro de él, como root.
+# Tailscale exige una cuenta: aquí lo reemplaza un doble que anota lo que se le pide. Lo demás es real.
+# Uso: probar.sh paquete.pkg.tar.zst      y tras reiniciar:  probar.sh --tras-reinicio
+set -euo pipefail
+A=http://127.0.0.1:8080
+ok() { echo "✓ $*"; }
+no() { echo "✗ $*"; journalctl -u ranav -u ranav-respaldo -u ranav-despierto -n 40 --no-pager || true; exit 1; }
+listo() { for _ in {1..30}; do curl -fsS -m 5 $A/api/salud >/dev/null 2>&1 && return; sleep 1; done; no "el servidor no responde"; }
+entrar() { curl -fsS -m 10 $A/api/entrar -H 'content-type: application/json' -d "{\"name\":\"Prueba\",\"key\":\"$1\",\"token\":true}" | jq -r .token; }
+equipo() { curl -fsS -m 10 $A/api/equipo -H "authorization: Bearer $1"; }
+
+if [ "$1" = --tras-reinicio ]; then
+  listo
+  t=$(entrar "$(cat /var/lib/ranav/clave.txt)")
+  equipo "$t" | jq -e '.cordadas[] | select(.name == "Norte")' >/dev/null || no "se perdió la cordada"
+  systemctl is-active -q ranav-respaldo.timer || no "sin copias automáticas"
+  ok "tras reiniciar el computador parte solo, con la misma clave y los datos"
+  exit 0
+fi
+
+pacman -U --noconfirm "$1" >/dev/null
+systemctl is-enabled -q ranav 2>/dev/null && no "instalar no debe encenderlo sin pedirlo"
+ranav publicar >/dev/null 2>&1 && no "publicó un servidor detenido"
+ranav iniciar
+listo
+[ "$(ps -o user= -p "$(systemctl show -P MainPID ranav)")" = ranav ] || no "corre con otra cuenta"
+[ "$(stat -c '%a %U' /var/lib/ranav/clave.txt)" = "600 ranav" ] || no "la clave es legible por otros: $(stat -c '%a %U' /var/lib/ranav/clave.txt)"
+clave=$(cat /var/lib/ranav/clave.txt)
+journalctl -u ranav --no-pager | grep -qF "$clave" && no "la clave quedó en el diario"
+[ "$(ranav clave | tail -1)" = "$clave" ] || no "ranav clave muestra otra cosa"
+runuser -u nobody -- ranav clave >/dev/null 2>&1 && no "cualquiera ve la clave"
+ok "corre con su propia cuenta y la clave solo la ve root"
+
+curl -fsS $A/ | grep -q '<div id="app"' || curl -fsS $A/ | grep -qi '<title>RAnav' || no "no entrega la interfaz"
+[ "$(curl -s -o /dev/null -w '%{http_code}' $A/api/entrar -H 'content-type: application/json' -d '{"name":"X","key":"clave-equivocada-1"}')" = 401 ] || no "acepta otra clave"
+t=$(entrar "$clave")
+curl -fsS $A/api/equipo/cordadas -H "authorization: Bearer $t" -H 'content-type: application/json' -d '{"name":"Norte"}' >/dev/null
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $t" $A/teselas/leyendas/14/4951/9953)" = 200 ] || no "no trae mapas"
+ok "entrega la interfaz y mapas, y rechaza una clave equivocada"
+
+for _ in {1..10}; do systemd-inhibit --list 2>/dev/null | grep -q RAnav && break; sleep 1; done
+systemd-inhibit --list | grep RAnav | grep -q sleep || no "el computador podría suspenderse"
+ok "impide que el computador se suspenda"
+
+kill -9 "$(systemctl show -P MainPID ranav)"; sleep 3; listo
+equipo "$t" | jq -e '.cordadas[] | select(.name == "Norte")' >/dev/null || no "se perdieron datos al morir el servidor"
+ok "si el servidor muere, vuelve solo con los datos"
+
+ranav respaldar
+copia=$(ls /var/backups/ranav/*.db | tail -1)
+[ "$(sqlite3 "$copia" "SELECT count(*) FROM cordadas WHERE name = 'Norte'")" = 1 ] || no "la copia no trae los datos"
+[ "$(stat -c '%a %U' "$copia")" = "600 root" ] || no "la copia es legible por otros"
+for i in $(seq 80); do touch "/var/backups/ranav/ranav-2020-01-01_0000$i.db"; done
+systemctl start ranav-respaldo.service
+[ "$(ls /var/backups/ranav | wc -l)" = 72 ] && [ -f "$copia" ] || no "no conserva las 72 copias más recientes"
+ok "copia los datos en uso, la copia está íntegra y borra solo las más viejas"
+
+cat > /usr/local/bin/tailscale <<'D'
+#!/bin/bash
+echo "$*" >> /tmp/tailscale.txt
+[ "$1" = status ] && echo '{"BackendState":"Running","Self":{"DNSName":"puesto.prueba.ts.net."}}'
+exit 0
+D
+chmod +x /usr/local/bin/tailscale
+RANAV_ESPERA=1 PATH=/usr/local/bin:$PATH ranav publicar && no "dio por publicada una dirección que no existe"
+RANAV_ESPERA=1 PATH=/usr/local/bin:$PATH ranav publicar >/dev/null 2>&1 || true
+grep -qx 'funnel --bg --yes 8080' /tmp/tailscale.txt || no "no pidió publicar el puerto"
+[ "$(grep -c RANAV_PUBLICA= /etc/ranav.conf)" = 1 ] || no "repite la dirección en /etc/ranav.conf"
+listo
+[ "$(equipo "$t" | jq -r .public)" = https://puesto.prueba.ts.net ] || no "las invitaciones no usan la dirección pública"
+rm /usr/local/bin/tailscale
+/usr/bin/tailscale funnel --help 2>&1 | grep -q -- '--bg' || no "el Tailscale de Arch no tiene --bg"
+/usr/bin/tailscale funnel --help 2>&1 | grep -q -- '--yes' || no "el Tailscale de Arch no tiene --yes"
+ok "publica con Tailscale, no da por bueno lo que no responde, y las invitaciones llevan la dirección pública"
+
+# La comprobación desde internet, contra un sitio real que no es RAnav y contra uno que no existe.
+sed -i 's|^RANAV_PUBLICA=.*|RANAV_PUBLICA=https://example.com|' /etc/ranav.conf
+[[ "$(curl -fsS -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=example.com&type=A' | jq -r '.Answer[0].data')" =~ ^[0-9.]+$ ]] || no "el DNS de internet no entregó una dirección"
+dice=$(ranav estado) || no "ranav estado terminó con error: $dice"
+[[ $dice == *'✗ https://example.com'* ]] || no "confunde otro sitio con RAnav: $dice"
+sed -i 's|^RANAV_PUBLICA=.*|RANAV_PUBLICA=https://puesto.prueba.ts.net|' /etc/ranav.conf
+ok "«ranav estado» distingue un sitio que no es RAnav"
+
+# El caso bueno: HTTPS verdadero con Caddy. Solo se simula lo que respondería el DNS de internet.
+pacman -S --noconfirm caddy >/dev/null
+# Sin skip_install_trust, Caddy se declara de confianza en todo el sistema al partir, y no se probaría el rechazo.
+printf '{\n skip_install_trust\n}\npuesto.prueba.ts.net {\n tls internal\n reverse_proxy 127.0.0.1:8080\n}\n' > /tmp/Caddyfile
+caddy run --config /tmp/Caddyfile --adapter caddyfile >/tmp/caddy.txt 2>&1 &
+raiz=/root/.local/share/caddy/pki/authorities/local/root.crt
+for _ in {1..20}; do [ -s $raiz ] && break; sleep 1; done
+cat > /usr/local/bin/curl <<'D'
+#!/bin/bash
+case "$*" in *cloudflare-dns.com*) echo '{"Answer":[{"type":5,"data":"alias.ts.net."},{"type":1,"data":"127.0.0.1"}]}' ;; *) exec /usr/bin/curl "$@" ;; esac
+D
+chmod +x /usr/local/bin/curl
+for _ in {1..20}; do /usr/bin/curl -fsS --cacert $raiz --resolve puesto.prueba.ts.net:443:127.0.0.1 https://puesto.prueba.ts.net/api/salud >/dev/null 2>&1 && break; sleep 1; done
+trust list | grep -qi caddy && no "el certificado de prueba ya era de confianza: no se probaría el rechazo"
+dice=$(PATH=/usr/local/bin:$PATH ranav estado)
+[[ $dice == *'✗ https://puesto.prueba.ts.net'* ]] || no "aceptó un certificado que no es de confianza: $dice"
+trust anchor --store $raiz
+dice=$(PATH=/usr/local/bin:$PATH ranav estado)
+[[ $dice == *'✓ Los teléfonos llegan por https://puesto.prueba.ts.net'* ]] || no "no reconoce una dirección que sí responde: $dice $(tail -3 /tmp/caddy.txt)"
+rm /usr/local/bin/curl; kill %1
+ok "«ranav estado» reconoce una dirección que responde, y exige un certificado válido"
+
+pacman -U --noconfirm "$1" >/dev/null; systemctl restart ranav; listo
+equipo "$t" | jq -e '.cordadas[] | select(.name == "Norte")' >/dev/null || no "actualizar borró datos"
+grep -q puesto.prueba /etc/ranav.conf || no "actualizar borró la configuración"
+ok "actualizar conserva los datos y la configuración"

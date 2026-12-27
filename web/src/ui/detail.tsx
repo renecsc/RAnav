@@ -5,12 +5,14 @@ import { Icon } from '../icons';
 import { fit, goTo, pickLine, pickPoint, pointsOf, searchGeometry } from '../map';
 import { fix } from '../sensors';
 import {
-  BAD_CHART, areaText, bearingText, CATEGORIES, categoryName, dist, ents, fmtCoord, hours, NORTH_NAME, num, ofKind, panel, patch, patternName, probe, remove, settings, STATUS,
+  assign, BAD_CHART, areaText, bearingText, CATEGORIES, categoryName, dist, ents, fmtCoord, hours, NORTH_NAME, num, ofKind, panel, patch, patternName, probe, remove, settings, STATUS,
   statusName, target, toast, when, type Of,
 } from '../state';
+import { assigns, canEdit, cordadas, ownerName, session } from '../equipo';
 import { nativo } from '../nativo';
 import type { Area, Entity, Kind, Payload, Photo, Pos, Route, Search, Status, Track, Waypoint } from '../types';
-import { Choice, CoordTable, Delete, Facts, Row, Select, Sheet, Text } from './bits';
+import { useContext } from 'preact/hooks';
+import { Choice, CoordTable, Delete, Editing, Facts, ReadOnly, Row, Select, Sheet, Text } from './bits';
 import { PhotoImg, takePhoto } from './photo';
 import { Profile } from './profile';
 import { SearchFacts } from './search';
@@ -62,30 +64,37 @@ const FromMe = ({ p }: { p: Pos }) => {
   return <p class="desde">A <b>{dist(l.distance_m)}</b> de ti, rumbo <b>{bearingText(l.true_bearing, fix.value)}</b> ({NORTH_NAME[settings.value.north]})</p>;
 };
 
+/** El mando siempre ve todo; aquí se elige qué cordada además lo ve y puede cambiarlo. */
+export const OWNERS = (): (readonly [string, string])[] => [['', 'Solo el mando'], ['*', 'Todas las cordadas'], ...cordadas.value.map((c) => [c.id, `${c.code} · ${c.name}`] as const)];
+
 export function Detail({ id }: { id: string }) {
   const e = ents.value.get(id);
   if (!e || e.deleted) return <Sheet title="Elemento eliminado" back={{ t: 'list' }}><p class="nota">Alguien del equipo lo eliminó.</p></Sheet>;
   const k = KIND[e.data.kind];
   const pts = pointsOf(e.data);
+  const mayEdit = canEdit(e);
   return (
-    <Sheet title={e.data.name || k.name} back={{ t: 'list' }}>
+    <Sheet title={e.data.name || k.name} back={{ t: 'list' }}><ReadOnly.Provider value={!mayEdit}>
       {e.error && <p class="error" role="alert">El servidor no lo aceptó: {e.error}</p>}
       <div class="botones">
         {pts.length > 0 && <button type="button" onClick={() => (pts.length === 1 ? goTo(pts[0]) : fit(pts))}><Icon n="centrar" />Ver</button>}
         {(e.data.kind === 'waypoint' || e.data.kind === 'photo') && pts[0] && <button type="button" class="acento" onClick={() => navigate(e.data.name, pts)}><Icon n="ir" />Ir</button>}
         {(e.data.kind === 'waypoint' || e.data.kind === 'photo') && pts[0] && <button type="button" onClick={() => share(e.data.name, pts[0])}><Icon n="compartir" />Enviar</button>}
         {e.data.kind === 'route' && <button type="button" class="acento" onClick={() => navigate(e.data.name, (e.data as Route).points)}><Icon n="ir" />Seguir</button>}
-        {e.data.kind === 'search' && <button type="button" class="acento" onClick={() => { panel.value = { t: 'search', id }; }}><Icon n="editar" />Editar</button>}
+        {e.data.kind === 'search' && mayEdit && <button type="button" class="acento" onClick={() => { panel.value = { t: 'search', id }; }}><Icon n="editar" />Editar</button>}
       </div>
+      {!mayEdit && <p class="nota">Solo lectura: es de {e.cordada === '*' ? 'todas las cordadas' : ownerName(e.cordada).toLowerCase()}.</p>}
       {e.data.kind === 'waypoint' && <WaypointView e={e as Entity<Waypoint>} />}
       {e.data.kind === 'photo' && <PhotoView e={e as Entity<Photo>} />}
       {e.data.kind === 'route' && <RouteView e={e as Entity<Route>} />}
       {e.data.kind === 'track' && <TrackView e={e as Entity<Track>} />}
       {e.data.kind === 'area' && <AreaView e={e as Entity<Area>} />}
       {e.data.kind === 'search' && <SearchView e={e as Entity<Search>} />}
+      {assigns.value && <Select label="Quién lo ve" value={e.cordada ?? ''} options={OWNERS()} onChange={(v) => void assign(e, v)} />}
+      {!assigns.value && session.value && mayEdit && <p class="nota">De {ownerName(e.cordada)}.</p>}
       <p class="nota">Editado {when(e.updated_at)}{e.updated_by ? ` por ${e.updated_by}` : ''}{e.dirty ? ' · por enviar' : ''}</p>
-      <Delete what={k.name} onDelete={async () => { await remove(id); panel.value = { t: 'list' }; }} />
-    </Sheet>
+      <Editing><Delete what={k.name} onDelete={async () => { await remove(id); panel.value = { t: 'list' }; }} /></Editing>
+    </ReadOnly.Provider></Sheet>
   );
 }
 
@@ -106,13 +115,13 @@ function WaypointView({ e }: { e: Entity<Waypoint> }) {
       ...(d.pos.acc ? [['Exactitud del GPS', `± ${d.pos.acc} m`] as [string, string]] : []),
       ['Marcado', when(d.created_at)],
     ]} />
-    <button type="button" onClick={async () => { const p = await pickPoint(`Nueva posición de ${d.name}`); if (p) await patch(e, { pos: p }); }}><Icon n="editar" />Corregir posición</button>
+    <Editing><button type="button" onClick={async () => { const p = await pickPoint(`Nueva posición de ${d.name}`); if (p) await patch(e, { pos: p }); }}><Icon n="editar" />Corregir posición</button></Editing>
     <h3>Fotos</h3>
     {photos.length > 0 && <div class="galeria">{photos.map((p) => <PhotoImg key={p.id} e={p} onClick={() => { panel.value = { t: 'detail', id: p.id }; }} />)}</div>}
-    <div class="botones">
+    <Editing><div class="botones">
       <button type="button" onClick={() => takePhoto(true, e.id)}><Icon n="foto" />Tomar foto</button>
       <button type="button" onClick={() => takePhoto(false, e.id)}><Icon n="galeria" />De la galería</button>
-    </div>
+    </div></Editing>
   </>;
 }
 
@@ -132,7 +141,7 @@ function PhotoView({ e }: { e: Entity<Photo> }) {
       ...(d.pos ? [['Posición', fmtCoord(d.pos)], ['Origen', src ?? '']] as [string, string][] : []),
       ...(d.heading !== null && d.pos ? [['Hacia', bearingText(d.heading, d.pos)] as [string, string]] : []),
     ]} />
-    <button type="button" onClick={async () => { const p = await pickPoint('¿Dónde se tomó la foto?'); if (p) await patch(e, { pos: p, source: 'manual' }); }}><Icon n="marcar" />{d.pos ? 'Corregir ubicación' : 'Ubicar en el mapa'}</button>
+    <Editing><button type="button" onClick={async () => { const p = await pickPoint('¿Dónde se tomó la foto?'); if (p) await patch(e, { pos: p, source: 'manual' }); }}><Icon n="marcar" />{d.pos ? 'Corregir ubicación' : 'Ubicar en el mapa'}</button></Editing>
   </>;
 }
 
@@ -146,10 +155,10 @@ function RouteView({ e }: { e: Entity<Route> }) {
     <Profile points={d.points} onHover={onProfile} />
     <h3>Tramos</h3>
     <ol class="tramos">{d.points.slice(1).map((p, i) => { const l = leg(d.points[i], p); return <li key={i}><span>{dist(l.distance_m)}</span><b>{bearingText(l.true_bearing, d.points[i])}</b></li>; })}</ol>
-    <div class="botones">
+    <Editing><div class="botones">
       <button type="button" onClick={async () => { const r = await pickLine(`Ajusta ${d.name}`, 'linea', d.points); if (r) await patch(e, { points: r }); }}><Icon n="editar" />Editar trazado</button>
       <button type="button" onClick={() => patch(e, { points: [...d.points].reverse() })}><Icon n="invertir" />Invertir</button>
-    </div>
+    </div></Editing>
   </>;
 }
 
@@ -179,7 +188,7 @@ function AreaView({ e }: { e: Entity<Area> }) {
   const inside = ofKind('search').filter((s) => s.data.area_id === e.id);
   return <>
     <Text label="Nombre" value={d.name} onChange={(name) => patch(e, { name })} />
-    <Text label="Equipo asignado" value={d.team} onChange={(team) => patch(e, { team })} />
+    {!cordadas.value.length && <Text label="Equipo asignado" value={d.team} onChange={(team) => patch(e, { team })} />}
     <Choice label="Prioridad" value={d.priority as 'alta'} options={PRIORITY} onChange={(priority) => patch(e, { priority })} />
     <Choice label="Estado" value={d.status} options={STATUS as [Status, string][]} onChange={(status) => patch(e, { status })} />
     <Text label="Notas" area value={d.notes} onChange={(notes) => patch(e, { notes })} />
@@ -188,7 +197,7 @@ function AreaView({ e }: { e: Entity<Area> }) {
     {inside.map((s: Of<'search'>) => <Row key={s.id} icon="busqueda" title={s.data.name} sub={subtitle(s.data)} onClick={() => { panel.value = { t: 'detail', id: s.id }; }} />)}
     <div class="botones">
       <button type="button" onClick={() => { panel.value = { t: 'search', pattern: { type: 'rastrillo', polygon: d.ring, bearing: 0, spacing_m: 10, searchers: 6 } }; }}><Icon n="busqueda" />Planificar rastrillo</button>
-      <button type="button" onClick={async () => { const r = await pickLine(`Ajusta ${d.name}`, 'poligono', d.ring); if (r) await patch(e, { ring: r }); }}><Icon n="editar" />Editar límites</button>
+      <Editing><button type="button" onClick={async () => { const r = await pickLine(`Ajusta ${d.name}`, 'poligono', d.ring); if (r) await patch(e, { ring: r }); }}><Icon n="editar" />Editar límites</button></Editing>
     </div>
   </>;
 }
@@ -205,7 +214,7 @@ function SearchView({ e }: { e: Entity<Search> }) {
   return <>
     <p class="estado"><b>{patternName(d.pattern.type)}</b> · {statusName(d.status)}{d.team ? ` · ${d.team}` : ''}</p>
     <label class="campo"><span>Avance: {Math.round(d.progress)}%{d.pattern.type === 'abanico' ? ` · ${Math.round((d.pattern.angle * d.progress) / 100)}° de ${Math.round(d.pattern.angle)}°` : ''}</span>
-      <input type="range" min={0} max={100} step={5} value={d.progress} onChange={(x) => upd(Number(x.currentTarget.value))} /></label>
+      <input type="range" min={0} max={100} step={5} disabled={useContext(ReadOnly)} value={d.progress} onChange={(x) => upd(Number(x.currentTarget.value))} /></label>
     {g && <SearchFacts g={g} p={d.pattern} sweep={d.sweep_width_m} speed={d.speed_kmh} />}
     <Facts rows={[
       ['Medio', d.medium || '—'], ['Se busca', d.target || '—'], ['Separación', `${num(d.pattern.spacing_m)} m`],

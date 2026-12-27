@@ -1,7 +1,9 @@
 import { computed, effect, signal } from '@preact/signals';
 import { formatAll, norths } from './core';
 import * as db from './db';
+import { canCreate, canEdit, cordadaName, mine, session, signature, writesAll } from './equipo';
 import { log } from './log';
+import { applyTheme } from './temas';
 import type { Entity, Kind, MapSource, Pattern, Payload, Pos } from './types';
 
 // ---------- Ajustes del dispositivo ----------
@@ -10,21 +12,29 @@ export type NorthRef = 'magnetico' | 'verdadero' | 'cuadricula';
 /** El mapa gira con el teléfono, queda con el norte arriba o se deja como lo ponga la mano. */
 export type Orient = 'rumbo' | 'norte' | 'libre';
 export interface Settings {
-  coord: string; north: NorthRef; mils: boolean; theme: 'sol' | 'noche'; base: string; contours: boolean;
+  coord: string; north: NorthRef; mils: boolean; theme: string; font: string; base: string; contours: boolean;
   grid: boolean; gridDatum: 'wgs84' | 'psad56' | 'sad69'; overlays: Record<string, number>; name: string; local: boolean;
   orient: Orient;
+  /** Nombres, caminos y agua de OpenStreetMap sobre el topográfico propio. */
+  labels: boolean;
+  /** Imagen satelital detrás de las curvas y las leyendas, y cuánto se nota. */
+  sat: boolean; satOpacity: number;
 }
 const DEFAULTS: Settings = {
-  coord: 'utm', north: 'magnetico', mils: false, theme: 'sol', base: 'relieve', contours: true,
+  coord: 'utm', north: 'magnetico', mils: false, theme: 'dia', font: 'B612', base: 'relieve', contours: true,
   grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false, orient: 'rumbo',
+  labels: true, sat: false, satOpacity: 1,
 };
 export const settings = signal<Settings>(DEFAULTS);
 db.keep('ajustes', settings, (v) => {
   const { rotate, ...s } = v as Partial<Settings> & { rotate?: boolean }; // así se guardó por unas horas en la web
+  // Hasta la 0.7.0 el satélite era un mapa aparte y había dos temas.
+  if (s.base === 'satelite') Object.assign(s, { base: 'relieve', sat: true });
+  if (s.theme === 'sol') s.theme = 'dia';
   return { ...DEFAULTS, ...(rotate === false ? { orient: 'norte' as const } : {}), ...s };
 });
 export const setting = (p: Partial<Settings>) => { settings.value = { ...settings.value, ...p }; };
-effect(() => { document.documentElement.dataset.theme = settings.value.theme; });
+effect(() => applyTheme(settings.value.theme, settings.value.font));
 
 // ---------- Datos de la operación ----------
 
@@ -58,18 +68,37 @@ export async function merge(list: Entity[]) {
   await db.putEntities(list);
 }
 
+/** Borra del teléfono lo que dejó de corresponderle a esta persona. Una foto que no alcanzó a enviarse se conserva hasta que llegue. */
+export async function forget(ids: string[]) {
+  if (!ids.length) return;
+  const m = new Map(ents.value);
+  for (const id of ids) m.delete(id);
+  ents.value = m;
+  await db.dropEntities(ids);
+  for (const id of ids) if ((await db.getBlob(id))?.uploaded) await db.dropBlob(id);
+}
+
 function stamp(prev: Entity | undefined): number {
   // Editar sobre una versión siempre la supera, aunque su autor tuviera el reloj adelantado.
   return Math.max(Date.now(), (prev?.updated_at ?? 0) + 1);
 }
 
 /** Crea o modifica un elemento en el teléfono y lo deja en cola para enviar. */
-export async function put(data: Payload, id: string = crypto.randomUUID(), op?: string): Promise<string> {
+export async function put(data: Payload, id: string = crypto.randomUUID(), op?: string, owner?: string): Promise<string> {
   const prev = ents.value.get(id);
+  if (prev ? !canEdit(prev) : data.kind === 'operation' && !canCreate('operation')) {
+    const no = prev ? 'Esto no es de tu cordada: solo puedes verlo' : 'Tu rol no permite crear operaciones';
+    toast(no, 'error');
+    throw new Error(no);
+  }
+  // La foto de un punto es de quien es el punto.
+  const parent = data.kind === 'photo' && data.waypoint_id && writesAll.value ? ents.value.get(data.waypoint_id)?.cordada : undefined;
+  const cordada = owner ?? prev?.cordada ?? (session.value ? parent ?? mine() : undefined);
+  if ((data.kind === 'area' || data.kind === 'search') && cordada && cordada !== prev?.cordada) data = { ...data, team: cordadaName(cordada) || data.team };
   const op_id = data.kind === 'operation' ? id : op ?? prev?.op_id ?? opId.value;
   if (!op_id) throw new Error('Primero crea o elige una operación');
   try {
-    await merge([{ id, op_id, updated_at: stamp(prev), updated_by: settings.value.name, deleted: false, rev: prev?.rev ?? 0, data, dirty: true }]);
+    await merge([{ id, op_id, updated_at: stamp(prev), updated_by: session.value ? signature(session.value) : settings.value.name, deleted: false, rev: prev?.rev ?? 0, data, dirty: true, ...(cordada === undefined ? {} : { cordada }) }]);
   } catch (e) {
     toast(`No se pudo guardar en el teléfono: ${msg(e)}`, 'error');
     throw e;
@@ -81,9 +110,12 @@ export async function put(data: Payload, id: string = crypto.randomUUID(), op?: 
 /** Modifica campos sobre la versión vigente: la que tiene la pantalla puede ir un paso atrás. */
 export const patch = <P extends Payload>(e: Entity<P>, p: Partial<P>) =>
   put({ ...(ents.value.get(e.id)?.data ?? e.data), ...p } as Payload, e.id);
+/** Entrega una ficha a una cordada, a todas o al mando. */
+export const assign = (e: Entity, owner: string) => { const v = ents.value.get(e.id) ?? e; return put(v.data, e.id, undefined, owner); };
 export async function remove(id: string) {
   const e = ents.value.get(id);
   if (!e) return;
+  if (!canEdit(e)) { toast('Esto no es de tu cordada: solo puedes verlo', 'error'); return; }
   await merge([{ ...e, deleted: true, updated_at: stamp(e), dirty: true, error: undefined }]);
   log('info', 'datos', `Elimina ${e.data.kind} ${id.slice(0, 8)}`);
   onLocalChange();
@@ -94,7 +126,7 @@ export async function remove(id: string) {
 export type Panel =
   | { t: 'menu' } | { t: 'ops' } | { t: 'list' } | { t: 'detail'; id: string } | { t: 'search'; id?: string; pattern?: Pattern }
   | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'offline' } | { t: 'chart' }
-  | { t: 'settings' } | { t: 'layers' } | { t: 'login' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
+  | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'team' } | { t: 'person'; id?: string } | { t: 'cordada'; id?: string } | { t: 'roles' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
 export const panel = signal<Panel | null>(null);
 /** Capa del mapa del tiempo, si está abierto. */
 export const weather = signal<'lluvia' | 'viento' | 'nubes' | null>(null);

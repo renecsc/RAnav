@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
+import { quienCerro, vigilar } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -11,6 +12,7 @@ const sh = (c) => adb('shell', c);
 const DECLINATION = 2.15; // WMM2025 en este lugar, calculada con pygeomag
 const gap = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
+vigilar(PKG);
 const [device] = await _android.devices();
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
 let failed = false;
@@ -72,7 +74,9 @@ try {
 } catch (e) {
   failed = true;
   console.error('✗', e);
+  // Quién cerró la app, según Android: sin esto una falla no se puede explicar.
   try { console.error(await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result.slice(-6).map((x) => x.text).join(' / ')); }; }; }))); } catch { /* sin registro */ }
+  quienCerro(PKG);
 }
 await device.close().catch(() => {});
 console.log(failed ? 'Con fallas' : 'Todo correcto');

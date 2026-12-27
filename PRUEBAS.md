@@ -1,12 +1,14 @@
 # Resultados de las pruebas
 
-Última revisión: 26 de diciembre de 2026, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
+Última revisión: 27 de diciembre de 2026, versión 0.8.0, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
 
 | Conjunto | Resultado |
 |---|---|
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 40 de 40 |
 | Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
-| Jornada completa en teléfonos emulados | 12 de 12 escenarios, incluido el sitio de GitHub |
+| Servidor: personas, cordadas y permisos | 6 de 6 |
+| Servidor: leyendas vectoriales | 1 de 1 |
+| Jornada completa en teléfonos emulados | 15 de 15 escenarios, incluido el sitio de GitHub |
 | App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
 | App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 corridas |
 | App de Android: independencia de Google Play Services, en Android 14 y 16 emulados | 2 de 2 corridas |
@@ -14,9 +16,29 @@
 | App de Android: el mapa gira con los sensores, en Android 14 y 16 emulados | 2 de 2 corridas |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 
-Las corridas de Android son de la versión 0.7.0 (corrida 52021036710 de GitHub Actions): pasaron las 14. Una, la del giro en Android 14, se repitió en un emulador nuevo porque el primero dejó de existir a mitad de la prueba. Esa repetición ocurre una sola vez y únicamente si el emulador ya no responde; con el emulador vivo, una falla cuenta.
+Las corridas de Android son de la versión 0.8.0 (corrida 52051699662 de GitHub Actions): pasaron las 14 a la primera, sin repetir ninguna. Una prueba se repite una sola vez, y únicamente si el emulador ya no responde; con el emulador vivo, una falla cuenta.
 
-**Sin resolver:** en las corridas anteriores el emulador murió a menudo segundos después de abrir la app. En una comparación simultánea ocurrió en 9 de 47 aperturas con la 0.6.0 y en 7 de 43 con la 0.7.0, y también con cuatro versiones distintas del emulador. No se conoce la causa. Además, una vez Android 16 cerró la app por no responder durante 5 s al abrirla; no volvió a ocurrir en las 90 aperturas de esa comparación.
+**La app no respondía al abrirse, corregido en parte en la 0.8.0:** dos veces Android 16 cerró la app recién instalada por no responder durante 5 s. El hilo principal esperaba el primer dibujo de la pantalla. Se midió en emuladores saturados, que dibujan con el procesador:
+
+| Mayor espera por apertura | Mediana | Máximo |
+|---|---|---|
+| Con sombras difuminadas (antes) | 5,1 s, 10 aperturas | 8,3 s |
+| Con bordes finos (0.8.0) | 3,2 s, 10 aperturas | 5,2 s |
+| Sin sombras, redondeos ni animaciones | 3,2 s, 11 aperturas | 4,3 s |
+
+No influyen el mapa ni su resolución: sin mapa, la espera era igual. Como el máximo aún supera los 5 s, en un emulador saturado puede repetirse. En un teléfono con tarjeta gráfica debería ser mucho menor, pero **no se ha medido**.
+
+**Por qué moría el emulador:** a menudo desaparecía segundos después de abrir la app, con cualquier versión: 9 de 47 aperturas con la 0.6.0 y 7 de 43 con la 0.7.0. Era su modo de dibujo. Con el de fábrica (`swiftshader_indirect`) murieron 6 de 6 emuladores con Android 16; con `swangle_indirect` y `guest`, ninguno de 6 en 60 aperturas. Las pruebas usan ahora `swangle_indirect`: `guest` dibuja tan lento que ni las pantallas del propio Android respondían a tiempo. La pantalla emulada pasó a 720 × 1600 puntos, con el mismo tamaño aparente, para que alcance a dibujarse sin tarjeta gráfica.
+
+**Defecto encontrado al investigarlo:** mientras se grababa, el punto rojo parpadeante obligaba a redibujar la pantalla 60 veces por segundo con el mapa quieto; ahora son 0. El escenario `sin_senal` comprueba que no vuelva: falla con el código anterior.
+
+**Vuelta a la pantalla de inicio, causa probable:** dos veces, al importar en Android 14, el teléfono emulado volvió a su pantalla de inicio antes del último archivo. En otra prueba quedó registrado cómo ocurre: si una pantalla de Android abierta desde RAnav (el instalador, el selector de archivos) no responde durante 5 s, el emulador la cierra junto con RAnav, que está debajo. En un teléfono normal Android pregunta antes de cerrarla.
+
+**Corrección en la prueba de importar:** buscaba el CSV por el final de su nombre y a veces tocaba el botón «Preview the file …» de Android, que lo contiene, en vez del archivo. Ahora exige el nombre desde el principio.
+
+**Nubes en blanco:** el índice de la NASA anuncia a veces imágenes que todavía responden 404, y la app mostraba una capa vacía. Ahora retrocede hasta la última que sí se puede bajar. El escenario `clima` lo comprueba con un servicio simulado y falla con el código anterior.
+
+**Sin resolver:** una vez la prueba de importar en Android 14 se colgó 10 minutos sin decir dónde; no se ha repetido, y desde entonces una prueba colgada falla a los 8 minutos y anota en qué estaba la app.
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
 
@@ -50,8 +72,22 @@ Revisión 3ad981a · 2026-12-26 04:03 UTC · GDAL 3.12.4
 | Búsquedas | Rastrillo: parte recorrida cercana al avance | Pasa | 38.5% del largo, avance 40% del tiempo del equipo |
 | Búsquedas | Abanico: ángulo total de 120° | Pasa | 120.00° con radio 199.99–200.00 m |
 | Búsquedas | Abanico: ángulo recorrido de 72° | Pasa | 72.00° con radio 199.99–200.00 m |
-| Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.049 m |
+| Búsquedas | Espiral: se abre 15 m por vuelta | Pasa | 10.0 vueltas, error máximo 0.014 m |
 | Búsquedas | Las tres búsquedas van también en el GPX | Pasa | Espiral 1, Abanico 1, Rastrillo 1, Sector A |
+
+## Mapas sin señal
+
+Dos teléfonos miran los mismos seis lugares, a escalas de 1:140.000 a 1:1.800 aproximadamente. Uno tiene conexión; el otro guardó antes la zona y trabaja sin ella. Se comparan las imágenes del mapa punto por punto y difieren en menos de 1%. Las curvas pasan de 100 a 50, 20 y 10 m en ambos.
+
+También se comprueba que fuera de la zona la app lo avisa, que nota y repone las partes borradas por el sistema, que respeta el límite de 4 consultas simultáneas de OpenFreeMap y que al eliminar la zona se libera el espacio.
+
+## Colores
+
+El contraste de textos y rótulos se calcula en los siete temas, y se lee en pantalla el de los créditos del mapa. En los dos temas para daltonismo, los colores de pendiente, hecho, ruta y recorrido se comparan de a pares con protanopia, deuteranopia y tritanopia completas (modelo de Machado y otros, 2009). En el tema rojo se mide la pantalla: no queda verde ni azul que encandile. Ninguna persona con daltonismo lo ha revisado.
+
+## Cordadas y permisos
+
+En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
 
 ## Clima
 
@@ -117,6 +153,15 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
 
 - **Sitio:** `docs/` se sirvió como lo hace GitHub Pages, bajo `/RAnav/` y sin nada más. Abrió sin clave, recibió relieve y OpenTopoMap reales, guardó la zona y, sin conexión, reabrió, marcó un punto con la misma altitud y exportó en los cinco formatos. También descargó la capa satelital y la mostró sin conexión con una búsqueda encima.
 - **Docker:** la imagen se construyó desde cero, inició, generó su clave y siguió operando tras un reinicio. No se probó con Caddy ni un dominio real.
+- **Arch Linux:** `arch/probar.sh` instala el paquete en un Arch recién creado, con systemd real, y comprueba:
+  - el servidor corre con su propia cuenta y la clave solo la ve root;
+  - vuelve solo y con los datos tras matarlo y tras reiniciar el sistema, e impide que el computador se suspenda;
+  - las copias se hacen con el servidor en uso, salen íntegras y se borran solo las más viejas;
+  - `ranav estado` no confunde otro sitio con RAnav y exige un certificado válido;
+  - actualizar el paquete conserva los datos y la configuración.
+
+  Tailscale se reemplaza por un doble, porque el real exige una cuenta. **La publicación por Tailscale y Starlink todavía no se ha probado.**
+- **Preparación para Fly.io:** la imagen de la 0.8.0 se construyó desde cero y se probó como la usa ese servicio: disco a nombre de root, 256 MB de memoria y poco espacio. Arrancó sin privilegios, siguió guardando datos del equipo cuando dejó de guardar mapas y los conservó tras un reinicio. **No se ha instalado todavía en Fly.io.**
 
 ## ¿Detectan errores estas pruebas?
 
@@ -138,12 +183,19 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **La barra de escala medía el largo del texto**, no la distancia escrita, por la misma causa. La escala numérica estaba bien. Ahora se compara con dos coordenadas tomadas del propio mapa.
 - **El registro guardaba el nombre de los archivos** con extensión desconocida. Ahora se tacha cualquiera.
 
+- **Quien perdía el acceso a una foto podía seguir bajando la imagen** (encontrado antes de publicar la 0.8.0). Leer y enviar una imagen son ahora permisos separados.
+- **La imagen del servidor no se construía** en los primeros cambios de la 0.8.0: faltaba copiar el listado de capas. Se encontró antes de publicarla.
+- **Los créditos del mapa no se leían en los temas oscuros.** Ahora siguen los colores del tema.
+
 ## Valores de prueba que cambiaron, y por qué
 
 - **Punto PSAD56 de la jornada emulada:** se esperaba 299818 E y era un error de quien escribió la prueba. PROJ da 299815,3 E, 6009623,2 N.
 - **Calibración de cartas:** durante el desarrollo el margen se amplió de 6 a 15 m sin necesidad. Volvió a 6 m y pasa.
 - **Triangulación:** los rumbos de la primera versión de la prueba no se cortaban, y la app los rechazaba con razón. Se corrigieron los rumbos.
 - **Recorrido sin señal:** la simulación mandaba lecturas más rápido de lo que el navegador las entrega. Ahora va una por segundo, como un GPS real, y un segundo receptor confirma cada una. Se siguen exigiendo las 9 posiciones, en orden.
+
+- **Versión 0.8.0:** cambiaron los textos y botones que tocan las pruebas de zonas, satélite, tema e ingreso, porque cambió la función. La medición de la escala espera ahora a que la aguja llegue al norte: con el mapa nuevo alcanzaba a medir a mitad del giro. El margen sigue en 2%.
+- **Espiral, en la revisión con otros programas:** falló con 0,088 m y la app estaba bien. La orientación se tomaba del primer punto, a 20 cm del centro, donde el redondeo del archivo tuerce el ángulo 2°. Ahora se toma del último y se mide la distancia a la espiral ideal. El margen bajó de 5 a 2 cm, y se comprobó que detecta una separación alterada en 0,3 % y un punto corrido 5 cm.
 
 ## Lo que no se ha probado
 

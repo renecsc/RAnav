@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { leg, pattern as generate, pod } from '../core';
 import { Icon } from '../icons';
+import { assigns, cordadas, mine } from '../equipo';
 import { fit, pickLine, view } from '../map';
 import { freshFix } from '../sensors';
 import { areaText, dist, ents, hours, msg, num, ofKind, panel, patternName, PATTERNS, preview, put, STATUS, toast, toTrue } from '../state';
 import type { Pattern, PatternGeometry, Pos, Search, Status } from '../types';
+import { OWNERS } from './detail';
 import { Bearing, Choice, Facts, Field, Num, PosPicker, Select, Sheet, Text } from './bits';
 
 const MEDIUMS = ['A pie', 'Binomio canino', 'Montado', 'Dron', 'Vehículo', 'Acuático', 'Aéreo'].map((m) => [m, m] as const);
@@ -36,6 +38,7 @@ export function SearchForm({ id, initial }: { id?: string; initial?: Pattern }) 
     medium: old?.medium || 'A pie', target: old?.target ?? '', sweep: old?.sweep_width_m ?? null, speed: old?.speed_kmh ?? 1.5,
     notes: old?.notes ?? '', area_id: old?.area_id ?? null, started_at: old?.started_at ?? null, ended_at: old?.ended_at ?? null,
   });
+  const [owner, setOwner] = useState((id && ents.value.get(id)?.cordada) || mine() || '');
   const set = (x: Partial<typeof s>) => setS((v) => ({ ...v, ...x }));
   const upd = (x: Partial<Pattern>) => setP((v) => ({ ...v, ...x }) as Pattern);
 
@@ -67,7 +70,7 @@ export function SearchForm({ id, initial }: { id?: string; initial?: Pattern }) 
         kind: 'search', name: s.name || `${patternName(p.type)} ${n}`, pattern: p, status: s.status, progress: s.progress, team: s.team, medium: s.medium,
         target: s.target, sweep_width_m: s.sweep, speed_kmh: s.speed, started_at: s.started_at, ended_at: s.ended_at,
         area_id: s.area_id, notes: s.notes, created_at: old?.created_at ?? Date.now(),
-      }, id);
+      }, id, undefined, assigns.value ? owner : undefined);
       panel.value = { t: 'detail', id: saved };
       toast('Búsqueda guardada');
     } catch (e) { toast(msg(e), 'error'); }
@@ -128,7 +131,8 @@ export function SearchForm({ id, initial }: { id?: string; initial?: Pattern }) 
         <input type="range" min={0} max={100} step={5} value={s.progress} onInput={(e) => set({ progress: Number(e.currentTarget.value) })} />
       </Field>
       <Text label="Nombre" value={s.name} placeholder={patternName(p.type)} onChange={(name) => set({ name })} />
-      <Text label="Equipo o patrulla" value={s.team} onChange={(team) => set({ team })} />
+      {assigns.value ? <Select label="Cordada a cargo" value={owner} options={OWNERS()} onChange={setOwner} />
+        : !cordadas.value.length && <Text label="Equipo o patrulla" value={s.team} onChange={(team) => set({ team })} />}
       <Select label="Medio" value={s.medium} options={MEDIUMS} onChange={(medium) => set({ medium })} />
       <Text label="Qué se busca" value={s.target} placeholder="Persona, mochila, huellas…" onChange={(target) => set({ target })} />
       <Num label="Velocidad de avance" unit="km/h" value={s.speed} step={0.5} min={0.1} max={60} onChange={(speed) => set({ speed })} />

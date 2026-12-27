@@ -1,6 +1,7 @@
 //! Servidor de RAnav: sincroniza los teléfonos del equipo y sirve mapas.
 
 pub mod db;
+pub mod equipo;
 pub mod logs;
 pub mod tiles;
 
@@ -8,13 +9,14 @@ use anyhow::Context;
 use axum::{
     body::{Body, Bytes},
     extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State},
-    http::{header, request::Parts, HeaderMap, HeaderName, HeaderValue, StatusCode},
+    http::{header, request::Parts, HeaderMap, HeaderName, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use futures_util::StreamExt;
 use rand::RngExt;
+use equipo::{Access, Cordada, Person, Roles, Scope};
 use ranav_core::{export, model::Payload};
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -28,7 +30,7 @@ use std::{
 use subtle::ConstantTimeEq;
 use tokio::io::AsyncWriteExt;
 use tower_http::{
-    compression::CompressionLayer, decompression::RequestDecompressionLayer, services::{ServeDir, ServeFile},
+    compression::CompressionLayer, cors::{Any, CorsLayer}, decompression::RequestDecompressionLayer, services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
 };
 
@@ -108,7 +110,12 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/salud", get(|| async { Json(json!({"ok": true})) }))
         .route("/api/entrar", post(login))
         .route("/api/salir", post(logout))
-        .route("/api/yo", get(|User(name): User| async move { Json(json!({ "name": name })) }))
+        .route("/api/yo", get(|User(a): User| async move { Json(a) }))
+        .route("/api/equipo", get(roster))
+        .route("/api/equipo/cordadas", post(save_cordada))
+        .route("/api/equipo/personas", post(save_person))
+        .route("/api/equipo/personas/{id}/clave", post(renew_key))
+        .route("/api/equipo/roles", post(save_roles))
         .route("/api/sync", post(sync).layer(DefaultBodyLimit::max(48 << 20)))
         .route("/api/archivos/{id}", get(get_blob).put(put_blob).layer(DefaultBodyLimit::max(64 << 20)))
         .route("/api/operaciones/{id}/exportar/{format}", get(export_op))
@@ -117,6 +124,10 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/{*rest}", get(|| async { ApiError::new(StatusCode::NOT_FOUND, "No existe") }))
         .route("/teselas/{source}/{z}/{x}/{y}", get(tile))
         .with_state(app)
+        // La app de Android y la del sitio viven en otro dominio y se identifican con `Authorization`.
+        // Las cookies no se aceptan desde afuera, así que abrir el origen no expone la sesión de nadie.
+        .layer(CorsLayer::new().allow_origin(Any).allow_methods([Method::GET, Method::POST, Method::PUT])
+            .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::CONTENT_ENCODING]).max_age(Duration::from_secs(7200)))
         .layer(axum::middleware::from_fn(logs::requests))
         .fallback_service(site)
         .layer(RequestDecompressionLayer::new())
@@ -136,21 +147,24 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
 const COOKIE: &str = "ranav_sesion";
 
 fn token(h: &HeaderMap) -> Option<&str> {
+    if let Some(t) = h.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()?.strip_prefix("Bearer ")) {
+        return Some(t);
+    }
     h.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(|c| {
         c.trim().strip_prefix(COOKIE)?.strip_prefix('=')
     })
 }
 
 /// Integrante autenticado.
-struct User(String);
+struct User(Access);
 
 impl FromRequestParts<Shared> for User {
     type Rejection = ApiError;
     async fn from_request_parts(p: &mut Parts, app: &Shared) -> Res<Self> {
-        let denied = || ApiError::new(StatusCode::UNAUTHORIZED, "Ingresa con la clave del equipo");
+        let denied = || ApiError::new(StatusCode::UNAUTHORIZED, "Ingresa con tu código y tu clave");
         let t = hash(token(&p.headers).ok_or_else(denied)?);
         let key = app.key_hash.clone();
-        app.db(move |c| db::session_user(c, &t, &key)).await?.map(User).ok_or_else(denied)
+        app.db(move |c| db::session_access(c, &t, &key)).await?.map(User).ok_or_else(denied)
     }
 }
 
@@ -158,6 +172,20 @@ impl FromRequestParts<Shared> for User {
 struct Login {
     name: String,
     key: String,
+    /// La app instalada o abierta desde otro sitio guarda ella misma el identificador de sesión.
+    #[serde(default)]
+    token: bool,
+}
+
+/// Solo quien administra cambia personas y permisos.
+struct Admin;
+
+impl FromRequestParts<Shared> for Admin {
+    type Rejection = ApiError;
+    async fn from_request_parts(p: &mut Parts, app: &Shared) -> Res<Self> {
+        let User(a) = User::from_request_parts(p, app).await?;
+        a.admin.then_some(Admin).ok_or_else(|| ApiError::new(StatusCode::FORBIDDEN, "Solo el administrador puede hacer esto"))
+    }
 }
 
 fn cookie(h: &HeaderMap, value: &str, age: u32) -> String {
@@ -171,16 +199,27 @@ async fn login(State(app): State<Shared>, h: HeaderMap, Json(l): Json<Login>) ->
     if name.is_empty() {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Escribe tu nombre"));
     }
-    if !bool::from(hash(l.key.trim()).as_bytes().ct_eq(app.key_hash.as_bytes())) {
+    let entered = if bool::from(hash(l.key.trim()).as_bytes().ct_eq(app.key_hash.as_bytes())) {
+        Some((Access::owner(name.clone()), None, app.key_hash.clone()))
+    } else {
+        let n = name.clone();
+        app.db(move |c| equipo::enter(c, &n, &l.key)).await?.map(|(a, id, key)| (a, Some(id), key))
+    };
+    let Some((access, person, key)) = entered else {
         // Retardo con cupos: frena la fuerza bruta sin dejar fuera al equipo.
         let _slot = app.login_slots.acquire().await?;
         tokio::time::sleep(Duration::from_millis(700)).await;
-        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Clave incorrecta"));
-    }
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Código o clave incorrectos"));
+    };
     let t = random_token(32);
-    let (th, key, n) = (hash(&t), app.key_hash.clone(), name.clone());
-    app.db(move |c| db::add_session(c, &th, &n, &key, now())).await?;
-    Ok(([(header::SET_COOKIE, cookie(&h, &t, 180 * 86_400))], Json(json!({ "name": name }))).into_response())
+    let th = hash(&t);
+    app.db(move |c| db::add_session(c, &th, &name, &key, person.as_deref(), now())).await?;
+    let mut me = serde_json::to_value(&access)?;
+    if l.token {
+        me["token"] = t.into();
+        return Ok(Json(me).into_response());
+    }
+    Ok(([(header::SET_COOKIE, cookie(&h, &t, 180 * 86_400))], Json(me)).into_response())
 }
 
 async fn logout(State(app): State<Shared>, h: HeaderMap) -> Res<Response> {
@@ -191,6 +230,38 @@ async fn logout(State(app): State<Shared>, h: HeaderMap) -> Res<Response> {
     Ok(([(header::SET_COOKIE, cookie(&h, "", 0))], Json(json!({"ok": true}))).into_response())
 }
 
+// ---------- Equipo ----------
+
+fn checked<T>(r: std::result::Result<T, &'static str>) -> Res<T> {
+    r.map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, e))
+}
+
+async fn roster(State(app): State<Shared>, User(a): User) -> Res<Json<Value>> {
+    let mut r = serde_json::to_value(app.db(move |c| equipo::roster(c, &a)).await?).map_err(anyhow::Error::from)?;
+    // Dirección con la que se llega desde afuera. Quien administra puede estar mirando «localhost» en el mismo computador.
+    r["public"] = std::env::var("RANAV_PUBLICA").ok().filter(|u| u.starts_with("https://")).into();
+    Ok(Json(r))
+}
+
+async fn save_cordada(State(app): State<Shared>, _: Admin, Json(t): Json<Cordada>) -> Res<Json<Cordada>> {
+    checked(app.db(move |c| equipo::save_cordada(c, t)).await?).map(Json)
+}
+
+async fn save_person(State(app): State<Shared>, _: Admin, Json(p): Json<Person>) -> Res<Json<Value>> {
+    let (p, key) = checked(app.db(move |c| equipo::save_person(c, p)).await?)?;
+    Ok(Json(json!({ "person": p, "key": key })))
+}
+
+async fn renew_key(State(app): State<Shared>, _: Admin, Path(id): Path<String>) -> Res<Json<Value>> {
+    let key = checked(app.db(move |c| equipo::renew_key(c, &id)).await?)?;
+    Ok(Json(json!({ "key": key })))
+}
+
+async fn save_roles(State(app): State<Shared>, _: Admin, Json(r): Json<Roles>) -> Res<StatusCode> {
+    checked(app.db(move |c| equipo::save_roles(c, &r)).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // ---------- Sincronización ----------
 
 #[derive(Deserialize)]
@@ -198,14 +269,16 @@ struct SyncReq {
     #[serde(default)]
     server_id: Option<String>,
     #[serde(default)]
+    scope: Option<String>,
+    #[serde(default)]
     cursor: i64,
     #[serde(default)]
     changes: Vec<Value>,
 }
 
-async fn sync(State(app): State<Shared>, User(name): User, Json(r): Json<SyncReq>) -> Res<Json<db::SyncResult>> {
+async fn sync(State(app): State<Shared>, User(a): User, Json(r): Json<SyncReq>) -> Res<Json<db::SyncResult>> {
     let sent = r.changes.len();
-    let res = app.db(move |c| db::sync(c, &name, r.server_id.as_deref(), r.cursor, r.changes, now())).await?;
+    let res = app.db(move |c| db::sync(c, &a, r.server_id.as_deref(), r.scope.as_deref(), r.cursor, r.changes, now())).await?;
     if sent > 0 || !res.changes.is_empty() {
         tracing::info!("sincronización: {sent} recibidos, {} entregados, {} rechazados", res.changes.len(), res.rejected.len());
     }
@@ -226,13 +299,15 @@ fn image_mime(b: &[u8]) -> Option<&'static str> {
     }
 }
 
-async fn put_blob(State(app): State<Shared>, _: User, Path(id): Path<String>, body: Bytes) -> Res<StatusCode> {
+async fn put_blob(State(app): State<Shared>, User(a): User, Path(id): Path<String>, body: Bytes) -> Res<StatusCode> {
     let path = blob_path(&app, &id)?;
     if image_mime(&body).is_none() {
         return Err(ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Solo se aceptan imágenes JPG, PNG o WebP"));
     }
-    if app.db(move |c| db::blob_mime(c, &id)).await?.is_none() {
-        return Err(ApiError::new(StatusCode::NOT_FOUND, "Primero sincroniza la ficha de la foto"));
+    match app.db(move |c| db::blob_access(c, &a, &id)).await? {
+        (_, true) => {}
+        (true, false) => return Err(ApiError::new(StatusCode::FORBIDDEN, "Solo puedes escribir en lo de tu cordada")),
+        _ => return Err(ApiError::new(StatusCode::NOT_FOUND, "Primero sincroniza la ficha de la foto")),
     }
     // Una foto es evidencia: una vez guardada no se reemplaza.
     if !tokio::fs::try_exists(&path).await? {
@@ -241,16 +316,20 @@ async fn put_blob(State(app): State<Shared>, _: User, Path(id): Path<String>, bo
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn get_blob(State(app): State<Shared>, _: User, Path(id): Path<String>) -> Res<Response> {
-    let Ok(b) = tokio::fs::read(blob_path(&app, &id)?).await else {
-        return Err(ApiError::new(StatusCode::NOT_FOUND, "La imagen aún no llega al servidor"));
-    };
+async fn get_blob(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<Response> {
+    let path = blob_path(&app, &id)?;
+    let missing = || ApiError::new(StatusCode::NOT_FOUND, "La imagen aún no llega al servidor");
+    // Quien no puede leerla recibe la misma respuesta que si no existiera.
+    if !app.db(move |c| db::blob_access(c, &a, &id)).await?.0 {
+        return Err(missing());
+    }
+    let b = tokio::fs::read(path).await.map_err(|_| missing())?;
     let mime = image_mime(&b).unwrap_or("application/octet-stream");
     Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")], b).into_response())
 }
 
-async fn export_op(State(app): State<Shared>, _: User, Path((id, format)): Path<(String, String)>) -> Res<Response> {
-    let ents = app.db(move |c| db::operation(c, &id)).await?;
+async fn export_op(State(app): State<Shared>, User(a): User, Path((id, format)): Path<(String, String)>) -> Res<Response> {
+    let ents = app.db(move |c| db::operation(c, &a, &id)).await?;
     if ents.is_empty() {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Operación no encontrada"));
     }
@@ -269,7 +348,7 @@ async fn export_op(State(app): State<Shared>, _: User, Path((id, format)): Path<
     Ok(([(header::CONTENT_TYPE, mime.to_string()), (header::CONTENT_DISPOSITION, cd)], bytes).into_response())
 }
 
-async fn server_log(State(app): State<Shared>, _: User) -> Res<Response> {
+async fn server_log(State(app): State<Shared>, _: Admin) -> Res<Response> {
     let text = tokio::task::spawn_blocking(move || logs::tail(&app.data)).await??;
     Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
 }
@@ -290,7 +369,10 @@ struct Upload {
 }
 
 /// Recibe un MBTiles por partes: pueden pesar gigabytes y no caben en memoria.
-async fn upload_map(State(app): State<Shared>, _: User, Query(q): Query<Upload>, body: Body) -> Res<Json<tiles::Source>> {
+async fn upload_map(State(app): State<Shared>, User(a): User, Query(q): Query<Upload>, body: Body) -> Res<Json<tiles::Source>> {
+    if a.write != Scope::Todo {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Tu rol no permite subir mapas para todo el equipo"));
+    }
     const MAX: u64 = 8 << 30;
     let tmp = app.data.join("mapas").join(format!(".{}.tmp", uuid::Uuid::new_v4()));
     let write = async {

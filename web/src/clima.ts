@@ -5,7 +5,7 @@ import { kvGet, kvSet } from './db';
 import { elevation } from './elevation';
 import { log } from './log';
 import { cloudFrames, cloudIndexUrl, cloudUrl, consensus, covers, type Forecast, type Grid, gridFor, gridPoints, type LatLon, type MapKind, mapUrl, nearest, painter, parsePoint, parseRain, parseWind, pointKey, pointRainUrl, pointUrl, RAIN, type RainField, type Ramp, type Raw, sample, totals, WET, WIND, type WindField, withModels } from './meteo';
-import { BOLD, map, mapBounds, view } from './map';
+import { bold, map, mapBounds, view } from './map';
 import { msg, num, panel, probe, weather as layer } from './state';
 import { leg } from './core';
 import type { Pos } from './types';
@@ -176,12 +176,16 @@ async function loadField(kind: MapKind) {
   }
 }
 
+const cloudReady = async (t: number) => (await fetch(cloudUrl(t).replace('{z}/{y}/{x}', '0/0/0'), { signal: AbortSignal.timeout(20_000) })).ok;
 async function loadClouds() {
   busy.value = true;
   try {
     const r = await fetch(cloudIndexUrl(Date.now()), { signal: AbortSignal.timeout(20_000) });
     if (!r.ok) throw new Error(String(r.status));
-    const ts = cloudFrames(await r.text());
+    const xml = await r.text();
+    let ts = cloudFrames(xml);
+    // El índice anuncia imágenes que todavía no se pueden bajar: se retrocede hasta una que sí, una hora a lo más.
+    for (let i = 0; ts.length && !(await cloudReady(ts.at(-1)!)); i++) ts = i < 6 ? cloudFrames(xml, ts.at(-1)! - 10 * 60_000) : [];
     if (!ts.length) throw new Error('sin imágenes');
     if (layer.value === 'nubes') batch(() => { cloudTimes.value = ts; frame.value = ts.length - 1; mapError.value = null; });
   } catch (e) {
@@ -245,7 +249,7 @@ function renderNumbers(f: RainField | undefined, i: number) {
   if (src) { src.setData(data); return; }
   if (!data.features.length) return;
   map.addSource('tiempo-cifras', { type: 'geojson', data });
-  map.addLayer({ id: 'tiempo-cifras', type: 'symbol', source: 'tiempo-cifras', layout: { 'text-field': ['get', 'mm'], 'text-font': BOLD, 'text-size': 12, 'text-padding': 3 }, paint: { 'text-color': '#10202e', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 } });
+  map.addLayer({ id: 'tiempo-cifras', type: 'symbol', source: 'tiempo-cifras', layout: { 'text-field': ['get', 'mm'], 'text-font': bold(), 'text-size': 12, 'text-padding': 3 }, paint: { 'text-color': '#10202e', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 } });
 }
 
 function renderField() {

@@ -1,15 +1,15 @@
 /** Cola de sincronización: envía lo pendiente y recibe lo que registró el equipo. */
 import { signal } from '@preact/signals';
 import * as db from './db';
+import { canEdit, roleName, roster, session, type Cordada, type Me, type Person, type Roster } from './equipo';
 import { describe, log } from './log';
 import { SITE_SOURCES, SOLO } from './site';
-import { ents, mapSources, merge, msg, opId, operations, pending, setOnLocalChange, setting, toast } from './state';
+import { ents, forget, mapSources, merge, msg, opId, operations, pending, setOnLocalChange, setting, toast } from './state';
 import type { Entity, MapSource } from './types';
 
 export type Link = 'local' | 'sin_senal' | 'sincronizando' | 'al_dia' | 'error';
 export const link = signal<Link>('local');
-export const session = signal<string | null>(null);
-db.keep('sesion', session, (v) => v as string | null);
+export { session };
 export const pendingPhotos = signal(0);
 
 class HttpError extends Error {
@@ -17,7 +17,10 @@ class HttpError extends Error {
 }
 
 async function req(path: string, init: RequestInit & { ms?: number } = {}): Promise<Response> {
-  const r = await fetch(path, { signal: AbortSignal.timeout(init.ms ?? 30_000), ...init });
+  const m = session.value;
+  const headers = new Headers(init.headers);
+  if (m?.token && !headers.has('authorization')) headers.set('authorization', `Bearer ${m.token}`);
+  const r = await fetch(/^https?:/.test(path) ? path : `${m?.server ?? ''}${path}`, { signal: AbortSignal.timeout(init.ms ?? 30_000), ...init, headers });
   if (!r.ok) {
     const body = await r.json().catch(() => null);
     throw new HttpError(r.status, body?.error ?? `Error ${r.status}`);
@@ -27,12 +30,17 @@ async function req(path: string, init: RequestInit & { ms?: number } = {}): Prom
 
 const gzip = (s: string) => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 
-export async function login(name: string, key: string) {
-  const r = await req('/api/entrar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, key }) });
-  const me = (await r.json()).name as string;
-  session.value = me;
-  log('info', 'sesión', 'Ingreso correcto');
-  setting({ name: me, local: false });
+const send = async <T>(path: string, body: unknown): Promise<T> => {
+  const r = await req(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return (r.status === 204 ? undefined : await r.json()) as T;
+};
+
+/** `server` solo cuando la app no viene del servidor: entonces guarda ella el identificador de sesión. */
+export async function login(name: string, key: string, server = '') {
+  const me = await send<Me>(`${server}/api/entrar`, { name, key, token: !!server });
+  session.value = server ? { ...me, server } : me;
+  log('info', 'sesión', `Ingreso correcto: ${roleName(me.role)}`);
+  setting({ name: me.name, local: false });
   await refreshMaps();
   void run();
 }
@@ -40,6 +48,7 @@ export async function login(name: string, key: string) {
 export async function logout() {
   await req('/api/salir', { method: 'POST' }).catch(() => {});
   session.value = null;
+  roster.value = null;
   link.value = 'local';
   log('info', 'sesión', 'Cierre de sesión');
 }
@@ -58,6 +67,33 @@ export async function uploadMap(f: File): Promise<MapSource> {
   const r = await req(`/api/mapas?name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f, ms: 3_600_000 });
   await refreshMaps();
   return r.json();
+}
+
+// ---------- Equipo ----------
+
+export const serverOrigin = () => (session.value?.server || roster.value?.public?.replace(/\/+$/, '') || location.origin);
+export async function refreshRoster() {
+  roster.value = (await (await req('/api/equipo')).json()) as Roster;
+}
+export async function saveCordada(c: Partial<Cordada>) { const r = await send<Cordada>('/api/equipo/cordadas', c); await refreshRoster(); return r; }
+/** Al crear a alguien entrega también su clave: es la única vez que se ve. */
+export async function savePerson(p: Partial<Person>) { const r = await send<{ person: Person; key: string | null }>('/api/equipo/personas', p); await refreshRoster(); return r; }
+export const renewKey = async (id: string) => (await send<{ key: string }>(`/api/equipo/personas/${id}/clave`, {})).key;
+export async function saveRoles(roles: Roster['roles']) { await send('/api/equipo/roles', roles); await refreshRoster(); }
+
+/** El servidor dice en cada sincronización quién soy: administración pudo cambiarlo. */
+async function update(me: Me, rev: number) {
+  const old = session.value;
+  if (!old) return;
+  const now = { ...me, server: old.server, token: old.token };
+  if (JSON.stringify(now) !== JSON.stringify({ ...old, server: old.server, token: old.token })) {
+    session.value = now;
+    if (old.role !== me.role || old.cordada !== me.cordada || old.read !== me.read || old.write !== me.write) {
+      toast(`Cambió tu acceso: ${roleName(me.role)}${me.code ? `, ${me.code}` : ''}`);
+      log('info', 'sesión', `Acceso: ${roleName(me.role)}, lee ${me.read}, escribe ${me.write}`);
+    }
+  }
+  if (roster.value?.rev !== rev) await refreshRoster();
 }
 
 /** Imagen por id: primero la copia local, después el servidor. */
@@ -113,6 +149,9 @@ export async function run(): Promise<void> {
 
 async function syncEntities() {
   let more = true;
+  // Si cambió lo que puedo leer, el servidor manda todo de nuevo. Hasta tenerlo completo no se anota el avance:
+  // un corte a la mitad dejaría en el teléfono lo que ya no me corresponde.
+  let redo: { seen: Set<string>; scope: string; cursor: number } | null = null;
   while (more) {
     // Lo rechazado no se reintenta hasta que alguien lo edite.
     const batch: Entity[] = [];
@@ -126,14 +165,17 @@ async function syncEntities() {
     }
     const body = await gzip(JSON.stringify({
       server_id: await db.kvGet<string>('server_id'),
-      cursor: (await db.kvGet<number>('cursor')) ?? 0,
+      cursor: redo?.cursor ?? (await db.kvGet<number>('cursor')) ?? 0,
+      scope: redo?.scope ?? (await db.kvGet<string>('alcance')),
       changes: batch.map(({ dirty: _d, error: _e, ...e }) => e),
     }));
     const r = await req('/api/sync', {
       method: 'POST', body, ms: 90_000, headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
     });
-    const res = (await r.json()) as { server_id: string; cursor: number; more: boolean; changes: Entity[]; rejected: { id: string; error: string }[] };
+    const res = (await r.json()) as { server_id: string; cursor: number; more: boolean; reset: boolean; scope: string; gone: string[]; me: Me; team_rev: number; changes: Entity[]; rejected: { id: string; error: string }[] };
 
+    await update(res.me, res.team_rev);
+    if (res.reset) redo = { seen: new Set(), scope: res.scope, cursor: 0 };
     const known = await db.kvGet<string>('server_id');
     const rejected = new Map(res.rejected.map((x) => [x.id, x.error]));
     const updates = new Map<string, Entity>();
@@ -148,16 +190,27 @@ async function syncEntities() {
       updates.set(remote.id, { ...remote, dirty: false });
     }
     await merge([...updates.values()]);
+    // Lo que tenga ediciones sin enviar se queda: el servidor las rechazará y la persona podrá verlas.
+    await forget(res.gone.filter((id) => ents.value.has(id) && !ents.value.get(id)!.dirty));
     if (known && known !== res.server_id) {
       // Servidor nuevo o restaurado: este teléfono vuelve a aportar todo lo que tiene.
       const seen = new Set(res.changes.map((c) => c.id));
-      await merge([...ents.value.values()].filter((e) => !seen.has(e.id)).map((e) => ({ ...e, dirty: true, error: undefined })));
+      await merge([...ents.value.values()].filter((e) => !seen.has(e.id) && canEdit(e)).map((e) => ({ ...e, dirty: true, error: undefined })));
       await db.markBlobsPending();
       left = true;
     }
     if (batch.length || res.changes.length) log(rejected.size ? 'error' : 'info', 'enlace', `Enviados ${batch.length}, recibidos ${res.changes.length}, rechazados ${rejected.size}${[...rejected].map(([id, m]) => `; ${id.slice(0, 8)}: ${m}`).join('')}`);
     await db.kvSet('server_id', res.server_id);
-    await db.kvSet('cursor', res.cursor);
+    if (redo) {
+      for (const c of res.changes) redo.seen.add(c.id);
+      redo.cursor = res.cursor;
+    }
+    if (!redo || !res.more) {
+      if (redo) await forget([...ents.value.values()].filter((e) => !e.dirty && !redo!.seen.has(e.id)).map((e) => e.id));
+      redo = null;
+      await db.kvSet('cursor', res.cursor);
+      await db.kvSet('alcance', res.scope);
+    }
     if (rejected.size) toast(`El servidor rechazó ${rejected.size} elemento(s): ${res.rejected[0].error}`, 'error');
     more = res.more || left;
   }
@@ -169,11 +222,19 @@ async function syncPhotos() {
   pendingPhotos.value = ids.length;
   for (const id of ids) {
     const e = ents.value.get(id);
-    if (!e || e.deleted || e.error) { pendingPhotos.value--; continue; }
+    if (e?.deleted || e?.error) { pendingPhotos.value--; continue; }
     const b = await db.getBlob(id);
     if (!b) continue;
-    await req(`/api/archivos/${id}`, { method: 'PUT', body: b.blob, headers: { 'content-type': b.blob.type || 'image/jpeg' }, ms: 180_000 });
-    await db.putBlob(id, b.blob, true);
+    try {
+      await req(`/api/archivos/${id}`, { method: 'PUT', body: b.blob, headers: { 'content-type': b.blob.type || 'image/jpeg' }, ms: 180_000 });
+    } catch (x) {
+      // Una foto que ya no me corresponde no traba a las demás; la imagen sigue en el teléfono.
+      if (!(x instanceof HttpError) || ![403, 404].includes(x.status)) throw x;
+      log('error', 'enlace', `Foto no aceptada ${id.slice(0, 8)}: ${x.message}`);
+      pendingPhotos.value--;
+      continue;
+    }
+    if (e) await db.putBlob(id, b.blob, true); else await db.dropBlob(id); // cambió de cordada antes de enviarse
     log('info', 'enlace', `Foto enviada ${id.slice(0, 8)}, ${Math.round(b.blob.size / 1024)} KB`);
     pendingPhotos.value--;
   }
@@ -185,11 +246,7 @@ export function schedule(ms = 1500) {
 }
 
 export function startSync() {
-  if (SOLO) {
-    addEventListener('online', () => onReconnect());
-    void refreshMaps();
-    return;
-  }
+  if (SOLO) addEventListener('online', () => onReconnect());
   setOnLocalChange(() => schedule());
   addEventListener('online', () => schedule(200));
   addEventListener('offline', () => { if (session.value) link.value = 'sin_senal'; });
@@ -201,7 +258,7 @@ export function startSync() {
 
 /** Registro del servidor; undefined si no hay cuenta o no responde. */
 export async function serverLog(): Promise<string | undefined> {
-  if (!session.value) return undefined;
+  if (!session.value?.admin) return undefined;
   try {
     return await (await req('/api/registro', { ms: 10_000 })).text();
   } catch (e) {

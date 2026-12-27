@@ -24,7 +24,9 @@ fn team_key(data: &Path) -> Result<String> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opt, 0o600);
     std::io::Write::write_all(&mut opt.open(&file)?, k.as_bytes())?;
-    println!("Clave del equipo generada: {k}\n(guardada en {})", file.display());
+    // El diario de systemd lo leen otras cuentas del computador: ahí solo se dice dónde está.
+    let shown = if env::var_os("JOURNAL_STREAM").is_some() { "" } else { &k };
+    println!("Clave de administración generada: {shown}\n(guardada en {})", file.display());
     Ok(k)
 }
 

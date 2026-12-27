@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
+import { quienCerro, vigilar } from './android-cierre.mjs';
 import { _android } from 'playwright-core';
 
 const PKG = 'io.github.renecsc.ranav.prueba';
@@ -50,6 +51,7 @@ const site = createServer((q, r) => {
 });
 await new Promise((ok) => site.listen(8123, '127.0.0.1', ok));
 
+vigilar(PKG);
 const [device] = await _android.devices();
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true }).first();
@@ -135,7 +137,14 @@ try {
   await until('versión instalada', () => code() === 99, 90_000);
   step(`Android instaló la versión nueva: ${before} → ${code()}`);
 
-  await tap(/^(open|abrir)$/i); // como lo haría una persona: Android ya terminó de reemplazarla
+  // Como lo haría una persona: si el instalador sigue ahí porque no tomó el toque, se toca otra vez.
+  await until('que el instalador abra la app', async () => {
+    await tap(/^(open|abrir)$/i);
+    await wait(5000);
+    if (!/InstallSuccess/.test(front())) return true;
+    console.log('  el instalador de Android no tomó el toque en «Abrir»');
+    return false;
+  });
   const check = async () => {
     p = await attach();
     await p.locator('.barra').getByText('Op Conservada').waitFor();
@@ -166,6 +175,7 @@ try {
   try { console.error(adb('logcat', '-d', '-t', '120', 'RAnav:V', 'AndroidRuntime:E', 'PackageInstaller:V', '*:S')); } catch { /* sin registro */ }
   try { console.error(sh(`logcat -b events -d | grep -E 'am_kill|am_proc_died|am_crash|am_anr|wm_finish_activity' | tail -40`)); } catch (e) { console.error(`  eventos: ${e.message}`); } // aparte: «-b all» a veces se corta
   try { console.error(sh(`logcat -b all -d | grep -iE 'am_kill|am_proc_died|am_crash|am_proc_start|am_low_memory|Killing|lowmemorykiller|Fatal signal|RenderProcess|has died|wm_relaunch|configuration_changed|wm_destroy_activity' | grep -v lowmemorykiller | grep -iE '${PKG}|webview|fatal|configuration_changed' | tail -40`)); } catch { /* nada */ }
+  quienCerro(PKG);
 }
 await device.close();
 site.closeAllConnections();

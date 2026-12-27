@@ -32,6 +32,12 @@ export async function putEntities(list: Entity[]) {
   for (const e of list) void tx.store.put(e);
   await tx.done;
 }
+export async function dropEntities(ids: string[]) {
+  const tx = (await db).transaction('entities', 'readwrite', SAFE);
+  for (const id of ids) void tx.store.delete(id);
+  await tx.done;
+}
+export const dropBlob = async (id: string) => (await db).delete('blobs', id);
 export const getBlob = async (id: string) => (await db).get('blobs', id);
 export async function putBlob(id: string, blob: Blob, uploaded: boolean) {
   const tx = (await db).transaction('blobs', 'readwrite', SAFE);

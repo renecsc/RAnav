@@ -4,7 +4,7 @@ import { area, leg, stats } from '../core';
 import { closeMap, startWeather } from '../clima';
 import { Icon } from '../icons';
 import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, orient, refreshTiles, setOrient, view } from '../map';
-import { compassState, fix, freshFix, gpsError, heading, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
+import { compassPoor, compassState, fix, freshFix, gpsError, heading, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
 import {
   areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
 } from '../state';
@@ -13,11 +13,16 @@ import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Weather, WeatherBar } from './clima';
 import { Detail, navigate } from './detail';
-import { ChartForm, ExportImport, Offline } from './io';
+import { ChartForm, ExportImport } from './io';
+import { AreaPicker, DownloadChip, Offline } from './zonas';
+import { picking } from '../zonas';
+import { Appearance } from './apariencia';
 import { Logs } from './logs';
-import { Layers, List, Login, Menu, Ops, Settings } from './panels';
+import { Layers, List, Menu, Ops, Settings } from './panels';
+import { CordadaForm, Login, PersonForm, RolesForm, Team } from './equipo';
 import { PhotoForm, quickMark, takePhoto } from './photo';
 import { SearchForm } from './search';
+import { invited, readInvitation } from '../equipo';
 import { Compass, Coords, ScaleTool, Triangulate } from './tools';
 
 const COORD_CYCLE = ['utm', 'mgrs', 'dd', 'dm', 'dms'];
@@ -34,11 +39,18 @@ export function App() {
     // Con el permiso ya dado, la brújula parte sola. Si no, el sistema solo deja pedirlo desde un toque: sirve el primero.
     void startCompass();
     addEventListener('click', () => void startCompass(), { once: true });
-    if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
+    const inv = readInvitation(location.href);
+    if (inv) {
+      // La clave no queda en la barra de direcciones ni en el historial.
+      history.replaceState(null, '', location.pathname);
+      invited.value = inv;
+      panel.value = { t: 'login' };
+    } else if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
     else if (!operation.value) panel.value = { t: 'ops' };
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
     addEventListener('ranav-atras', () => {
       if (draw.value) return;
+      if (picking.value) { picking.value = false; panel.value = { t: 'offline' }; return; }
       if (weather.value) closeMap(); else if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else if (clear.value) clear.value = false; else nativo?.minimizar();
     });
   }, []);
@@ -50,10 +62,11 @@ export function App() {
     <div class={`app${p ? ' con-hoja' : ''}${clear.value && !p ? ' despejado' : ''}${recording.value ? ' con-cinta' : ''}`}>
       <div class="mapa" ref={box} />
       <TopBar />
-      {!draw.value && !weather.value && <MapButtons />}
+      {!draw.value && !weather.value && !picking.value && <MapButtons />}
       {(draw.value || (weather.value && weather.value !== 'nubes')) && <Crosshair />}
-      {draw.value ? <DrawBar /> : weather.value ? <WeatherBar /> : <><Probe /><MainActions /></>}
-      {!draw.value && !weather.value && <Tabs />}
+      {picking.value && <AreaPicker />}
+      {picking.value ? null : draw.value ? <DrawBar /> : weather.value ? <WeatherBar /> : <><Probe /><MainActions /></>}
+      {!draw.value && !weather.value && !picking.value && <Tabs />}
       {/* La hoja sigue montada al dibujar: no se pierde lo escrito en el formulario. */}
       <div class="panel" hidden={!!draw.value || !panel.value}><PanelView /></div>
       <Toasts />
@@ -78,8 +91,13 @@ function PanelView() {
     case 'offline': return <Offline />;
     case 'chart': return <ChartForm />;
     case 'settings': return <Settings />;
+    case 'look': return <Appearance />;
     case 'layers': return <Layers />;
     case 'login': return <Login />;
+    case 'team': return <Team />;
+    case 'person': return <PersonForm key={p.id ?? 'nueva'} id={p.id} />;
+    case 'cordada': return <CordadaForm key={p.id ?? 'nueva'} id={p.id} />;
+    case 'roles': return <RolesForm />;
     case 'logs': return <Logs />;
     case 'weather': return <Weather />;
     case 'photo': return <PhotoForm key={p.files[0].name + p.files[0].size} files={p.files} waypoint={p.waypoint} at={p.at} heading={p.heading} />;
@@ -96,10 +114,11 @@ function TopBar() {
         {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
         <div class="operacion-actual">
           <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
-          <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'settings' } : { t: 'login' }; }}><i />{syncText()}</button>
+          <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'team' } : { t: 'login' }; }}><i />{syncText()}</button>
         </div>
       </header>
       {!weather.value && <div class="instrumentos"><ScaleBar /><Tape /></div>}
+      {!weather.value && <div class="avisos-mapa"><DownloadChip />{compassPoor.value && <button type="button" class="aviso-mapa" onClick={() => { panel.value = { t: 'compass' }; }}>Brújula sin calibrar: dibuja un 8</button>}</div>}
     </div>
   );
 }

@@ -3,7 +3,11 @@ import mlcontour from 'maplibre-contour';
 import type * as GeoJSON from 'geojson';
 import * as maplibregl from 'maplibre-gl';
 import { log } from './log';
-import { tileUrl } from './site';
+import { layersFor, GLYPHS, type Look } from './estilo';
+import { legendProtocol } from './leyendas';
+import { BUILTIN, tileUrl } from './site';
+import { fontOf, themeOf } from './temas';
+import { picking, zones, type Box } from './zonas';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as core from './core';
@@ -31,85 +35,39 @@ export const view = signal({ center: { lat: -35.85, lon: -71.3 } as Pos, zoom: 9
 export const follow = signal(false);
 export const contourStep = signal<number | null>(null);
 
-const FONT = ['B612'];
-export const BOLD = ['B612 Bold'];
-const THRESHOLDS: Record<number, [number, number]> = { 9: [500, 1000], 10: [200, 1000], 11: [100, 500], 12: [50, 250], 14: [20, 100] };
+/** Curva simple y maestra según el acercamiento. El relieve tiene unos 30 m por punto: bajo 10 m sería inventar. */
+const THRESHOLDS: Record<number, [number, number]> = { 8: [500, 1000], 10: [200, 1000], 11: [100, 500], 12: [50, 250], 14: [20, 100], 16: [10, 50] };
 
-const TINT_DAY: [number, string][] = [
-  [0, '#d5e4c8'], [300, '#e0e8c4'], [800, '#ebe3b4'], [1400, '#e2cc9a'], [2200, '#d3b78e'], [3000, '#d6c9bb'], [3800, '#f6f6f4'],
-];
-const TINT_NIGHT: [number, string][] = [
-  [0, '#14231c'], [300, '#1a291d'], [800, '#25291b'], [1400, '#2d271b'], [2200, '#33291f'], [3000, '#38332d'], [3800, '#474a48'],
-];
-const ramp = (s: [number, string][]) => ['interpolate', ['linear'], ['elevation'], ...s.flat()];
-
-const SOURCES = ['malla', 'areas', 'zonas', 'carriles', 'rutas', 'recorridos', 'puntos', 'rotulos', 'previa', 'rumbo', 'dibujo', 'exactitud', 'consulta'] as const;
+const SOURCES = ['malla', 'areas', 'zonas', 'carriles', 'rutas', 'recorridos', 'puntos', 'rotulos', 'previa', 'rumbo', 'dibujo', 'exactitud', 'consulta', 'guardadas'] as const;
 
 function style(): maplibregl.StyleSpecification {
   const dem = new mlcontour.DemSource({
     url: tileUrl('dem'), encoding: 'terrarium', maxzoom: 13, worker: true, cacheSize: 120, timeoutMs: 25_000,
   });
   dem.setupMaplibre(maplibregl as never);
+  maplibregl.addProtocol('leyendas', legendProtocol);
   const src = Object.fromEntries(SOURCES.map((s) => [s, { type: 'geojson', data: fc([]) }]));
-  const L = (id: string, type: string, source: string, paint: object, layout: object = {}, filter?: unknown) =>
-    ({ id, type, source, paint, layout, ...(filter ? { filter } : {}) });
-  const round = { 'line-cap': 'round', 'line-join': 'round' };
-  const arrows = (id: string, source: string, image: string, filter?: unknown) =>
-    L(id, 'symbol', source, {}, {
-      'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': image, 'icon-size': 0.36, 'icon-allow-overlap': true, 'icon-rotation-alignment': 'map',
-    }, filter);
-  const label = (id: string, source: string, color: string, extra: object = {}, filter?: unknown) =>
-    L(id, 'symbol', source, { 'text-color': color, 'text-halo-color': '#ffffff', 'text-halo-width': 1.8 }, { 'text-font': BOLD, 'text-size': 13, 'text-field': ['get', 'name'], ...extra }, filter);
-  const done = ['==', ['get', 'done'], true];
-  const todo = ['==', ['get', 'done'], false];
-  const searchLayers = (s: string, op: number) => [
-    L(`${s}-relleno`, 'fill', s, { 'fill-color': ['match', ['get', 'r'], 'cubierto', '#1a7a35', '#7a2f8a'], 'fill-opacity': ['match', ['get', 'r'], 'cubierto', 0.3, 'contorno', 0.08, 0] }, {}, ['==', ['geometry-type'], 'Polygon']),
-    L(`${s}-contorno`, 'line', s, { 'line-color': '#7a2f8a', 'line-width': 2, 'line-opacity': op }, {}, ['==', ['get', 'r'], 'contorno']),
-  ];
+  const from = (id: string) => ({ minzoom: 0, maxzoom: 14, attribution: '', ...BUILTIN.find((m) => m.id === id) });
+  const sat = from('satelite'), osm = from('leyendas');
   return {
     version: 8,
     sources: {
       dem: { type: 'raster-dem', tiles: [dem.sharedDemProtocolUrl], tileSize: 256, maxzoom: 13, encoding: 'terrarium', attribution: 'Relieve: Mapzen/AWS Terrain Tiles, SRTM' },
-      curvas: { type: 'vector', tiles: [dem.contourProtocolUrl({ thresholds: THRESHOLDS, overzoom: 1, contourLayer: 'c', elevationKey: 'e', levelKey: 'l' })], maxzoom: 15 },
+      curvas: { type: 'vector', tiles: [dem.contourProtocolUrl({ thresholds: THRESHOLDS, overzoom: 1, contourLayer: 'c', elevationKey: 'e', levelKey: 'l' })], maxzoom: 16 },
+      satelite: { type: 'raster', tiles: [tileUrl('satelite')], tileSize: 256, maxzoom: sat.maxzoom, attribution: sat.attribution },
+      leyendas: { type: 'vector', tiles: ['leyendas://{z}/{x}/{y}'], maxzoom: osm.maxzoom, attribution: osm.attribution },
       ...src,
     } as never,
-    layers: [
-      { id: 'fondo', type: 'background', paint: { 'background-color': '#e9ede6' } },
-      { id: 'tinte', type: 'color-relief', source: 'dem', paint: { 'color-relief-color': ramp(TINT_DAY) } },
-      { id: 'sombra', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.3, 'hillshade-shadow-color': '#3c4a3f', 'hillshade-highlight-color': '#ffffff', 'hillshade-illumination-anchor': 'map' } },
-      { id: 'curva', type: 'line', source: 'curvas', 'source-layer': 'c', paint: { 'line-color': '#8f5a2a', 'line-width': ['match', ['get', 'l'], 1, 1.3, 0.55], 'line-opacity': 0.75 } },
-      { id: 'curva-cota', type: 'symbol', source: 'curvas', 'source-layer': 'c', filter: ['>', ['get', 'l'], 0], layout: { 'symbol-placement': 'line', 'text-field': ['to-string', ['get', 'e']], 'text-font': FONT, 'text-size': 11 }, paint: { 'text-color': '#6d3f16', 'text-halo-color': '#f3eedb', 'text-halo-width': 1.5 } },
-      L('malla', 'line', 'malla', { 'line-color': '#1f4e79', 'line-width': 0.8, 'line-opacity': 0.55 }),
-      L('malla-cifra', 'symbol', 'malla', { 'text-color': '#173c5e', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 }, { 'symbol-placement': 'line', 'symbol-spacing': 360, 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 12 }),
-      L('areas-relleno', 'fill', 'areas', { 'fill-color': ['match', ['get', 'p'], 'alta', '#c8370a', 'media', '#b88700', '#33413a'], 'fill-opacity': 0.1 }),
-      L('areas-borde', 'line', 'areas', { 'line-color': ['match', ['get', 'p'], 'alta', '#c8370a', 'media', '#8f6900', '#33413a'], 'line-width': 2.5, 'line-dasharray': [3, 1.5] }),
-      ...searchLayers('zonas', 0.9),
-      L('carriles-pend', 'line', 'carriles', { 'line-color': '#7a2f8a', 'line-width': 1.4, 'line-opacity': 0.85 }, {}, todo),
-      L('carriles-hecho', 'line', 'carriles', { 'line-color': '#1a7a35', 'line-width': 2.8 }, round, done),
-      arrows('carriles-flecha', 'carriles', 'flecha-busqueda', ['==', ['get', 'guia'], true]),
-      L('rutas-borde', 'line', 'rutas', { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.8 }, round),
-      L('rutas', 'line', 'rutas', { 'line-color': '#1b5f94', 'line-width': 3.5 }, round),
-      arrows('rutas-flecha', 'rutas', 'flecha-ruta'),
-      L('recorridos-borde', 'line', 'recorridos', { 'line-color': '#ffffff', 'line-width': 5.5, 'line-opacity': 0.75 }, round),
-      L('recorridos', 'line', 'recorridos', { 'line-color': '#c8370a', 'line-width': 3 }, round),
-      ...searchLayers('previa', 1),
-      L('previa-pend', 'line', 'previa', { 'line-color': '#7a2f8a', 'line-width': 1.5 }, {}, todo),
-      L('previa-hecho', 'line', 'previa', { 'line-color': '#1a7a35', 'line-width': 3 }, round, done),
-      arrows('previa-flecha', 'previa', 'flecha-busqueda', ['==', ['get', 'guia'], true]),
-      label('previa-rotulo', 'previa', '#5b1f69', { 'text-allow-overlap': true }, ['has', 'name']),
-      L('rumbo', 'line', 'rumbo', { 'line-color': '#c8370a', 'line-width': 3, 'line-dasharray': [1.5, 1.5] }),
-      L('exactitud', 'fill', 'exactitud', { 'fill-color': '#1b5f94', 'fill-opacity': 0.14 }),
-      L('dibujo-relleno', 'fill', 'dibujo', { 'fill-color': '#c8370a', 'fill-opacity': 0.12 }, {}, ['==', ['geometry-type'], 'Polygon']),
-      L('dibujo', 'line', 'dibujo', { 'line-color': '#c8370a', 'line-width': 3 }, round, ['==', ['geometry-type'], 'LineString']),
-      label('rotulos', 'rotulos', '#14211c', { 'text-size': 13 }),
-      L('puntos', 'symbol', 'puntos', { 'text-color': '#14211c', 'text-halo-color': '#ffffff', 'text-halo-width': 1.8 }, {
-        'icon-image': ['get', 'icon'], 'icon-size': 0.5, 'icon-allow-overlap': true, 'text-field': ['get', 'name'], 'text-font': BOLD, 'text-size': 13,
-        'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-optional': true, 'symbol-sort-key': ['get', 'o'],
-      }),
-      L('consulta', 'circle', 'consulta', { 'circle-radius': 7, 'circle-color': '#ffd21f', 'circle-stroke-color': '#14211c', 'circle-stroke-width': 2.5 }),
-    ] as never,
+    layers: layersFor(look()) as never,
   };
 }
+/** Lo que el mapa debe mostrar ahora, según los ajustes. */
+function look(): Look {
+  const s = settings.value;
+  return { theme: themeOf(s.theme), font: fontOf(s.font), own: s.base === 'relieve', labels: s.labels, contours: s.contours, sat: s.sat ? s.satOpacity : 0 };
+}
+/** Quien agrega capas sobre el mapa las rotula con esta fuente. */
+export const bold = () => [`${fontOf(settings.value.font)} Bold`];
 
 const setData = (id: (typeof SOURCES)[number], f: Feat[]): void => { void (map.getSource(id) as maplibregl.GeoJSONSource | undefined)?.setData(fc(f)); };
 
@@ -124,8 +82,7 @@ async function addImages() {
   const pins = Object.keys(P).slice(0, 14);
   await Promise.all([
     ...pins.map((n) => load(`pin-${n}`, pinSvg(n))),
-...[['busqueda', '#7a2f8a'], ['ruta', '#1b5f94']].map(([n, c]) =>
-      load(`flecha-${n}`, `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36"><path d="M8 6l22 12L8 30l5-12z" fill="${c}" stroke="#fff" stroke-width="2.500"/></svg>`)),
+    ...Object.entries(GLYPHS).map(([n, d]) => load(n, `<svg xmlns="http://www.w3.org/2000/svg" width="68" height="68" viewBox="0 0 68 68"><path d="${d}"/></svg>`, { sdf: true })),
   ]);
 }
 
@@ -175,6 +132,7 @@ export function goTo(p: Pos, zoom?: number) {
   follow.value = false;
   map.easeTo({ center: ll(p), zoom: zoom ?? Math.max(map.getZoom(), 14), duration: 500 });
 }
+export const corners = (b: Box): Pos[] => [{ lat: b[3], lon: b[0] }, { lat: b[3], lon: b[2] }, { lat: b[1], lon: b[2] }, { lat: b[1], lon: b[0] }];
 export const mapBounds = () => {
   const b = map.getBounds();
   return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] as [number, number, number, number];
@@ -296,41 +254,24 @@ function renderGrid() {
   }
 }
 
-function renderLayers() {
+/** Aplica el tema, la fuente y las capas elegidas. MapLibre ignora por sí solo lo que no cambió. */
+let fontReady = '';
+async function renderLayers() {
   const s = settings.value;
-  const vis = (id: string, v: boolean) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
-  const own = s.base === 'relieve';
-  const night = s.theme === 'noche';
-  // Sobre la imagen satelital, oscura, los trazos usan los colores claros de la noche.
-  const dark = night || s.base === 'satelite';
-  vis('tinte', own);
-  vis('sombra', own);
-  vis('curva', s.contours);
-  vis('curva-cota', s.contours);
-  map.setPaintProperty('fondo', 'background-color', night ? '#111916' : '#e9ede6');
-  map.setPaintProperty('tinte', 'color-relief-color', ramp(night ? TINT_NIGHT : TINT_DAY) as never);
-  map.setPaintProperty('sombra', 'hillshade-highlight-color', night ? '#5b6a60' : '#ffffff');
-  map.setPaintProperty('sombra', 'hillshade-shadow-color', night ? '#000000' : '#3c4a3f');
-  map.setPaintProperty('curva', 'line-color', dark ? '#b58350' : '#8f5a2a');
-  map.setPaintProperty('curva-cota', 'text-color', dark ? '#e0b98d' : '#6d3f16');
-  map.setPaintProperty('curva-cota', 'text-halo-color', dark ? '#14211c' : '#f3eedb');
-  map.setPaintProperty('malla', 'line-color', dark ? '#6fa3cf' : '#1f4e79');
-  map.setPaintProperty('malla-cifra', 'text-color', dark ? '#a9cdec' : '#173c5e');
-  map.setPaintProperty('malla-cifra', 'text-halo-color', dark ? '#111916' : '#ffffff');
-
-  const lane = dark ? '#d08be0' : '#7a2f8a';
-  const swept = dark ? '#5fc97b' : '#1a7a35';
-  for (const z of ['zonas', 'previa']) {
-    map.setPaintProperty(`${z}-relleno`, 'fill-color', ['match', ['get', 'r'], 'cubierto', swept, lane]);
-    map.setPaintProperty(`${z}-contorno`, 'line-color', lane);
+  const sources = mapSources.value; // se lee antes de esperar, para que el efecto lo siga
+  const l = look();
+  if (fontReady !== l.font) {
+    // Los rótulos se dibujan con la fuente local: debe estar cargada antes.
+    await Promise.all([document.fonts.load(`13px "${l.font}"`), document.fonts.load(`13px "${l.font} Bold"`)]).catch(() => {});
+    if (fontOf(settings.value.font) !== l.font) return;
+    fontReady = l.font;
   }
-  for (const z of ['carriles', 'previa']) {
-    map.setPaintProperty(`${z}-pend`, 'line-color', lane);
-    map.setPaintProperty(`${z}-hecho`, 'line-color', swept);
+  for (const { id, paint, layout } of layersFor(l)) {
+    if (!map.getLayer(id)) continue;
+    for (const [k, v] of Object.entries(paint)) map.setPaintProperty(id, k as never, v as never);
+    for (const [k, v] of Object.entries(layout)) map.setLayoutProperty(id, k as never, v as never);
   }
-
-  map.setPaintProperty('areas-borde', 'line-color', ['match', ['get', 'p'], 'alta', dark ? '#ff8a5c' : '#c8370a', 'media', dark ? '#ffd21f' : '#8f6900', dark ? '#e6ece8' : '#33413a']);
-  const src = mapSources.value.find((m) => m.id === s.base && m.kind === 'raster');
+  const src = sources.find((m) => m.id === s.base && m.kind === 'raster');
   const cur = map.getSource('base') as (maplibregl.RasterTileSource & { tiles?: string[] }) | undefined;
   const url = src && tileUrl(src.id);
   if (cur && cur.tiles?.[0] !== url) {
@@ -344,7 +285,7 @@ function renderLayers() {
     });
     map.addLayer({ id: 'base', type: 'raster', source: 'base' }, 'tinte');
   }
-  if (map.getLayer('base')) map.setPaintProperty('base', 'raster-brightness-max', night ? 0.5 : 1);
+  if (map.getLayer('base')) map.setPaintProperty('base', 'raster-brightness-max', l.theme.dark ? 0.5 : 1);
 }
 
 const overlayUrls = new Map<string, string>();
@@ -426,7 +367,7 @@ let steadySince = 0, recheck: ReturnType<typeof setTimeout> | undefined;
 /** Hojas que se usan mirando el mapa. Detrás de las demás no gira: gastaría batería y frenaría lo que se escribe. */
 const WITH_MAP = new Set(['compass', 'detail', 'search', 'layers']);
 /** El mapa se deja quieto al dibujar, en el del tiempo y con otra hoja abierta. */
-const frozen = () => !!draw.value || !!weather.value || (!!panel.value && !WITH_MAP.has(panel.value.t));
+const frozen = () => picking.value || !!draw.value || !!weather.value || (!!panel.value && !WITH_MAP.has(panel.value.t));
 function chase() {
   if (ticking) return;
   ticking = true;
@@ -474,7 +415,7 @@ function circle(p: Pos, r: number): Pos[] {
 
 /** Vuelve a pedir lo que falló: MapLibre no reintenta una tesela por su cuenta. */
 export function refreshTiles() {
-  for (const id of ['dem', 'curvas', 'base']) if (map?.getSource(id)) map.refreshTiles(id);
+  for (const id of ['dem', 'curvas', 'leyendas', 'satelite', 'base']) if (map?.getSource(id)) map.refreshTiles(id);
 }
 
 // ---------- Inicio ----------
@@ -483,7 +424,8 @@ const CLICKABLE = ['puntos', 'recorridos', 'rutas', 'carriles-pend', 'carriles-h
 
 export async function createMap(container: HTMLElement) {
   // Los rótulos se dibujan con la fuente local: debe estar cargada antes.
-  await Promise.all([document.fonts.load('13px B612'), document.fonts.load('13px "B612 Bold"')]).catch(() => {});
+  fontReady = look().font;
+  await Promise.all([document.fonts.load(`13px "${fontReady}"`), document.fonts.load(`13px "${fontReady} Bold"`)]).catch(() => {});
   const saved = JSON.parse(localStorage.getItem('vista') ?? 'null') as { c: [number, number]; z: number; b?: number } | null;
   map = new maplibregl.Map({
     container, style: style(), center: saved?.c ?? [-71.35, -35.92], zoom: saved?.z ?? 9.5, bearing: orient.value === 'libre' ? saved?.b ?? 0 : 0, maxZoom: 19, minZoom: 3,
@@ -516,7 +458,11 @@ export async function createMap(container: HTMLElement) {
     if (!('auto' in e)) { clearTimeout(later); later = undefined; settle(); } else later ??= setTimeout(() => { later = undefined; settle(); }, 300);
   });
   map.on('dragstart', () => { follow.value = false; });
-  container.addEventListener('pointerdown', (e) => { fingers.add(e.pointerId); }, true);
+  // El primer dedo que se apoya empieza la cuenta de nuevo: si la pantalla se apagó con uno puesto, su aviso de salida nunca llega.
+  container.addEventListener('pointerdown', (e) => { if (e.isPrimary) fingers.clear(); fingers.add(e.pointerId); }, true);
+  const release = () => { fingers.clear(); if (!frozen()) chase(); };
+  addEventListener('blur', release);
+  document.addEventListener('visibilitychange', release);
   for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, (e) => {
     if (fingers.delete(e.pointerId)) holdUntil = performance.now() + 350; // deja pasar el doble toque
   }, true);
@@ -538,7 +484,8 @@ export async function createMap(container: HTMLElement) {
   effect(renderTracks);
   effect(renderPreview);
   effect(renderDraw);
-  effect(renderLayers);
+  effect(() => { void renderLayers(); });
+  effect(() => setData('guardadas', picking.value || panel.value?.t === 'offline' ? zones.value.map((z) => polyF(corners(z.box), { name: z.name })) : []));
   effect(() => { void settings.value; untracked(renderGrid); });
   effect(() => { void renderOverlays(); });
   effect(renderMe);
@@ -549,7 +496,7 @@ export async function createMap(container: HTMLElement) {
   });
   // Girar con los dedos solo sirve sin brújula: con ella manda el rumbo, y el norte fijo no se suelta por accidente.
   effect(() => {
-    const free = orient.value === 'libre';
+    const free = orient.value === 'libre' && !picking.value;
     for (const h of [map.touchZoomRotate, map.keyboard]) if (free) h.enableRotation(); else h.disableRotation();
     if (free) map.dragRotate.enable(); else map.dragRotate.disable();
   });

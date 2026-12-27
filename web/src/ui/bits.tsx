@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useState } from 'preact/hooks';
+import { createContext } from 'preact';
+import { useContext, useEffect, useId, useState } from 'preact/hooks';
 import { formatAll, parseCoord, type Parsed } from '../core';
 import { Icon } from '../icons';
 import { pickPoint } from '../map';
@@ -8,6 +9,10 @@ import { bearingText, dist, fmtCoord, fromTrue, msg, NORTH_NAME, ofKind, panel, 
 import { SOLO } from '../site';
 import { leg } from '../core';
 import type { Pos } from '../types';
+
+/** Dentro de una ficha de otra cordada los campos se ven, pero no se cambian. */
+export const ReadOnly = createContext(false);
+export const Editing = ({ children }: { children: ComponentChildren }) => (useContext(ReadOnly) ? null : <>{children}</>);
 
 export function Sheet({ title, back, children, tall }: { title: string; back?: Panel; children: ComponentChildren; tall?: boolean }) {
   return (
@@ -31,6 +36,7 @@ export const Field = ({ label, hint, children }: { label: string; hint?: string;
 export function Text(p: { label: string; value: string; onChange: (v: string) => void; hint?: string; area?: boolean; placeholder?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const common = {
+    disabled: useContext(ReadOnly),
     value: draft ?? p.value,
     placeholder: p.placeholder,
     onInput: (e: { currentTarget: { value: string } }) => setDraft(e.currentTarget.value),
@@ -67,16 +73,17 @@ export function Num(p: { label: string; value: number | null; onChange: (v: numb
   );
 }
 
-export const Choice = <T extends string>(p: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) => (
-  <fieldset class="opciones">
+export const Choice = <T extends string>(p: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) => {
+  const locked = useContext(ReadOnly);
+  return <fieldset class="opciones">
     <legend>{p.label}</legend>
-    <div>{p.options.map(([v, l]) => <button type="button" key={v} aria-pressed={p.value === v} onClick={() => p.onChange(v)}>{l}</button>)}</div>
-  </fieldset>
-);
+    <div>{p.options.map(([v, l]) => <button type="button" key={v} disabled={locked} aria-pressed={p.value === v} onClick={() => p.onChange(v)}>{l}</button>)}</div>
+  </fieldset>;
+};
 
 export const Select = (p: { label: string; value: string; options: (readonly [string, string])[]; onChange: (v: string) => void }) => (
   <Field label={p.label}>
-    <select value={p.value} onChange={(e) => p.onChange(e.currentTarget.value)}>{p.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+    <select value={p.value} disabled={useContext(ReadOnly)} onChange={(e) => p.onChange(e.currentTarget.value)}>{p.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
   </Field>
 );
 

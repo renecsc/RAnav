@@ -49,6 +49,15 @@ async function page(ctx, name, log) {
   p.taps = async (pts) => { for (const [x, y] of pts) { await p.touchscreen.tap(x, y); await p.waitForTimeout(350); } };
   p.fact = (n) => p.locator('.datos div', { hasText: n }).first().locator('dd').textContent();
   p.file = async (button, path) => { const w = p.waitForEvent('filechooser'); await p.btn(button).click(); await (await w).setFiles(path); };
+  // Desde la hoja «Mapas sin señal»: elige la zona sobre el mapa y espera a que quede completa.
+  p.saveZone = async (name, satellite = false) => {
+    await p.btn('Elegir zona en el mapa').click();
+    await p.type_('Nombre', name);
+    const sat = p.getByRole('switch', { name: 'Incluir imagen satelital' });
+    if ((await sat.getAttribute('aria-checked') === 'true') !== satellite) await sat.click();
+    await p.btn('Guardar zona').click();
+    await p.getByText(`«${name}» quedó guardada en el teléfono`).waitFor({ timeout: 60_000 });
+  };
   // Descarga la operación en todos los formatos. Devuelve el contenido de cada archivo.
   p.exports = async (folder, expected) => {
     const out = {};
@@ -74,8 +83,8 @@ async function page(ctx, name, log) {
     await p.waitForTimeout(ms); // un GPS real entrega una lectura por segundo
   };
   p.enter = async () => {
-    await p.getByLabel('Tu nombre').fill(name);
-    await p.getByLabel('Clave del equipo').fill(KEY);
+    await p.getByLabel('Tu código o nombre').fill(name);
+    await p.getByLabel('Tu clave').fill(KEY);
     await p.btn('Ingresar').click();
   };
   return p;
@@ -254,6 +263,25 @@ const scenarios = {
     const more = asked.slice(4).flatMap(points);
     const repeated = more.filter((c, i) => points(asked[3]).includes(c) || more.indexOf(c) !== i);
     assert.ok(more.length > 0 && more.length < points(asked[3]).length / 2 && repeated.length === 0, `${asked.length - 4} consultas, ${more.length} puntos nuevos, ${repeated.length} repetidos`);
+
+    // Nubes: el índice de la NASA anuncia imágenes que aún no entrega. Se muestra la última que sí llega.
+    const newest = Math.floor(Date.now() / 600_000) * 600_000;
+    const cors = { 'access-control-allow-origin': '*' };
+    const second = (t) => new Date(t).toISOString().replace('.000', '');
+    const drawn = new Set();
+    await ctx.route('https://gibs.earthdata.nasa.gov/**', (r) => {
+      const url = r.request().url();
+      if (url.endsWith('.xml')) return r.fulfill({ body: `<Domains><Domain>${second(newest - 12 * HOUR)}/${second(newest)}/PT10M</Domain></Domains>`, contentType: 'text/xml', headers: cors });
+      const t = Date.parse(url.split('/').at(-5));
+      if (t > newest - 20 * 60_000) return r.fulfill({ status: 404, headers: cors });
+      drawn.add(t);
+      return r.fulfill({ path: picture, headers: cors });
+    });
+    await p.locator('.tiempo').getByRole('button', { name: 'Nubes' }).click();
+    const d = new Date(newest - 20 * 60_000);
+    await p.locator('.tiempo p b', { hasText: hhmm(d) }).waitFor();
+    await p.waitForTimeout(1000);
+    assert.deepEqual([...drawn].map(second), [second(newest - 20 * 60_000)], 'solo baja la última imagen disponible');
     await p.btn('Cerrar mapa del tiempo').click();
     await p.btn('Marcar').waitFor();
 
@@ -298,15 +326,15 @@ const scenarios = {
       await p.btn('Guardar').click();
       await p.locator('.foto img').waitFor();
       await p.shut();
-      await p.more('Ajustes');
-      await p.getByText('Esta versión no usa servidor').waitFor();
-      assert.equal(await p.btn('Ingresar al servidor del equipo').count(), 0);
+      // Sin ingresar a un servidor trabaja sola; conectada a uno se prueba en «cordadas».
+      await p.more('Equipo');
+      await p.getByText('Lo que registras está solo en este teléfono').waitFor();
       await p.shut();
+      await p.locator('.barra').getByText('Solo en este teléfono').waitFor();
       await p.more('Mapas sin señal');
-      await p.btn('Descargar esta zona').click();
-      await p.getByText('Zona guardada en el teléfono').waitFor({ timeout: 40_000 });
+      await p.saveZone('Zona Sitio');
       assert.ok(await cached('elevation-tiles-prod') > 20, 'relieve guardado');
-      await p.shut();
+      assert.ok(await cached('tiles.openfreemap.org') > 10, 'leyendas guardadas');
       await p.btn('Capas del mapa').click();
       await p.getByRole('radio', { name: /OpenTopoMap/ }).click();
       for (let i = 0; !(await cached('tile.opentopomap.org')); i++) { assert.ok(i < 40, 'OpenTopoMap no llegó'); await p.waitForTimeout(500); }
@@ -335,7 +363,8 @@ const scenarios = {
 
       // Satélite: se elige, cita la fuente y se descarga para usarlo sin señal.
       await p.btn('Capas del mapa').click();
-      await p.getByRole('radio', { name: /Satélite/ }).click();
+      await p.getByRole('switch', { name: /Satélite de fondo/ }).click();
+      assert.equal(await p.getByRole('radio', { name: /Topográfico RAnav/ }).getAttribute('aria-checked'), 'true', 'el satélite va bajo el topográfico');
       await p.shut();
       await p.locator('.maplibregl-ctrl-attrib').getByText('Contains modified Copernicus Sentinel data 2025').waitFor({ state: 'attached' });
       await p.btn('Búsqueda').click();
@@ -345,9 +374,7 @@ const scenarios = {
       await p.getByRole('heading', { name: /^Espiral/ }).waitFor();
       await p.shut();
       await p.more('Mapas sin señal');
-      await p.locator('.hoja select').selectOption('satelite');
-      await p.btn('Descargar esta zona').click();
-      await p.getByText('Zona guardada en el teléfono').last().waitFor({ timeout: 40_000 });
+      await p.saveZone('Zona Satélite', true);
       const sat = await p.evaluate(async () => {
         const c = await caches.open('ranav-teselas');
         const keys = (await c.keys()).filter((r) => r.url.includes('tiles.maps.eox.at'));
@@ -355,7 +382,6 @@ const scenarios = {
         return { n: keys.length, sizes: [...new Set(sizes)], top: Math.max(...keys.map((k) => +k.url.split('/').at(-3))) };
       });
       assert.ok(sat.n > 10 && sat.top === 14 && sat.sizes.join() === '256', JSON.stringify(sat));
-      await p.shut();
       await p.waitForTimeout(2500);
       await p.shot('26-satelite');
 
@@ -388,6 +414,194 @@ const scenarios = {
       await outside.close();
       site.close();
     }
+  },
+
+  // El mapa sin conexión debe ser el mismo que con conexión, a cualquier escala: se comparan las imágenes de dos teléfonos.
+  async mapas(log) {
+    const site = await pages();
+    const proxy = process.env.HTTPS_PROXY && { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' };
+    const outside = await chromium.launch({ executablePath: process.env.CHROMIUM, proxy });
+    try {
+      const enter = async (name) => {
+        const p = await page(await outside.newContext(profile(name)), name, log);
+        await p.addInitScript(() => { const v = sessionStorage.getItem('ver'); if (v) localStorage.setItem('vista', v); });
+        await p.goto(site.url);
+        await p.evaluate(() => sessionStorage.setItem('ver', JSON.stringify({ c: [-71.2, -36.02], z: 11.3, b: 0 })));
+        await p.reload();
+        await p.getByLabel('Nueva operación').fill('Op Mapas');
+        await p.btn('Crear operación').click();
+        await p.btn('Orientación del mapa: libre').or(p.btn('Orientación del mapa: gira con mi rumbo')).first().waitFor();
+        await p.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+        return p;
+      };
+      const frame = { x: 0, y: 250, width: 330, height: 330 };
+      const steps = [];
+      const look = async (p, c, z) => {
+        await p.evaluate((v) => sessionStorage.setItem('ver', v), JSON.stringify({ c, z, b: 0 }));
+        await p.reload();
+        await p.locator('.barra').getByText('Op Mapas').waitFor();
+        await p.getByText('± 6 m').waitFor();
+        // Quieto: dos imágenes seguidas iguales.
+        let a = '', b = 'x';
+        for (let i = 0; i < 20 && a !== b; i++) { a = b; await p.waitForTimeout(700); b = (await p.screenshot({ clip: frame })).toString('base64'); }
+        return b;
+      };
+      const differ = (p, a, b) => p.evaluate(async (l) => {
+        const [x, y] = await Promise.all(l.map(async (s) => {
+          const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob());
+          const g = new OffscreenCanvas(i.width, i.height).getContext('2d');
+          g.drawImage(i, 0, 0);
+          return g.getImageData(0, 0, i.width, i.height).data;
+        }));
+        let n = 0;
+        for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 40) n++;
+        return n / (x.length / 4);
+      }, [a, b]);
+      const views = [[[-71.2, -36.02], 11.3], [[-71.2, -36.02], 12.6], [[-71.22, -36.03], 14.4], [[-71.17, -35.99], 15.4], [[-71.236, -36.035], 16.6], [[-71.23, -36.0], 17.8]];
+
+      const online = async () => { const p = await enter('Nora'); const out = []; for (const [c, z] of views) out.push(await look(p, c, z)); return [p, out]; };
+      const offline = async () => {
+        const p = await enter('Omar');
+        let now = 0, top = 0;
+        const osm = (r) => /openfreemap\.org\/planet\/.+pbf/.test(r.url());
+        p.on('request', (r) => { if (osm(r)) top = Math.max(top, ++now); });
+        for (const e of ['requestfinished', 'requestfailed']) p.on(e, (r) => { if (osm(r)) now--; });
+        await p.waitForTimeout(2500); // lo que pide el propio mapa no cuenta en el límite de la descarga
+        top = now;
+        await p.more('Mapas sin señal');
+        await p.btn('Elegir zona en el mapa').click();
+        const size = () => p.locator('.elegir p span').textContent();
+        const before = await size();
+        // Achicar el marco desde una esquina cambia la zona.
+        const h = await p.locator('.marco i.r.t').boundingBox();
+        await p.mouse.move(h.x + 26, h.y + 26);
+        await p.mouse.down();
+        await p.mouse.move(h.x + 6, h.y + 46, { steps: 4 });
+        await p.mouse.up();
+        assert.notEqual(await size(), before);
+        await p.shot('40-elegir-zona');
+        await p.type_('Nombre', 'Achibueno');
+        await p.btn('Guardar zona').click();
+        await p.getByText('«Achibueno» quedó guardada en el teléfono').waitFor({ timeout: 60_000 });
+        assert.ok(top <= 4, `pidió ${top} leyendas a la vez y el servicio permite 4`);
+        await p.context().setOffline(true);
+        const out = [];
+        for (const [i, [c, z]] of views.entries()) {
+          out.push(await look(p, c, z));
+          steps.push(await p.locator('.escala').textContent());
+          await p.shot(`41-sin-senal-${i}`);
+          assert.equal(await p.getByText('aquí no hay una zona guardada').count(), 0);
+        }
+        return [p, out];
+      };
+      const [[, a], [p, b]] = await Promise.all([online(), offline()]);
+      for (const [i, [, z]] of views.entries()) {
+        const d = await differ(p, a[i], b[i]);
+        assert.ok(d < 0.01, `a zoom ${z} el mapa sin conexión difiere en ${(d * 100).toFixed(1)}% del que se ve en línea`);
+      }
+      assert.ok(await differ(p, b[2], b[3]) > 0.05, 'la comparación distingue mapas distintos');
+      assert.deepEqual(steps.map((t) => /Curvas cada (\d+) m/.exec(t)[1]), ['100', '50', '20', '20', '10', '10'], 'las curvas se detallan al acercarse');
+      // Fuera de la zona lo dice.
+      await look(p, [-70.6, -36.4], 13);
+      await p.getByText('Sin señal: aquí no hay una zona guardada').waitFor();
+
+      // El sistema borra parte de lo guardado: la app lo nota y lo repone.
+      await p.evaluate(async () => { const c = await caches.open('ranav-teselas'); const k = await c.keys(); await Promise.all(k.filter((r) => /openfreemap.*\/14\//.test(r.url)).slice(0, 5).map((r) => c.delete(r))); });
+      await p.more('Mapas sin señal');
+      await p.getByText('Incompleta: faltan 5 partes').waitFor();
+      await p.context().setOffline(false);
+      await p.btn('Completar').click();
+      await p.getByText('«Achibueno» quedó guardada en el teléfono').waitFor({ timeout: 30_000 });
+      await p.getByText('Incompleta').waitFor({ state: 'detached' });
+      await p.shot('42-zonas');
+      const count = () => p.evaluate(async () => (await (await caches.open('ranav-teselas')).keys()).length);
+      const full = await count();
+      await p.btn('Editar Achibueno').click();
+      await p.btn('Eliminar zona').click();
+      await p.btn('Eliminar').click();
+      await p.getByText('Zonas guardadas').waitFor({ state: 'detached' });
+      await p.waitForTimeout(500);
+      assert.ok(await count() < full / 3, 'borrar la zona libera el espacio');
+    } finally {
+      await outside.close();
+      site.close();
+    }
+  },
+
+  async apariencia(log) {
+    // Lectura al sol y daltonismo: se calculan sobre los colores de cada tema.
+    const lum = (h) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return [r, g, b]; };
+    const Y = (h) => { const [r, g, b] = lum(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const contrast = (a, b) => { const [x, y] = [Y(a), Y(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    // Machado, Oliveira y Fernandes (2009), severidad completa. Distancia en OKLab.
+    const SEE = { normal: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]], deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]], tritanopia: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]] };
+    const lab = (h, m) => {
+      const c = lum(h), [r, g, b] = m.map((w) => Math.max(0, w[0] * c[0] + w[1] * c[1] + w[2] * c[2]));
+      const [l, n, s] = [0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b].map(Math.cbrt);
+      return [0.2104542553 * l + 0.793617785 * n - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * n + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * n - 0.808675766 * s];
+    };
+    const far = (a, b, m) => 100 * Math.hypot(...lab(a, m).map((v, i) => v - lab(b, m)[i]));
+    const { THEMES, FONTS } = await import('../src/temas.ts');
+    for (const t of THEMES) {
+      const u = t.ui;
+      const need = [[u.tinta, u.panel, 7], [u.tinta, u.suave, 4.5], [u.tinta2, u.panel, 4.5], [u.acento, u.panel, t.id === 'rojo' ? 4 : 4.5], [u['sobre-acento'], u.acento, 4], [u.error, u.panel, 4.5], [u.bien, u.panel, 4.5], [t.map.rotulo, t.map.halo, 7], [t.map.cota, t.map.halo, 4.5], [t.map.aguaRotulo, t.map.halo, 4.5]];
+      for (const [a, b, min] of need) assert.ok(contrast(a, b) >= min, `${t.name}: ${a} sobre ${b} tiene contraste ${contrast(a, b).toFixed(2)}, mínimo ${min}`);
+      if (!t.id.startsWith('daltonico')) continue;
+      const ops = [t.ops.pendiente, t.ops.hecho, t.ops.ruta, t.ops.recorrido];
+      for (const [who, m] of Object.entries(SEE)) for (const [i, a] of ops.entries()) for (const b of ops.slice(0, i)) assert.ok(far(a, b, m) >= 12, `${t.name}: ${a} y ${b} se confunden con visión ${who} (${far(a, b, m).toFixed(1)})`);
+    }
+
+    const p = await phone('Pía', log);
+    await operate(p, 'Op Colores');
+    const shot = async () => { await p.waitForTimeout(1500); return (await p.screenshot({ clip: { x: 0, y: 250, width: 330, height: 330 } })).toString('base64'); };
+    const seen = new Set([await shot()]);
+    for (const t of THEMES.slice(1)) {
+      await p.more('Ajustes');
+      await p.locator('.fila', { hasText: 'Colores y letra' }).click();
+      await p.getByRole('radio', { name: new RegExp(`^${t.name} ?${t.hint.slice(0, 6)}`) }).click();
+      await p.shut();
+      assert.equal(await p.locator('.barra').evaluate((e) => getComputedStyle(e).backgroundColor), `rgb(${[1, 3, 5].map((i) => parseInt(t.ui.panel.slice(i, i + 2), 16)).join(', ')})`, t.name);
+      // Los créditos del mapa son una obligación de licencia: se leen en cualquier tema.
+      const [ink, link, paper] = await p.locator('.maplibregl-ctrl-attrib').evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e.querySelector('a')).color, getComputedStyle(e).backgroundColor].map((c) => `#${c.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`));
+      for (const c of [ink, link]) assert.ok(contrast(c, paper) >= 4.5, `${t.name}: créditos ${c} sobre ${paper}`);
+      seen.add(await shot());
+      await p.shot(`43-tema-${t.id}`);
+    }
+    assert.equal(seen.size, THEMES.length, 'cada tema cambia también el mapa');
+    // El último es el rojo: en la pantalla no queda verde ni azul que encandile.
+    const [r, g, b] = await p.evaluate(async (s) => {
+      const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob());
+      const c = new OffscreenCanvas(i.width, i.height).getContext('2d');
+      c.drawImage(i, 0, 0);
+      const d = c.getImageData(0, 0, i.width, i.height).data, top = [0, 0, 0];
+      for (let k = 0; k < d.length; k++) if (k % 4 < 3) top[k % 4] = Math.max(top[k % 4], d[k]);
+      return top;
+    }, (await p.screenshot()).toString('base64'));
+    assert.ok(r > 150 && g < 70 && b < 50, `máximos de rojo, verde y azul: ${[r, g, b]}`);
+    for (const f of FONTS) {
+      await p.more('Ajustes');
+      await p.locator('.fila', { hasText: 'Colores y letra' }).click();
+      await p.getByRole('radio', { name: new RegExp(`^${f.id}`) }).click();
+      await p.shut();
+      await p.waitForFunction((n) => document.fonts.check(`16px "${n}"`) && document.fonts.check(`16px "${n} Bold"`) && getComputedStyle(document.body).fontFamily.startsWith(`"${n}"`) | getComputedStyle(document.body).fontFamily.startsWith(n), f.id);
+    }
+    await p.reload();
+    await p.locator('.barra').getByText('Op Colores').waitFor();
+    assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), THEMES.at(-1).id, 'el tema se conserva');
+    assert.match(await p.evaluate(() => getComputedStyle(document.body).fontFamily), new RegExp(FONTS.at(-1).id));
+
+    // El satélite va por debajo: las curvas y las leyendas se siguen viendo y se pueden quitar.
+    await p.more('Ajustes');
+    await p.locator('.fila', { hasText: 'Colores y letra' }).click();
+    await p.getByRole('radio', { name: /^Día/ }).click();
+    await p.shut();
+    const plain = await shot();
+    const flip = async (name) => { await p.btn('Capas del mapa').click(); await p.getByRole('switch', { name }).click(); await p.shut(); await p.waitForTimeout(2500); return shot(); };
+    const sat = await flip(/Satélite de fondo/);
+    await p.shot('44-satelite-de-fondo');
+    const noLabels = await flip(/Leyendas y caminos/);
+    const bare = await flip(/Curvas de nivel/);
+    assert.equal(new Set([plain, sat, noLabels, bare]).size, 4, 'satélite, leyendas y curvas son capas separadas');
   },
 
   async registro(log) {
@@ -491,10 +705,8 @@ const scenarios = {
     await p.shot('09-ruta');
     await p.shut();
     await p.more('Mapas sin señal');
-    await p.btn('Descargar esta zona').click();
-    await p.getByText('Zona guardada en el teléfono').waitFor({ timeout: 40_000 });
+    await p.saveZone('Zona de Diego');
     await p.shot('10-descarga');
-    await p.shut();
     await p.idle();
     await p.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
 
@@ -508,6 +720,8 @@ const scenarios = {
     await p.btn('Detener').waitFor();
     for (let i = 0; i <= 8; i++) await p.walk(HOME.latitude + i * 0.0002, HOME.longitude + i * 0.0001);
     await p.shot('12-grabando');
+    // Grabar dura horas: con el mapa quieto nada debe obligar a redibujar la pantalla.
+    assert.deepEqual(await p.evaluate(() => document.getAnimations().filter((x) => x.effect.getTiming().iterations === Infinity).map((x) => x.animationName)), [], 'animaciones sin fin al grabar');
     await p.reload(); // un cierre inesperado no debe perder el recorrido
     await p.getByText('Se retomó la grabación del recorrido').waitFor();
     await p.waitForTimeout(800);
@@ -552,6 +766,7 @@ const scenarios = {
     assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo060° M');
     // Las medidas que siguen comparan coordenadas este: con el norte fijo. De rumbo se pasa por libre.
     for (const t of ['Mapa libre: muévelo y gíralo con los dedos', 'Norte fijo arriba']) { await p.locator('.orientar').click(); await p.getByText(t, { exact: true }).waitFor(); }
+    await p.waitForFunction(() => document.querySelector('.orientar svg').style.transform === 'rotate(0deg)'); // el giro terminó
     // Cinta: lo que quede bajo el índice es el rumbo; la E está a la derecha, a la misma escala que los números.
     const marks = await p.locator('.cinta').evaluate((el) => {
       const c = el.getBoundingClientRect();
@@ -882,6 +1097,159 @@ const scenarios = {
     assert.equal(await b.locator('.fila', { hasText: 'Ruta 1' }).count(), 1);
   },
 
+  // Líder, planificación y dos cordadas: cada teléfono recibe y cambia solo lo que su rol permite.
+  async cordadas(log) {
+    const admin = await phone('Oficina', log);
+    await operate(admin, 'Op Cordadas');
+    const cell = (p, text) => p.locator('.fila', { hasText: text });
+    const team = async (p) => { await p.more('Equipo'); await p.getByRole('heading', { name: 'Equipo', exact: true }).waitFor(); };
+    await team(admin);
+    for (const n of ['Cordada Norte', 'Cordada Sur']) {
+      await admin.btn('Agregar cordada').click();
+      await admin.getByLabel('Nombre').fill(n);
+      await admin.btn('Guardar cordada').click();
+      await admin.getByRole('heading', { name: new RegExp(n) }).waitFor();
+    }
+    const invite = async (name, role, cordada) => {
+      await admin.btn('Agregar persona').click();
+      await admin.getByLabel('Nombre').fill(name);
+      await admin.locator('.campo', { hasText: /^Rol/ }).locator('select').selectOption({ label: role });
+      if (cordada) await admin.locator('.campo', { hasText: /^Cordada/ }).locator('select').selectOption({ label: cordada });
+      await admin.btn('Crear acceso').click();
+      await admin.btn('Enviar invitación').waitFor();
+      const [code, key] = await admin.locator('.datos dd').allTextContents();
+      if (name === 'Rosa') await admin.shot('50-invitacion');
+      await admin.btn('Listo').click();
+      return { code, key, link: `${BASE}/#codigo=${encodeURIComponent(code)}&clave=${key}` };
+    };
+    const N = 'C1 · Cordada Norte', S = 'C2 · Cordada Sur';
+    const who = {
+      lider: await invite('Laura', 'Líder del grupo'), jefe: await invite('Javier', 'Jefatura de cordada', N), nav: await invite('Nadia', 'Navegación de cordada', S),
+      norte: await invite('Rosa', 'Navegante o rescatista', N), sur: await invite('Raúl', 'Navegante o rescatista', S),
+    };
+    assert.deepEqual(Object.values(who).map((w) => w.code), ['L1', 'C1-J1', 'C2-N1', 'C1-R1', 'C2-R1']);
+    await admin.shot('51-equipo');
+    await admin.shut();
+
+    // Cada persona abre su invitación.
+    const open = async (name, w) => {
+      const p = await page(await browser.newContext(profile(name)), name, log);
+      await p.goto(w.link);
+      await p.btn('Ingresar').click();
+      await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+      assert.ok(!p.url().includes('clave'), 'la clave no queda en la dirección');
+      await cell(p, 'Op Cordadas').click();
+      return p;
+    };
+    const [lider, norte, sur] = [await open('Laura', who.lider), await open('Rosa', who.norte), await open('Raúl', who.sur)];
+    let step = 0;
+    const mark = async (p, name) => {
+      await p.walk(HOME.latitude + ++step * 0.0003, HOME.longitude, 200); // el GPS sigue entregando lecturas
+      await p.btn('Marcar').click();
+      await p.type_('Nombre', name);
+      return () => p.shut();
+    };
+    // El líder encarga un punto a la Norte, avisa algo a todas y se guarda uno.
+    for (const [n, owner] of [['Quebrada', N], ['Punto de reunión', 'Todas las cordadas'], ['Hipótesis', null]]) {
+      const close = await mark(lider, n);
+      if (owner) await lider.getByLabel('Quién lo ve').selectOption({ label: owner });
+      if (n === 'Quebrada') await lider.shot('52-asignar');
+      await close();
+    }
+    await (await mark(norte, 'Huella norte'))();
+    await (await mark(sur, 'Huella sur'))();
+    await Promise.all([lider, norte, sur].map((p) => p.idle()));
+    const list = async (p) => { await p.more('Elementos'); return p.locator('.hoja'); };
+    const sees = async (p, yes, no) => {
+      const h = await list(p);
+      for (const t of yes) await h.getByText(t, { exact: true }).waitFor({ timeout: 40_000 });
+      for (const t of no) assert.equal(await h.getByText(t, { exact: true }).count(), 0, `no debía ver ${t}`);
+    };
+    await sees(lider, ['Quebrada', 'Punto de reunión', 'Hipótesis', 'Huella norte', 'Huella sur'], []);
+    await lider.shot('53-lista-lider');
+    await sees(norte, ['Quebrada', 'Punto de reunión', 'Huella norte'], ['Hipótesis', 'Huella sur']);
+    await sees(sur, ['Punto de reunión', 'Huella sur'], ['Hipótesis', 'Huella norte', 'Quebrada']);
+    // Lo ajeno no está ni guardado en el teléfono, no solo oculto.
+    const stored = (p) => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const q = r.result.transaction('entities').objectStore('entities').getAll(); q.onsuccess = () => ok(JSON.stringify(q.result)); }; }));
+    assert.ok(!/Hipótesis|Huella norte|Quebrada/.test(await stored(sur)));
+
+    // Lo de todas se lee, no se cambia; lo propio sí.
+    await cell(sur, 'Punto de reunión').click();
+    await sur.getByText('Solo lectura: es de todas las cordadas.').waitFor();
+    assert.ok(await sur.getByLabel('Nombre').isDisabled());
+    assert.equal(await sur.btn('Eliminar punto').count() + await sur.btn('Corregir posición').count(), 0);
+    await sur.shot('54-solo-lectura');
+    await sur.shut();
+    await cell2(norte, 'Quebrada');
+    async function cell2(p, t) { await cell(p, t).click(); await p.type_('Notas', 'Revisada'); await p.shut(); await p.idle(); }
+    await sur.locator('.operacion-actual button').first().click();
+    assert.equal(await sur.getByLabel('Nueva operación').count(), 0, 'un rescatista no crea operaciones');
+    await sur.shut();
+
+    // Jefatura escribe en cualquiera: traspasa la quebrada a la Sur mientras la Norte está sin señal con algo por enviar.
+    await norte.context().setOffline(true);
+    await (await mark(norte, 'Sin señal norte'))();
+    const jefe = await open('Javier', who.jefe);
+    await jefe.more('Elementos');
+    await cell(jefe, 'Quebrada').click();
+    await jefe.waitForFunction(() => [...document.querySelectorAll('.hoja textarea')].some((t) => t.value === 'Revisada'));
+    await jefe.getByLabel('Quién lo ve').selectOption({ label: S });
+    await jefe.getByText(/^Editado .* por C1-J1 Javier/).waitFor();
+    await jefe.shut();
+    await jefe.idle();
+    await sees(sur, ['Quebrada'], ['Sin señal norte']);
+    await norte.context().setOffline(false);
+    await list(norte);
+    await cell(norte, 'Quebrada').waitFor({ state: 'detached', timeout: 40_000 });
+    assert.ok(!(await stored(norte)).includes('Quebrada'));
+    await sees(lider, ['Sin señal norte'], []);
+
+    // Administración cambia el permiso del rol: Raúl pasa a leer todo, y al revertirlo se le borra lo ajeno.
+    const level = async (value) => {
+      await team(admin);
+      await admin.btn('Permisos por rol').click();
+      const f = admin.locator('fieldset', { hasText: 'Navegante o rescatista' });
+      await f.getByLabel('Lee').selectOption(value);
+      await admin.getByText('Permisos guardados').last().waitFor();
+      if (value === 'todo') await admin.shot('55-permisos');
+      await admin.shut();
+      await admin.getByText('Permisos guardados').waitFor({ state: 'detached' });
+    };
+    await level('todo');
+    await sees(sur, ['Hipótesis', 'Huella norte'], []);
+    await level('cordada');
+    await cell(sur, 'Hipótesis').waitFor({ state: 'detached', timeout: 40_000 });
+    assert.ok(!/Hipótesis|Huella norte/.test(await stored(sur)));
+
+    // Teléfono perdido: sin acceso, deja de sincronizar.
+    await team(admin);
+    await cell(admin, 'Raúl').click();
+    await admin.getByRole('switch', { name: /Con acceso/ }).click();
+    await admin.btn('Guardar cambios').click();
+    await cell(admin, 'sin acceso').waitFor();
+    await sur.getByText(/La sesión terminó/).waitFor({ timeout: 40_000 });
+
+    // Desde el sitio de GitHub o la app de Android, que viven en otra dirección: se pega la invitación.
+    const site = await pages();
+    try {
+      const nav = await page(await browser.newContext(profile('Nadia')), 'Nadia', log);
+      await nav.goto(site.url);
+      await nav.shut();
+      await nav.more('Equipo');
+      await nav.btn('Ingresar al servidor del equipo').click();
+      await nav.getByLabel('Servidor o invitación').fill(`RAnav: acceso de Nadia (${who.nav.code})\n${who.nav.link}\n\nÁbrelo en el teléfono`);
+      assert.equal(await nav.getByLabel('Tu código o nombre').inputValue(), who.nav.code);
+      await nav.btn('Ingresar').click();
+      await cell(nav, 'Op Cordadas').click();
+      await (await mark(nav, 'Desde Android'))();
+      await nav.idle();
+      await nav.reload();
+      await nav.locator('.barra').getByText('Al día').waitFor({ timeout: 20_000 });
+      await sees(nav, ['Desde Android', 'Hipótesis', 'Huella norte'], []);
+      await sees(lider, ['Desde Android'], []);
+    } finally { site.close(); }
+  },
+
   async registros(log) {
     // Perfil en disco: lo guardado debe sobrevivir a que maten el navegador completo.
     const disk = join(data, 'perfil-iris');
@@ -1011,7 +1379,8 @@ const scenarios = {
     const p = await phone('Mando', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false });
     await operate(p, 'Op Mando');
     await p.more('Ajustes');
-    await p.btn('Noche').click();
+    await p.locator('.fila', { hasText: 'Colores y letra' }).click();
+    await p.getByRole('radio', { name: /^Noche/ }).click();
     await p.shut();
     await p.btn('Búsqueda').click();
     await p.getByRole('radio', { name: 'Abanico' }).click();

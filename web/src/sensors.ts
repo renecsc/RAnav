@@ -60,6 +60,8 @@ export const freshFix = (maxAge = 30_000) => (fix.value && Date.now() - fix.valu
 export const heading = signal<number | null>(null);
 /** Error declarado por el sensor (solo iOS). */
 export const headingAccuracy = signal<number | null>(null);
+/** El teléfono avisa que la brújula está mal calibrada (solo en la app de Android). */
+export const compassPoor = signal(false);
 export const compassState = signal<'apagada' | 'activa' | 'denegada' | 'sin_sensor'>('apagada');
 const rad = Math.PI / 180;
 let sx = 0, sy = 0, compassOn = false;
@@ -107,6 +109,18 @@ function onOrientation(e: IosEvent) {
 /** iOS exige que el permiso se pida desde un toque del usuario. */
 export async function startCompass() {
   if (compassOn) return;
+  if (nativo?.brujula) {
+    compassOn = true;
+    addEventListener('ranav-rumbo', (e) => {
+      const d = (e as CustomEvent<{ rumbo: number; calidad: number }>).detail;
+      // Android gradúa la calibración de 0 a 3; 0 y 1 no sirven para orientarse.
+      const bad = d.calidad === 0 || d.calidad === 1;
+      if (bad !== compassPoor.value) { compassPoor.value = bad; log(bad ? 'aviso' : 'info', 'brújula', bad ? 'Sin calibrar' : 'Calibrada'); }
+      feed(d.rumbo);
+    });
+    if (!nativo.brujula()) compassState.value = 'sin_sensor';
+    return;
+  }
   const D = globalThis.DeviceOrientationEvent as (typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }) | undefined;
   if (!D) { compassState.value = 'sin_sensor'; return; }
   if (D.requestPermission) {
@@ -283,9 +297,11 @@ function advance(p: Pos) {
 // ---------- Pantalla encendida ----------
 
 let lock: WakeLockSentinel | null = null;
+/** Se está bajando una zona: con la pantalla apagada el sistema cortaría la descarga. */
+export const downloading = signal(false);
 async function keepAwake() {
-  if (nativo) { nativo.pantalla(!!target.value); return; }
-  const want = !!recording.value || !!target.value;
+  if (nativo) { nativo.pantalla(!!target.value || downloading.value); return; }
+  const want = !!recording.value || !!target.value || downloading.value;
   try {
     if (want && !document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock?.request('screen') ?? null;
     if (!want && lock) { await lock.release(); lock = null; }
@@ -295,7 +311,7 @@ async function keepAwake() {
   }
 }
 effect(() => { if (compassState.value !== 'apagada') log(compassState.value === 'activa' ? 'info' : 'aviso', 'brújula', compassState.value); });
-effect(() => { void recording.value; void target.value; void keepAwake(); });
+effect(() => { void recording.value; void target.value; void downloading.value; void keepAwake(); });
 document.addEventListener('visibilitychange', () => {
   void keepAwake();
   if (!document.hidden) collect();

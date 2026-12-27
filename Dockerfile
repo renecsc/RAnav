@@ -17,16 +17,18 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web ./
+# La interfaz usa el mismo listado de capas que el servidor.
+COPY crates/server/src/capas.json /crates/server/src/capas.json
 COPY --from=nucleo /wasm src/wasm
 RUN npm run check && npx vite build
 
 FROM debian:bookworm-slim
-RUN useradd --system --uid 10001 ranav && install -d -o ranav /data
+RUN useradd --system --user-group --uid 10001 ranav && install -d -o ranav /data
 COPY --from=base /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=servidor /src/target/release/ranav-server /usr/local/bin/
 COPY --from=web /web/dist /web
 ENV RANAV_DATOS=/data RANAV_WEB=/web RANAV_DIRECCION=0.0.0.0:8080
-USER ranav
 VOLUME /data
 EXPOSE 8080
-CMD ["ranav-server"]
+# Algunos servicios entregan el disco a nombre de root. Se corrige al partir, y el servidor corre sin privilegios.
+CMD ["sh", "-c", "chown ranav /data && exec setpriv --reuid=10001 --regid=10001 --clear-groups --no-new-privs --inh-caps=-all --bounding-set=-all ranav-server"]

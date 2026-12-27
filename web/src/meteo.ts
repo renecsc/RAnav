@@ -229,11 +229,11 @@ export const cloudUrl = (t: number) => `${GIBS}/${CLOUDS}/default/${iso(t)}/${SE
 /** Índice de las imágenes de las últimas 12 horas. */
 export const cloudIndexUrl = (now: number) => `${GIBS}/1.0.0/${CLOUDS}/default/${SET}/all/${iso(now - 12 * 3_600_000)}--${iso(now)}.xml`;
 
-/** Horas con imagen, según el índice de NASA GIBS: «inicio/fin/PT10M» separados por comas. */
-export function cloudFrames(xml: string): number[] {
+/** Horas con imagen hasta `until`, según el índice de NASA GIBS: «inicio/fin/PT10M» separados por comas. */
+export function cloudFrames(xml: string, until = Infinity): number[] {
   const text = /<Domain>([^<]*)<\/Domain>/.exec(xml)?.[1] ?? '';
   const spans = text.split(',').map((s) => s.split('/').slice(0, 2).map((d) => Date.parse(d))).filter(([a, b]) => a <= b);
-  const end = Math.max(...spans.map(([, b]) => b));
+  const end = Math.min(until, Math.max(...spans.map(([, b]) => b)));
   if (!Number.isFinite(end)) return [];
   return Array.from({ length: FRAMES }, (_, i) => end - (FRAMES - 1 - i) * EVERY).filter((t) => spans.some(([a, b]) => t >= a && t <= b));
 }
