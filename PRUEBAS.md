@@ -28,9 +28,11 @@ Las corridas de Android son de la versión 0.7.0 (corrida 52021036710 de GitHub 
 
 No influyen el mapa ni su resolución: sin mapa, la espera era igual. Como el máximo aún supera los 5 s, en un emulador saturado puede repetirse. En un teléfono con tarjeta gráfica debería ser mucho menor, pero **no se ha medido**.
 
-**Por qué moría el emulador:** a menudo desaparecía segundos después de abrir la app, con cualquier versión: 9 de 47 aperturas con la 0.6.0 y 7 de 43 con la 0.7.0. Era su modo de dibujo. Con el de fábrica (`swiftshader_indirect`) murieron 6 de 6 emuladores con Android 16; con `swangle_indirect` y `guest`, ninguno de 6 en 60 aperturas. Las pruebas usan ahora `guest`.
+**Por qué moría el emulador:** a menudo desaparecía segundos después de abrir la app, con cualquier versión: 9 de 47 aperturas con la 0.6.0 y 7 de 43 con la 0.7.0. Era su modo de dibujo. Con el de fábrica (`swiftshader_indirect`) murieron 6 de 6 emuladores con Android 16; con `swangle_indirect` y `guest`, ninguno de 6 en 60 aperturas. Las pruebas usan ahora `swangle_indirect`: `guest` dibuja tan lento que ni las pantallas del propio Android respondían a tiempo.
 
-**Sin resolver:** dos veces, al importar en Android 14, el teléfono emulado volvió a su pantalla de inicio antes del último archivo. No hay registro de que la app se cerrara. Y una vez la prueba de importar en Android 14 se colgó 10 minutos sin decir dónde; no se ha repetido, y desde entonces una prueba colgada falla a los 8 minutos y anota en qué estaba la app.
+**Vuelta a la pantalla de inicio, causa probable:** dos veces, al importar en Android 14, el teléfono emulado volvió a su pantalla de inicio antes del último archivo. En otra prueba quedó registrado cómo ocurre: si una pantalla de Android abierta desde RAnav (el instalador, el selector de archivos) no responde durante 5 s, el emulador la cierra junto con RAnav, que está debajo. En un teléfono normal Android pregunta antes de cerrarla.
+
+**Sin resolver:** una vez la prueba de importar en Android 14 se colgó 10 minutos sin decir dónde; no se ha repetido, y desde entonces una prueba colgada falla a los 8 minutos y anota en qué estaba la app.
 
 Cómo repetirlas: sección «Cómo se comprueba» del [README](README.md).
 

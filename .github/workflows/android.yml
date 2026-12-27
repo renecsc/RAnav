@@ -46,10 +46,14 @@ jobs:
           cores: 4
           disable-animations: true
           # Con el dibujo de fábrica (swiftshader_indirect) el emulador moría al abrir cualquier versión: 6 de 6. Con este, 0 de 3 en 30 aperturas.
-          emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
+          # «guest» tampoco muere, pero dibuja tan lento que ni las pantallas de Android responden.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           avd-name: ${{ steps.primera.outcome == 'failure' && 'repuesto' || 'test' }}
           # Si el emulador mismo murió, y solo entonces, se repite en uno nuevo. Con el emulador vivo, una falla es una falla.
-          script: rm -f caido; timeout -k 10 600 node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || matrix.prueba == 'independiente' && 'android-independiente.mjs actual.apk' || matrix.prueba == 'giro' && 'android-giro.mjs actual.apk' || matrix.prueba == 'importar' && 'android-importar.mjs actual.apk' || 'android.mjs actual.apk' }} || { timeout 60 adb shell true || touch caido; exit 1; }
+          # Antes de empezar se espera a que Android termine de arrancar (carga menor que 3, tres minutos a lo más).
+          script: |
+            for i in $(seq 36); do adb shell cat /proc/loadavg | awk '{ exit !($1 < 3) }' && break; sleep 5; done; echo "carga al empezar $(adb shell cat /proc/loadavg)"
+            rm -f caido; timeout -k 10 600 node web/e2e/${{ startsWith(matrix.prueba, 'actualizacion') && 'android-actualizacion.mjs actual.apk nueva.apk' || matrix.prueba == 'independiente' && 'android-independiente.mjs actual.apk' || matrix.prueba == 'giro' && 'android-giro.mjs actual.apk' || matrix.prueba == 'importar' && 'android-importar.mjs actual.apk' || 'android.mjs actual.apk' }} || { timeout 60 adb shell true || touch caido; exit 1; }
       - name: Decide si vale la primera corrida
         id: juicio
         if: steps.primera.outcome == 'failure'
