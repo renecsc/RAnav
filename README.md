@@ -30,7 +30,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 
 | | Sitio de GitHub | En un computador | Servidor del equipo |
 |---|---|---|---|
-| Qué se necesita | El repositorio | Docker | Servidor, dominio y Docker |
+| Qué se necesita | El repositorio | Docker | Cuenta en Fly.io, o servidor propio con dominio |
 | Teléfonos | Sí | No, solo ese computador | Sí |
 | Mapas, brújula, búsquedas, fotos, registros y exportación | Sí | Sí | Sí |
 | Funciona sin señal | Sí | Sí | Sí |
@@ -82,7 +82,25 @@ Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los t
 
 ### Servidor del equipo
 
-Se necesita un servidor pequeño con Docker y un dominio que apunte a él. **HTTPS es obligatorio**: sin él los teléfonos no entregan GPS, brújula ni funcionamiento sin señal. Caddy obtiene el certificado solo.
+Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay dos formas de tenerlo.
+
+#### En Fly.io, sin computador
+
+Se instala desde GitHub y entrega la dirección `https://NOMBRE.fly.dev`, sin comprar dominio. Con tarjeta registrada, [su plan gratuito](https://fly.io/pricing/) incluye 5 dólares de uso al mes. RAnav ocupa la máquina más chica (2,19) y 1 GB de disco (0,15). **Si un mes pasa de 5, Fly.io cobra el mes completo**: el disco crece solo hasta 5 GB y se detiene ahí, y conviene activar un aviso de gasto. Precios revisados el 27 de diciembre de 2026.
+
+1. En [fly.io](https://fly.io), crea una cuenta y registra una tarjeta.
+2. En su panel, abre **Tokens** y crea un token de la organización. Cópialo completo, desde `FlyV1`.
+3. En GitHub, abre **Settings → Secrets and variables → Actions → New repository secret** y crea dos:
+   - `FLY_API_TOKEN`: el token del paso anterior.
+   - `RANAV_CLAVE`: la clave de administración, de 12 caracteres o más. Guárdala también fuera de GitHub, que no la vuelve a mostrar.
+4. Abre **Actions → Servidor del equipo → Run workflow**, escribe un nombre y ejecútalo. Si el nombre está ocupado, prueba con otro.
+5. Cuando termine en verde, abre `https://NOMBRE.fly.dev`.
+
+Para actualizar el servidor se ejecuta otra vez con el mismo nombre; los datos se conservan. Fly.io guarda una copia diaria del disco durante 14 días. Exporta además cada operación al cerrarla.
+
+#### En un servidor propio
+
+Se necesita Docker y un dominio que apunte a él. **HTTPS es obligatorio**: sin él los teléfonos no entregan GPS, brújula ni funcionamiento sin señal. Caddy obtiene el certificado solo.
 
 ```sh
 cp .env.example .env      # escribe tu dominio y la clave de administración
@@ -90,6 +108,8 @@ docker compose up -d --build
 ```
 
 Los datos quedan en el volumen `datos`. Respáldalo con `docker compose cp ranav:/data ./respaldo`.
+
+Cuando quedan menos de 200 MB libres, el servidor deja de guardar copias de mapas, para que no falte espacio para los datos y fotos del equipo.
 
 ### Personas, cordadas y permisos
 

@@ -1,0 +1,33 @@
+# Servidor del equipo en Fly.io. Lo instala .github/workflows/servidor.yml; el nombre de la app se elige al ejecutarlo.
+primary_region = "iad"
+
+[env]
+  RANAV_USER_AGENT = "ranav"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Siempre encendido: en una búsqueda nadie debe esperar a que despierte.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/salud"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+
+[mounts]
+  source = "datos"
+  destination = "/data"
+  initial_size = "1gb"
+  snapshot_retention = 14
+  auto_extend_size_threshold = 80
+  auto_extend_size_increment = "1GB"
+  auto_extend_size_limit = "5GB"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

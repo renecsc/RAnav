@@ -75,6 +75,15 @@ async fn leyendas_desde_un_tilejson() {
     src.edition.store(1, SeqCst);
     assert!(matches!(t.get("leyendas", 8, 8, 8).await.unwrap(), ranav_server::tiles::Tile::Found(b, _) if b[1] == 1));
 
+    // Con poco disco los mapas se entregan igual, pero no ocupan lo que queda.
+    let dir3 = dir.join("lleno");
+    std::fs::create_dir_all(&dir3).unwrap();
+    std::fs::copy(dir.join("capas.json"), dir3.join("capas.json")).unwrap();
+    let mut full = ranav_server::tiles::Tiles::new(&dir3, "t").unwrap();
+    full.reserve = u64::MAX;
+    assert!(matches!(full.get("leyendas", 8, 7, 7).await.unwrap(), ranav_server::tiles::Tile::Found(..)));
+    assert!(!dir3.join("teselas").exists());
+
     // Todo el equipo baja una zona a la vez: la fuente permite 4 consultas simultáneas.
     src.most.store(0, SeqCst);
     let t = Arc::new(t);

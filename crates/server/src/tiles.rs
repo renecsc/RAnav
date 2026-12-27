@@ -17,6 +17,8 @@ use tokio::sync::Semaphore;
 const MAX_AGE: Duration = Duration::from_secs(90 * 86_400);
 const OFFLINE_PAUSE: Duration = Duration::from_secs(30);
 const MAX_TILE: usize = 4 << 20;
+/// Espacio que la copia de mapas nunca ocupa: es para los datos y fotos del equipo.
+const RESERVE: u64 = 200 << 20;
 /// Las teselas vectoriales cambian de dirección con cada edición.
 const TEMPLATE_AGE: Duration = Duration::from_secs(12 * 3600);
 const VECTOR: &str = "application/vnd.mapbox-vector-tile";
@@ -71,6 +73,7 @@ pub struct Tiles {
     vector_slots: Semaphore,
     offline_until: Mutex<HashMap<String, Instant>>,
     templates: Mutex<HashMap<String, (String, Instant)>>,
+    pub reserve: u64,
 }
 
 pub enum Tile {
@@ -126,6 +129,7 @@ impl Tiles {
             vector_slots: Semaphore::new(4),
             offline_until: Mutex::default(),
             templates: Mutex::default(),
+            reserve: RESERVE,
         };
         t.scan();
         Ok(t)
@@ -197,7 +201,9 @@ impl Tiles {
         }
         match self.fetch(src, z, x, y).await {
             Ok(Some((b, m))) => {
-                if let Err(e) = save(&path, &b).await {
+                if free_space(&self.dir).is_some_and(|n| n < self.reserve) {
+                    tracing::debug!("poco espacio: el mapa se entrega sin guardar copia");
+                } else if let Err(e) = save(&path, &b).await {
                     tracing::warn!("no se pudo guardar tesela: {e:#}");
                 }
                 Ok(Tile::Found(b, m))
@@ -308,6 +314,11 @@ fn open_mbtiles(p: &Path, id: &str) -> Result<Mb> {
 }
 
 /// Escritura atómica: un corte de energía no debe dejar archivos a medias.
+fn free_space(dir: &Path) -> Option<u64> {
+    let s = rustix::fs::statvfs(dir).ok()?;
+    Some(s.f_bavail * s.f_frsize)
+}
+
 pub async fn save(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path.parent().context("ruta sin carpeta")?;
     tokio::fs::create_dir_all(dir).await?;
