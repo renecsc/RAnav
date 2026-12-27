@@ -18,9 +18,11 @@ import { AreaPicker, DownloadChip, Offline } from './zonas';
 import { picking } from '../zonas';
 import { Appearance } from './apariencia';
 import { Logs } from './logs';
-import { Layers, List, Login, Menu, Ops, Settings } from './panels';
+import { Layers, List, Menu, Ops, Settings } from './panels';
+import { CordadaForm, Login, PersonForm, RolesForm, Team } from './equipo';
 import { PhotoForm, quickMark, takePhoto } from './photo';
 import { SearchForm } from './search';
+import { invited, readInvitation } from '../equipo';
 import { Compass, Coords, ScaleTool, Triangulate } from './tools';
 
 const COORD_CYCLE = ['utm', 'mgrs', 'dd', 'dm', 'dms'];
@@ -37,7 +39,13 @@ export function App() {
     // Con el permiso ya dado, la brújula parte sola. Si no, el sistema solo deja pedirlo desde un toque: sirve el primero.
     void startCompass();
     addEventListener('click', () => void startCompass(), { once: true });
-    if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
+    const inv = readInvitation(location.href);
+    if (inv) {
+      // La clave no queda en la barra de direcciones ni en el historial.
+      history.replaceState(null, '', location.pathname);
+      invited.value = inv;
+      panel.value = { t: 'login' };
+    } else if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
     else if (!operation.value) panel.value = { t: 'ops' };
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
     addEventListener('ranav-atras', () => {
@@ -86,6 +94,10 @@ function PanelView() {
     case 'look': return <Appearance />;
     case 'layers': return <Layers />;
     case 'login': return <Login />;
+    case 'team': return <Team />;
+    case 'person': return <PersonForm key={p.id ?? 'nueva'} id={p.id} />;
+    case 'cordada': return <CordadaForm key={p.id ?? 'nueva'} id={p.id} />;
+    case 'roles': return <RolesForm />;
     case 'logs': return <Logs />;
     case 'weather': return <Weather />;
     case 'photo': return <PhotoForm key={p.files[0].name + p.files[0].size} files={p.files} waypoint={p.waypoint} at={p.at} heading={p.heading} />;
@@ -102,7 +114,7 @@ function TopBar() {
         {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
         <div class="operacion-actual">
           <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
-          <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'settings' } : { t: 'login' }; }}><i />{syncText()}</button>
+          <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'team' } : { t: 'login' }; }}><i />{syncText()}</button>
         </div>
       </header>
       {!weather.value && <div class="instrumentos"><ScaleBar /><Tape /></div>}

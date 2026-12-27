@@ -4,6 +4,8 @@ import { leg } from '../core';
 import { Icon } from '../icons';
 import { corners, fit, map, view } from '../map';
 import { dist, mapSources, msg, num, panel, settings, toast, when } from '../state';
+import { writesAll } from '../equipo';
+import { SOLO } from '../site';
 import { session } from '../sync';
 import type { Pos } from '../types';
 import { BASE, dropZone, inZone, megabytes, missing, picking, progress, save, tilesOf, tooBig, zones, type Box, type Zone } from '../zonas';
@@ -163,7 +165,7 @@ export function Offline() {
         </div>;
       })}
       <p class="nota">Mantén la app abierta mientras descarga. OpenTopoMap y OpenStreetMap como imagen no permiten guardar zonas: sin señal usa Topográfico RAnav.</p>
-      {session.value && <>
+      {session.value && writesAll.value && !SOLO && <>
         <h3>Agregar un mapa al servidor</h3>
         <p class="nota">Archivo MBTiles de imágenes, por ejemplo exportado desde QGIS. Quedará disponible para todo el equipo.</p>
         <UploadMap />

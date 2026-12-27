@@ -14,7 +14,6 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use db::BlobAccess;
 use futures_util::StreamExt;
 use rand::RngExt;
 use equipo::{Access, Cordada, Person, Roles, Scope};
@@ -303,9 +302,9 @@ async fn put_blob(State(app): State<Shared>, User(a): User, Path(id): Path<Strin
         return Err(ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Solo se aceptan imágenes JPG, PNG o WebP"));
     }
     match app.db(move |c| db::blob_access(c, &a, &id)).await? {
-        BlobAccess::Write => {}
-        BlobAccess::Read => return Err(ApiError::new(StatusCode::FORBIDDEN, "Solo puedes escribir en lo de tu cordada")),
-        BlobAccess::None => return Err(ApiError::new(StatusCode::NOT_FOUND, "Primero sincroniza la ficha de la foto")),
+        (_, true) => {}
+        (true, false) => return Err(ApiError::new(StatusCode::FORBIDDEN, "Solo puedes escribir en lo de tu cordada")),
+        _ => return Err(ApiError::new(StatusCode::NOT_FOUND, "Primero sincroniza la ficha de la foto")),
     }
     // Una foto es evidencia: una vez guardada no se reemplaza.
     if !tokio::fs::try_exists(&path).await? {
@@ -318,7 +317,7 @@ async fn get_blob(State(app): State<Shared>, User(a): User, Path(id): Path<Strin
     let path = blob_path(&app, &id)?;
     let missing = || ApiError::new(StatusCode::NOT_FOUND, "La imagen aún no llega al servidor");
     // Quien no puede leerla recibe la misma respuesta que si no existiera.
-    if app.db(move |c| db::blob_access(c, &a, &id)).await? == BlobAccess::None {
+    if !app.db(move |c| db::blob_access(c, &a, &id)).await?.0 {
         return Err(missing());
     }
     let b = tokio::fs::read(path).await.map_err(|_| missing())?;

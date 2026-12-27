@@ -67,6 +67,8 @@ pub struct Tiles {
     mb: RwLock<HashMap<String, Mb>>,
     http: reqwest::Client,
     slots: Semaphore,
+    /// OpenFreeMap permite 4 consultas a la vez a quien baja zonas, y aquí pasan las de todo el equipo.
+    vector_slots: Semaphore,
     offline_until: Mutex<HashMap<String, Instant>>,
     templates: Mutex<HashMap<String, (String, Instant)>>,
 }
@@ -121,6 +123,7 @@ impl Tiles {
                 .timeout(Duration::from_secs(20))
                 .build()?,
             slots: Semaphore::new(8),
+            vector_slots: Semaphore::new(4),
             offline_until: Mutex::default(),
             templates: Mutex::default(),
         };
@@ -208,7 +211,7 @@ impl Tiles {
     }
 
     async fn fetch(&self, s: &Source, z: u8, x: u32, y: u32) -> Result<Option<(Vec<u8>, &'static str)>> {
-        let _slot = self.slots.acquire().await?;
+        let _slot = if s.kind == "vector" { &self.vector_slots } else { &self.slots }.acquire().await?;
         let fill = |t: &str| t.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string());
         let sent = async {
             let r = self.http.get(fill(&self.template(s, false).await?)).send().await?;

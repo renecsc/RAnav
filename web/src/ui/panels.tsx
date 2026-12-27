@@ -5,11 +5,12 @@ import {
   BAD_CHART, ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
 } from '../state';
 import { checkUpdate, installUpdate, megas, update, updateError, updateProgress, updateStep } from '../actualizar';
+import { canEdit, ownerTag, roster, writesAll } from '../equipo';
 import { nativo } from '../nativo';
 import { recording } from '../sensors';
 import { SOLO } from '../site';
 import { fontOf, themeOf } from '../temas';
-import { login, logout, session, syncText } from '../sync';
+import { session, syncText } from '../sync';
 import type { Entity, Kind, Operation } from '../types';
 import { Choice, Delete, Field, Row, Select, Sheet, Text, Toggle } from './bits';
 import { KIND, subtitle } from './detail';
@@ -53,6 +54,7 @@ export const Menu = () => (
       <Row icon="descarga" title="Mapas sin señal" onClick={open({ t: 'offline' })} />
       <Row icon="carta" title="Calibrar carta" onClick={open({ t: 'chart' })} />
       <Row icon="operacion" title="Operaciones" onClick={open({ t: 'ops' })} />
+      <Row icon="equipo" title="Equipo" sub={session.value ? `${session.value.code} ${session.value.name}`.trim() : 'Trabajo entre cordadas'} onClick={open({ t: 'team' })} />
       <Row icon="lista" title="Registros" sub="Para revisar fallas" onClick={open({ t: 'logs' })} />
       {SOLO && !nativo && /Android/.test(navigator.userAgent) && <Row icon="descarga" title="App de Android" sub="Graba con la pantalla apagada" onClick={() => { location.href = './RAnav.apk'; }} />}
       <Row icon="ajustes" title="Ajustes" sub={syncText()} onClick={open({ t: 'settings' })} />
@@ -64,15 +66,20 @@ const ORDER: Kind[] = ['search', 'area', 'waypoint', 'photo', 'route', 'track', 
 
 export function List() {
   const [k, setK] = useState<Kind | ''>('');
-  const groups = ORDER.map((x) => [x, items.value.filter((e) => e.data.kind === x)] as const).filter(([x, l]) => l.length && (!k || x === k));
+  const [c, setC] = useState('todas');
+  // Quien ve varias cordadas puede quedarse con una.
+  const owners = session.value && roster.value?.cordadas.length ? ['', '*', ...roster.value.cordadas.map((x) => x.id)].filter((o) => items.value.some((e) => (e.cordada ?? '') === o)) : [];
+  const list = items.value.filter((e) => c === 'todas' || (e.cordada ?? '') === c);
+  const groups = ORDER.map((x) => [x, list.filter((e) => e.data.kind === x)] as const).filter(([x, l]) => l.length && (!k || x === k));
   const present = ORDER.filter((x) => items.value.some((e) => e.data.kind === x));
   return (
     <Sheet title="Elementos" back={{ t: 'menu' }}>
       {!items.value.length && <p class="nota">Aún no hay nada registrado. Marca un punto, toma una foto o planifica una búsqueda desde el mapa.</p>}
       {present.length > 1 && <Choice label="Mostrar" value={k} options={[['', 'Todo'], ...present.map((x) => [x, KIND[x].plural] as const)]} onChange={setK} />}
+      {owners.length > 1 && <Choice label="Cordada" value={c} options={[['todas', 'Cualquiera'], ...owners.map((o) => [o, ownerTag(o)] as const)]} onChange={setC} />}
       {groups.map(([x, l]) => (
         <section key={x}><h3>{KIND[x].plural} <span class="cuenta">{l.length}</span></h3>
-          {l.map((e) => <Row key={e.id} icon={e.data.kind === 'waypoint' ? e.data.category : KIND[x].icon} title={e.data.name} sub={e.error ? `Rechazado: ${e.error}` : subtitle(e.data)} warn={!!e.error} onClick={open({ t: 'detail', id: e.id })} />)}
+          {l.map((e) => <Row key={e.id} icon={e.data.kind === 'waypoint' ? e.data.category : KIND[x].icon} title={e.data.name} sub={e.error ? `Rechazado: ${e.error}` : `${owners.length ? `${ownerTag(e.cordada)} · ` : ''}${subtitle(e.data)}`} warn={!!e.error} onClick={open({ t: 'detail', id: e.id })} />)}
         </section>
       ))}
     </Sheet>
@@ -95,17 +102,17 @@ export function Ops() {
   };
   return (
     <Sheet title="Operaciones">
-      <form class="crear" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void create(); }}>
+      {writesAll.value ? <form class="crear" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void create(); }}>
         <label class="campo"><span>Nueva operación</span><input value={name} maxLength={120} placeholder="Búsqueda cajón del Achibueno" onInput={(e) => setName(e.currentTarget.value)} /></label>
         <button class="principal" disabled={!name.trim()}>Crear operación</button>
-      </form>
+      </form> : !operations.value.length && <p class="nota">El mando aún no crea la operación. Aparecerá aquí cuando sincronices.</p>}
       {operations.value.length > 0 && <h3>Existentes</h3>}
       {operations.value.map((o) => {
         const d = o.data as Operation;
         return (
           <div class="operacion" key={o.id}>
             <Row icon={o.id === opId.value ? 'listo' : 'operacion'} title={d.name} sub={`${when(d.created_at)}${d.closed ? ' · cerrada' : ''}`} onClick={() => choose(o.id)} />
-            <button type="button" class="icono" aria-label={`Editar ${d.name}`} onClick={() => setEdit(edit === o.id ? null : o.id)}><Icon n="editar" /></button>
+            {canEdit(o) && <button type="button" class="icono" aria-label={`Editar ${d.name}`} onClick={() => setEdit(edit === o.id ? null : o.id)}><Icon n="editar" /></button>}
             {edit === o.id && <div class="editar">
               <Text label="Nombre" value={d.name} onChange={(v) => { if (v) void patch(o as Entity<Operation>, { name: v }); }} />
               <Text label="Antecedentes" area value={d.notes} placeholder="Persona buscada, último avistamiento, frecuencias…" onChange={(notes) => patch(o as Entity<Operation>, { notes })} />
@@ -192,41 +199,9 @@ export const Settings = () => {
       <Select label="Formato de coordenadas" value={s.coord} options={[...COORDS]} onChange={(coord) => setting({ coord })} />
       <Choice label="Orientación del mapa" value={s.orient} options={[['rumbo', 'Gira con mi rumbo'], ['libre', 'Libre'], ['norte', 'Norte fijo arriba']]} onChange={setOrient} />
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
-      <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />
+      {!session.value && <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />}
       {nativo && <><AppVersion /><Background /></>}
-      <h3>Equipo</h3>
-      {SOLO ? <p class="nota">Esta versión no usa servidor: lo que registras queda solo en este teléfono. Para compartirlo o respaldarlo, usa Exportar.</p>
-        : <p class="nota">{session.value ? `Conectado como ${session.value}. ` : ''}{syncText()}.</p>}
-      {SOLO ? <button type="button" onClick={open({ t: 'io' })}>Exportar e importar</button> : session.value ? <button type="button" onClick={() => void logout()}>Cerrar sesión</button> : <button type="button" class="acento" onClick={open({ t: 'login' })}>Ingresar al servidor del equipo</button>}
+      <Row icon="equipo" title="Equipo y servidor" sub={syncText()} onClick={open({ t: 'team' })} />
     </Sheet>
   );
 };
-
-export function Login() {
-  const [name, setName] = useState(settings.value.name);
-  const [key, setKey] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  const go = async (e: Event) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr('');
-    try {
-      await login(name, key);
-      panel.value = operation.value ? null : { t: 'ops' };
-    } catch (x) { setErr(navigator.onLine ? msg(x) : 'No hay señal para llegar al servidor'); }
-    setBusy(false);
-  };
-  return (
-    <Sheet title="Ingresar al equipo">
-      <form onSubmit={go}>
-        <label class="campo"><span>Tu nombre</span><input value={name} autocomplete="name" maxLength={60} onInput={(e) => setName(e.currentTarget.value)} /></label>
-        <label class="campo"><span>Clave del equipo</span><input type="password" value={key} autocomplete="current-password" onInput={(e) => setKey(e.currentTarget.value)} /></label>
-        {err && <p class="error" role="alert">{err}</p>}
-        <button class="principal" disabled={busy || !name.trim() || !key}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
-      </form>
-      <button type="button" onClick={() => { setting({ local: true }); panel.value = operation.value ? null : { t: 'ops' }; }}>Trabajar solo en este teléfono</button>
-      <p class="nota">Sin ingresar puedes registrar todo; se enviará cuando ingreses. Los mapas sí requieren ingresar al menos una vez.</p>
-    </Sheet>
-  );
-}

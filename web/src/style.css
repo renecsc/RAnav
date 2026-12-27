@@ -183,6 +183,9 @@ input[type='range'] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 .interruptor[aria-checked='true'] i { background: var(--bien); }
 .interruptor[aria-checked='true'] i::after { left: 27px; }
 
+.persona { display: grid; margin: 0; padding: 8px 4px; }
+.persona small { color: var(--tinta2); }
+h3 > .icono { width: auto; min-height: 44px; margin-left: 8px; padding: 0 10px; font-size: 14px; }
 .fila { width: 100%; min-height: 56px; justify-content: flex-start; gap: 12px; padding: 6px 4px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .fila span { min-width: 0; display: grid; }
 .fila b, .fila small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

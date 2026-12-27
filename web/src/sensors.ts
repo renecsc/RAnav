@@ -297,9 +297,11 @@ function advance(p: Pos) {
 // ---------- Pantalla encendida ----------
 
 let lock: WakeLockSentinel | null = null;
+/** Se está bajando una zona: con la pantalla apagada el sistema cortaría la descarga. */
+export const downloading = signal(false);
 async function keepAwake() {
-  if (nativo) { nativo.pantalla(!!target.value); return; }
-  const want = !!recording.value || !!target.value;
+  if (nativo) { nativo.pantalla(!!target.value || downloading.value); return; }
+  const want = !!recording.value || !!target.value || downloading.value;
   try {
     if (want && !document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock?.request('screen') ?? null;
     if (!want && lock) { await lock.release(); lock = null; }
@@ -309,7 +311,7 @@ async function keepAwake() {
   }
 }
 effect(() => { if (compassState.value !== 'apagada') log(compassState.value === 'activa' ? 'info' : 'aviso', 'brújula', compassState.value); });
-effect(() => { void recording.value; void target.value; void keepAwake(); });
+effect(() => { void recording.value; void target.value; void downloading.value; void keepAwake(); });
 document.addEventListener('visibilitychange', () => {
   void keepAwake();
   if (!document.hidden) collect();

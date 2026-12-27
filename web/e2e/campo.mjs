@@ -83,8 +83,8 @@ async function page(ctx, name, log) {
     await p.waitForTimeout(ms); // un GPS real entrega una lectura por segundo
   };
   p.enter = async () => {
-    await p.getByLabel('Tu nombre').fill(name);
-    await p.getByLabel('Clave del equipo').fill(KEY);
+    await p.getByLabel('Tu código o nombre').fill(name);
+    await p.getByLabel('Tu clave').fill(KEY);
     await p.btn('Ingresar').click();
   };
   return p;
@@ -1070,6 +1070,159 @@ const scenarios = {
     await b.btn('Volver').click();
     await b.locator('.fila', { hasText: 'Corredor 1' }).waitFor({ state: 'detached', timeout: 40_000 });
     assert.equal(await b.locator('.fila', { hasText: 'Ruta 1' }).count(), 1);
+  },
+
+  // Líder, planificación y dos cordadas: cada teléfono recibe y cambia solo lo que su rol permite.
+  async cordadas(log) {
+    const admin = await phone('Oficina', log);
+    await operate(admin, 'Op Cordadas');
+    const cell = (p, text) => p.locator('.fila', { hasText: text });
+    const team = async (p) => { await p.more('Equipo'); await p.getByRole('heading', { name: 'Equipo', exact: true }).waitFor(); };
+    await team(admin);
+    for (const n of ['Cordada Norte', 'Cordada Sur']) {
+      await admin.btn('Agregar cordada').click();
+      await admin.getByLabel('Nombre').fill(n);
+      await admin.btn('Guardar cordada').click();
+      await admin.getByRole('heading', { name: new RegExp(n) }).waitFor();
+    }
+    const invite = async (name, role, cordada) => {
+      await admin.btn('Agregar persona').click();
+      await admin.getByLabel('Nombre').fill(name);
+      await admin.locator('.campo', { hasText: /^Rol/ }).locator('select').selectOption({ label: role });
+      if (cordada) await admin.locator('.campo', { hasText: /^Cordada/ }).locator('select').selectOption({ label: cordada });
+      await admin.btn('Crear acceso').click();
+      await admin.btn('Enviar invitación').waitFor();
+      const [code, key] = await admin.locator('.datos dd').allTextContents();
+      if (name === 'Rosa') await admin.shot('50-invitacion');
+      await admin.btn('Listo').click();
+      return { code, key, link: `${BASE}/#codigo=${encodeURIComponent(code)}&clave=${key}` };
+    };
+    const N = 'C1 · Cordada Norte', S = 'C2 · Cordada Sur';
+    const who = {
+      lider: await invite('Laura', 'Líder del grupo'), jefe: await invite('Javier', 'Jefatura de cordada', N), nav: await invite('Nadia', 'Navegación de cordada', S),
+      norte: await invite('Rosa', 'Navegante o rescatista', N), sur: await invite('Raúl', 'Navegante o rescatista', S),
+    };
+    assert.deepEqual(Object.values(who).map((w) => w.code), ['L1', 'C1-J1', 'C2-N1', 'C1-R1', 'C2-R1']);
+    await admin.shot('51-equipo');
+    await admin.shut();
+
+    // Cada persona abre su invitación.
+    const open = async (name, w) => {
+      const p = await page(await browser.newContext(profile(name)), name, log);
+      await p.goto(w.link);
+      await p.btn('Ingresar').click();
+      await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+      assert.ok(!p.url().includes('clave'), 'la clave no queda en la dirección');
+      await cell(p, 'Op Cordadas').click();
+      return p;
+    };
+    const [lider, norte, sur] = [await open('Laura', who.lider), await open('Rosa', who.norte), await open('Raúl', who.sur)];
+    let step = 0;
+    const mark = async (p, name) => {
+      await p.walk(HOME.latitude + ++step * 0.0003, HOME.longitude, 200); // el GPS sigue entregando lecturas
+      await p.btn('Marcar').click();
+      await p.type_('Nombre', name);
+      return () => p.shut();
+    };
+    // El líder encarga un punto a la Norte, avisa algo a todas y se guarda uno.
+    for (const [n, owner] of [['Quebrada', N], ['Punto de reunión', 'Todas las cordadas'], ['Hipótesis', null]]) {
+      const close = await mark(lider, n);
+      if (owner) await lider.getByLabel('Quién lo ve').selectOption({ label: owner });
+      if (n === 'Quebrada') await lider.shot('52-asignar');
+      await close();
+    }
+    await (await mark(norte, 'Huella norte'))();
+    await (await mark(sur, 'Huella sur'))();
+    await Promise.all([lider, norte, sur].map((p) => p.idle()));
+    const list = async (p) => { await p.more('Elementos'); return p.locator('.hoja'); };
+    const sees = async (p, yes, no) => {
+      const h = await list(p);
+      for (const t of yes) await h.getByText(t, { exact: true }).waitFor({ timeout: 40_000 });
+      for (const t of no) assert.equal(await h.getByText(t, { exact: true }).count(), 0, `no debía ver ${t}`);
+    };
+    await sees(lider, ['Quebrada', 'Punto de reunión', 'Hipótesis', 'Huella norte', 'Huella sur'], []);
+    await lider.shot('53-lista-lider');
+    await sees(norte, ['Quebrada', 'Punto de reunión', 'Huella norte'], ['Hipótesis', 'Huella sur']);
+    await sees(sur, ['Punto de reunión', 'Huella sur'], ['Hipótesis', 'Huella norte', 'Quebrada']);
+    // Lo ajeno no está ni guardado en el teléfono, no solo oculto.
+    const stored = (p) => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const q = r.result.transaction('entities').objectStore('entities').getAll(); q.onsuccess = () => ok(JSON.stringify(q.result)); }; }));
+    assert.ok(!/Hipótesis|Huella norte|Quebrada/.test(await stored(sur)));
+
+    // Lo de todas se lee, no se cambia; lo propio sí.
+    await cell(sur, 'Punto de reunión').click();
+    await sur.getByText('Solo lectura: es de todas las cordadas.').waitFor();
+    assert.ok(await sur.getByLabel('Nombre').isDisabled());
+    assert.equal(await sur.btn('Eliminar punto').count() + await sur.btn('Corregir posición').count(), 0);
+    await sur.shot('54-solo-lectura');
+    await sur.shut();
+    await cell2(norte, 'Quebrada');
+    async function cell2(p, t) { await cell(p, t).click(); await p.type_('Notas', 'Revisada'); await p.shut(); await p.idle(); }
+    await sur.locator('.operacion-actual button').first().click();
+    assert.equal(await sur.getByLabel('Nueva operación').count(), 0, 'un rescatista no crea operaciones');
+    await sur.shut();
+
+    // Jefatura escribe en cualquiera: traspasa la quebrada a la Sur mientras la Norte está sin señal con algo por enviar.
+    await norte.context().setOffline(true);
+    await (await mark(norte, 'Sin señal norte'))();
+    const jefe = await open('Javier', who.jefe);
+    await jefe.more('Elementos');
+    await cell(jefe, 'Quebrada').click();
+    await jefe.waitForFunction(() => [...document.querySelectorAll('.hoja textarea')].some((t) => t.value === 'Revisada'));
+    await jefe.getByLabel('Quién lo ve').selectOption({ label: S });
+    await jefe.getByText(/^Editado .* por C1-J1 Javier/).waitFor();
+    await jefe.shut();
+    await jefe.idle();
+    await sees(sur, ['Quebrada'], ['Sin señal norte']);
+    await norte.context().setOffline(false);
+    await list(norte);
+    await cell(norte, 'Quebrada').waitFor({ state: 'detached', timeout: 40_000 });
+    assert.ok(!(await stored(norte)).includes('Quebrada'));
+    await sees(lider, ['Sin señal norte'], []);
+
+    // Administración cambia el permiso del rol: Raúl pasa a leer todo, y al revertirlo se le borra lo ajeno.
+    const level = async (value) => {
+      await team(admin);
+      await admin.btn('Permisos por rol').click();
+      const f = admin.locator('fieldset', { hasText: 'Navegante o rescatista' });
+      await f.getByLabel('Lee').selectOption(value);
+      await admin.getByText('Permisos guardados').last().waitFor();
+      if (value === 'todo') await admin.shot('55-permisos');
+      await admin.shut();
+      await admin.getByText('Permisos guardados').waitFor({ state: 'detached' });
+    };
+    await level('todo');
+    await sees(sur, ['Hipótesis', 'Huella norte'], []);
+    await level('cordada');
+    await cell(sur, 'Hipótesis').waitFor({ state: 'detached', timeout: 40_000 });
+    assert.ok(!/Hipótesis|Huella norte/.test(await stored(sur)));
+
+    // Teléfono perdido: sin acceso, deja de sincronizar.
+    await team(admin);
+    await cell(admin, 'Raúl').click();
+    await admin.getByRole('switch', { name: /Con acceso/ }).click();
+    await admin.btn('Guardar cambios').click();
+    await cell(admin, 'sin acceso').waitFor();
+    await sur.getByText(/La sesión terminó/).waitFor({ timeout: 40_000 });
+
+    // Desde el sitio de GitHub o la app de Android, que viven en otra dirección: se pega la invitación.
+    const site = await pages();
+    try {
+      const nav = await page(await browser.newContext(profile('Nadia')), 'Nadia', log);
+      await nav.goto(site.url);
+      await nav.shut();
+      await nav.more('Equipo');
+      await nav.btn('Ingresar al servidor del equipo').click();
+      await nav.getByLabel('Servidor o invitación').fill(`RAnav: acceso de Nadia (${who.nav.code})\n${who.nav.link}\n\nÁbrelo en el teléfono`);
+      assert.equal(await nav.getByLabel('Tu código o nombre').inputValue(), who.nav.code);
+      await nav.btn('Ingresar').click();
+      await cell(nav, 'Op Cordadas').click();
+      await (await mark(nav, 'Desde Android'))();
+      await nav.idle();
+      await nav.reload();
+      await nav.locator('.barra').getByText('Al día').waitFor({ timeout: 20_000 });
+      await sees(nav, ['Desde Android', 'Hipótesis', 'Huella norte'], []);
+      await sees(lider, ['Desde Android'], []);
+    } finally { site.close(); }
   },
 
   async registros(log) {

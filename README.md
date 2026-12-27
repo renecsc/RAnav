@@ -8,8 +8,11 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 
 | Necesidad | En la app |
 |---|---|
-| Mapa topográfico | Relieve y curvas de nivel calculados en el teléfono, OpenTopoMap, OpenStreetMap, mapas MBTiles propios y cartas escaneadas que se calibran con puntos de control |
-| Vista satelital | Sentinel-2 de 2025, 10 m por píxel, con curvas de nivel encima. Se descarga para usarla sin señal |
+| Mapa topográfico | Curvas de nivel calculadas en el teléfono, que se detallan al acercarse (de 200 m hasta 10 m), con ríos, senderos, caminos, cumbres y nombres de OpenStreetMap. También OpenTopoMap, OpenStreetMap, mapas MBTiles propios y cartas escaneadas que se calibran |
+| Satélite de fondo | Sentinel-2 de 2025, 10 m por píxel, detrás de las curvas y las leyendas, con intensidad regulable |
+| Mapas sin señal | Se elige un área en el mapa y se guarda en todos los acercamientos, con curvas, senderos y nombres. La app avisa si falta una parte o si estás fuera de lo guardado |
+| Colores y letra | Siete temas: día, noche, sol fuerte, cordillera, visión nocturna en rojo y dos para daltonismo. Cinco tipos de letra |
+| Trabajo entre cordadas | Personas con rol, código y clave propios. Cada cordada ve y escribe lo suyo; el mando, todo. Administración ajusta los permisos. Requiere el servidor del equipo |
 | Clima | Pronóstico hora a hora a 5 días: viento, ráfagas, lluvia, nieve, tormentas, visibilidad e isoterma 0 °C, con avisos para terreno. La lluvia compara cinco modelos y muestra el rango entre el más seco y el más lluvioso |
 | Mapa del tiempo | Lluvia y viento animados (pronóstico a 48 h) y nubes reales del satélite GOES de las últimas 3 h. Se conserva lo último consultado para verlo sin señal |
 | Horas de luz y luna | Primera y última luz, salida y puesta del sol y fase lunar, calculadas en el teléfono sin señal |
@@ -31,12 +34,12 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 | Teléfonos | Sí | No, solo ese computador | Sí |
 | Mapas, brújula, búsquedas, fotos, registros y exportación | Sí | Sí | Sí |
 | Funciona sin señal | Sí | Sí | Sí |
-| Sincronizar entre teléfonos | **No**: se comparten archivos | No | Sí |
+| Trabajo entre cordadas y sincronización | Solo si se conecta a un servidor del equipo | No | Sí |
 | Mapas MBTiles propios | No | Sí | Sí |
 
 ### App de Android
 
-Es la misma interfaz, instalada como app, y **graba el recorrido con la pantalla apagada o con otra app abierta**. Un servicio del sistema guarda cada lectura del GPS en el teléfono y muestra una notificación mientras trabaja. Requiere Android 8 o posterior. Trabaja sin servidor, igual que el sitio.
+Es la misma interfaz, instalada como app, y **graba el recorrido con la pantalla apagada o con otra app abierta**. Un servicio del sistema guarda cada lectura del GPS en el teléfono y muestra una notificación mientras trabaja. Requiere Android 8 o posterior. Trabaja sin servidor o conectada al del equipo, igual que el sitio.
 
 - Permite la ubicación **precisa** y las notificaciones cuando las pida.
 - En **Más → Ajustes** toca «Quitar la restricción de batería». Algunas marcas (Xiaomi, Huawei, Samsung) tienen además su propio ahorro de batería, que hay que desactivar para RAnav.
@@ -57,7 +60,7 @@ Las actualizaciones tienen que llevar siempre la misma firma y un `versionCode` 
 
 ### Sitio de GitHub
 
-La carpeta `docs/` contiene la app ya compilada. Los cálculos en Rust corren en el teléfono y los mapas se piden directo a sus fuentes. No hay servidor: cada registro queda solo en el teléfono que lo hizo.
+La carpeta `docs/` contiene la app ya compilada. Los cálculos en Rust corren en el teléfono y los mapas se piden directo a sus fuentes. GitHub no puede ejecutar el servidor: cada registro queda solo en el teléfono que lo hizo, salvo que se conecte a un servidor del equipo en **Más → Equipo**.
 
 1. En GitHub: **Settings → Pages → Build and deployment → Deploy from a branch**, elegir la rama y la carpeta `/docs`, y guardar.
 2. A los pocos minutos queda en `https://<usuario>.github.io/<repositorio>/`. Abrirla en cada teléfono y usar «Agregar a pantalla de inicio».
@@ -82,18 +85,36 @@ Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los t
 Se necesita un servidor pequeño con Docker y un dominio que apunte a él. **HTTPS es obligatorio**: sin él los teléfonos no entregan GPS, brújula ni funcionamiento sin señal. Caddy obtiene el certificado solo.
 
 ```sh
-cp .env.example .env      # escribe tu dominio y la clave del equipo
+cp .env.example .env      # escribe tu dominio y la clave de administración
 docker compose up -d --build
 ```
 
 Los datos quedan en el volumen `datos`. Respáldalo con `docker compose cp ranav:/data ./respaldo`.
 
-Luego, en cada teléfono: abrir `https://tu-dominio`, ingresar con el nombre y la clave, y usar «Agregar a pantalla de inicio».
+### Personas, cordadas y permisos
+
+1. Entra con tu nombre y la **clave de administración** (`RANAV_CLAVE`). Es para quien administra: no la repartas.
+2. En **Más → Equipo**, agrega las cordadas y después a cada persona, con su rol. La app le asigna un código (`L1`, `P1`, `C1-J1`, `C1-N1`, `C1-R1`) y una clave propia, que se muestra una sola vez.
+3. Toca **Enviar invitación**. La persona abre el enlace, o lo pega en **Más → Equipo → Ingresar** si usa la app de Android.
+
+| Rol | Lee | Escribe |
+|---|---|---|
+| Líder, planificación | Todo | Todo |
+| Jefatura y navegación de cordada | Todo | Todo |
+| Navegante o rescatista | Su cordada y lo marcado «Todas las cordadas» | Su cordada |
+
+Administración cambia esta tabla en **Permisos por rol**, y puede dar a otra persona la facultad de administrar.
+
+- Cada ficha es del mando, de una cordada o de todas. Lo que crea alguien de una cordada queda en ella; quien escribe todo puede reasignarlo en **Quién lo ve**.
+- El servidor hace cumplir los permisos: lo que alguien no puede leer nunca se envía a su teléfono. Si deja de corresponderle, se borra de él en la siguiente sincronización.
+- Todos ven el nombre de las operaciones; sus antecedentes, solo quienes leen todo.
+- Teléfono perdido: **Generar clave nueva**, o quitar **Con acceso**. Deja de sincronizar, pero lo que ya tenía guardado sigue en ese teléfono.
+- Sin señal se trabaja igual, con los permisos de la última sincronización. Un cambio que el servidor no acepta queda en el teléfono, señalado como rechazado.
 
 ### Antes de cada salida
 
 1. Crear o elegir la operación.
-2. Encuadrar la zona y descargarla en **Más → Mapas sin señal**.
+2. En **Más → Mapas sin señal**, elegir la zona en el mapa y guardarla.
 3. Comprobar en modo avión que el mapa abre.
 
 ## Si algo falla
@@ -154,7 +175,7 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 
 | Variable | Por defecto | |
 |---|---|---|
-| `RANAV_CLAVE` | se genera en `data/clave.txt` | Clave del equipo, 12 caracteres o más. Cambiarla cierra todas las sesiones |
+| `RANAV_CLAVE` | se genera en `data/clave.txt` | Clave de administración, 12 caracteres o más. Cambiarla cierra las sesiones abiertas con ella |
 | `RANAV_DATOS` | `data` | Base de datos, fotos y mapas. **Es la carpeta que hay que respaldar** |
 | `RANAV_DIRECCION` | `127.0.0.1:8080` | |
 | `RANAV_WEB` | `web/dist` | Interfaz compilada |
@@ -178,11 +199,11 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 - **Las curvas son indicativas.** Vienen de un modelo de elevación de unos 30 m: no muestran quebradas angostas ni farellones chicos.
 - **PSAD56 y SAD69** se convierten con los parámetros publicados para Chile, con exactitud declarada de 17 m y de 4 a 7 m.
 - **La detección teórica** es una estimación (1 − e^(−W/S)) que depende del ancho de detección que se ingrese. No reemplaza el criterio del jefe de búsqueda.
-- **Hay una sola clave de equipo**, sin permisos por persona. Si dos personas editan el mismo elemento, queda la última versión; las anteriores se conservan en la base de datos.
-- Las fotos y posiciones de una búsqueda son datos sensibles. Cambia la clave si se pierde un teléfono.
+- **Si dos personas editan el mismo elemento**, queda la última versión; las anteriores se conservan en la base de datos.
+- Las fotos y posiciones de una búsqueda son datos sensibles. Si se pierde un teléfono, quita el acceso a esa persona.
 
 RAnav apoya la navegación; no reemplaza carta, brújula ni procedimientos del grupo.
 
 ## Datos de terceros
 
-Elevación: Mapzen Terrain Tiles en AWS Open Data. OpenTopoMap (CC-BY-SA) y OpenStreetMap (ODbL). Satélite: [EOxCloudless](https://cloudless.eox.at) de EOX IT Services GmbH, con datos Copernicus Sentinel 2025 modificados, CC BY-NC-SA 4.0: **solo uso no comercial**. Pronóstico: [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, servicio gratuito para uso no comercial, con cuota diaria por conexión; recibe la ubicación redondeada a cerca de 1 km). Nubes: NASA EOSDIS GIBS y NOAA GOES-East. Declinación: World Magnetic Model 2025, NOAA/BGS. Tipografía B612, SIL OFL.
+Elevación: Mapzen Terrain Tiles en AWS Open Data. Ríos, caminos y nombres: [OpenFreeMap](https://openfreemap.org) y OpenMapTiles, con datos de OpenStreetMap (ODbL). OpenTopoMap (CC-BY-SA). Satélite: [EOxCloudless](https://cloudless.eox.at) de EOX IT Services GmbH, con datos Copernicus Sentinel 2025 modificados, CC BY-NC-SA 4.0: **solo uso no comercial**. Pronóstico: [Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0, servicio gratuito para uso no comercial, con cuota diaria por conexión; recibe la ubicación redondeada a cerca de 1 km). Nubes: NASA EOSDIS GIBS y NOAA GOES-East. Declinación: World Magnetic Model 2025, NOAA/BGS. Tipografías B612, Atkinson Hyperlegible Next, Lexend, Overpass y Barlow, SIL OFL.

@@ -253,26 +253,15 @@ pub fn operation(c: &Connection, a: &Access, op: &str) -> Result<Vec<Entity>> {
     Ok(out)
 }
 
-#[derive(PartialEq)]
-pub enum BlobAccess {
-    None,
-    Read,
-    Write,
-}
-
-/// Qué puede hacer con la imagen de una foto o carta.
-pub fn blob_access(c: &Connection, a: &Access, id: &str) -> Result<BlobAccess> {
+/// Si puede leer y si puede enviar la imagen de una foto o carta.
+pub fn blob_access(c: &Connection, a: &Access, id: &str) -> Result<(bool, bool)> {
     let found: Option<(String, String)> = c
         .query_row("SELECT kind, cordada FROM entities WHERE id = ?1 AND kind IN ('photo','overlay')", [id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
-    let Some((kind, cordada)) = found else { return Ok(BlobAccess::None) };
+    let Some((kind, cordada)) = found else { return Ok((false, false)) };
     // Si la foto cambió de cordada antes de que llegara la imagen, quien la tomó todavía puede enviarla.
     let late = a.write != Scope::Nada && was_readable(c, a, id)?;
-    Ok(match (a.writes(&kind, &cordada) || late, a.reads(&kind, &cordada)) {
-        (true, _) => BlobAccess::Write,
-        (false, true) => BlobAccess::Read,
-        _ => BlobAccess::None,
-    })
+    Ok((a.reads(&kind, &cordada), a.writes(&kind, &cordada) || late))
 }
 
 /// Sin `person` es la clave de administración.

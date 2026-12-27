@@ -1,8 +1,9 @@
 /** Zonas guardadas en el teléfono: el mapa completo, en todos sus niveles de detalle. */
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import * as db from './db';
 import { legendKey, legendTile, TILES } from './leyendas';
 import { log } from './log';
+import { downloading } from './sensors';
 import { tileAt } from './site';
 import { mapSources } from './state';
 import type { Pos } from './types';
@@ -16,6 +17,7 @@ db.keep('zonas', zones, (v) => (Array.isArray(v) ? (v as Zone[]) : []));
 export const picking = signal(false);
 export interface Progress { zone: string; done: number; total: number; fail: number; bytes: number; abort: AbortController }
 export const progress = signal<Progress | null>(null);
+effect(() => { downloading.value = !!progress.value; });
 
 type Tile = [source: string, z: number, x: number, y: number];
 /** Relieve y leyendas van siempre: con ellos el teléfono dibuja las curvas y los nombres a cualquier escala. */

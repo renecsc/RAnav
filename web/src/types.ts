@@ -34,6 +34,8 @@ export interface Entity<P extends Payload = Payload> {
   id: string; op_id: string; updated_at: number; updated_by: string; deleted: boolean; rev: number; data: P;
   /** Solo en el teléfono: cambio pendiente de enviar y último rechazo del servidor. */
   dirty?: boolean; error?: string;
+  /** Cordada dueña: su id, '*' para todas o '' para el mando. Falta si se creó sin servidor. */
+  cordada?: string;
 }
 
 export interface PatternLine { points: Pos[]; phase: number; searcher: number; done: boolean }
