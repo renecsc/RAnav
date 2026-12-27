@@ -137,7 +137,14 @@ try {
   await until('versión instalada', () => code() === 99, 90_000);
   step(`Android instaló la versión nueva: ${before} → ${code()}`);
 
-  await tap(/^(open|abrir)$/i); // como lo haría una persona: Android ya terminó de reemplazarla
+  // Como lo haría una persona: si el instalador sigue ahí porque no tomó el toque, se toca otra vez.
+  await until('que el instalador abra la app', async () => {
+    await tap(/^(open|abrir)$/i);
+    await wait(5000);
+    if (!/InstallSuccess/.test(front())) return true;
+    console.log('  el instalador de Android no tomó el toque en «Abrir»');
+    return false;
+  });
   const check = async () => {
     p = await attach();
     await p.locator('.barra').getByText('Op Conservada').waitFor();

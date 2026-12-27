@@ -17,6 +17,8 @@ export function quienCerro(pkg) {
   const tryTo = (f) => { try { console.error(f()); } catch (e) { console.error(`  sin dato: ${e.message.slice(0, 200)}`); } };
   tryTo(() => adb('shell', `logcat -b events -d | grep -E 'am_kill|am_proc_died|am_crash|am_anr' | grep -E '${pkg}|gms' | tail -20 || true`));
   tryTo(() => adb('shell', `logcat -b all -d | grep -E 'am_kill|Killing' | grep ${pkg} | tail -5 || true`));
+  // Qué pantallas se abrieron y cerraron al final, y qué procesos murieron: explica quién sacó la app del frente.
+  tryTo(() => adb('shell', `logcat -b events -d | grep -E 'wm_(finish_activity|destroy_activity|set_resumed_activity|task_removed|task_moved|move_task)|am_(proc_died|kill|crash|proc_start)' | grep -E '${pkg}|documentsui|launcher|packageinstaller' | cut -c1-260 | tail -40 || true`));
   // «ANR in» trae la carga del equipo: distingue una app trabada de un emulador saturado.
   tryTo(() => adb('shell', `logcat -d | grep -A14 'ANR in ${pkg}' | tail -30 || true`));
   tryTo(() => adb('shell', `logcat -d | grep -E 'Choreographer.*Skipped' | tail -8 || true`));
