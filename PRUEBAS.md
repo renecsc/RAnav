@@ -9,6 +9,7 @@
 | Jornada completa en teléfonos emulados | 16 de 16 escenarios (el del giro, repetido aparte) |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
+| Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
 | App de Android, en Android 14 y 16 emulados | 16 de 16 corridas |
 | App de iPhone, iPhone 17 simulado con iOS 26 | **Pendiente.** Pasan la grabación (80 de 80 posiciones, también bloqueado), guardar, compartir y la zona sin red. Un `.ranav` se abre desde Archivos y se junta, pero faltan los últimos pasos de esa prueba y una corrida completa sin fallas |
 | App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | **Pendiente.** Abre, pide la ubicación y dibuja el mapa; falta el resto. El simulador entrega una sola posición a cualquier app, así que ahí no se puede probar la grabación |
@@ -173,6 +174,14 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
   - actualizar el paquete conserva los datos y la configuración.
 
   Tailscale se reemplaza por un doble, porque el real exige una cuenta. **La publicación por Tailscale y Starlink todavía no se ha probado.**
+- **Windows:** `windows/probar.ps1`, `web/e2e/windows.mjs` y `windows/quitar.ps1` usan el instalador real en Windows Server 2022 y 2025 (corrida 52845155330). Comprueban lo mismo que en Arch Linux y además:
+  - otra cuenta real del computador no lee la clave ni cambia la configuración;
+  - el puerto no queda abierto a la red del lugar;
+  - el doble clic en un `.ranav` lo abre Windows, con RAnav abierto y cerrado;
+  - el Tailscale verdadero acepta las opciones que se usan;
+  - actualizar y desinstalar conservan los datos.
+
+  **No se ha probado:** Windows 10 u 11 en un computador real, el aviso de permiso de administración (en GitHub la cuenta ya lo tiene), reiniciar el equipo (solo se comprobó la partida automática), ni publicar con una cuenta de Tailscale.
 - **Preparación para Fly.io:** la imagen de la 0.8.0 se construyó desde cero y se probó como la usa ese servicio: disco a nombre de root, 256 MB de memoria y poco espacio. Arrancó sin privilegios, siguió guardando datos del equipo cuando dejó de guardar mapas y los conservó tras un reinicio. **No se ha instalado todavía en Fly.io.**
 
 ## ¿Detectan errores estas pruebas?
@@ -199,6 +208,8 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **La imagen del servidor no se construía** en los primeros cambios de la 0.8.0: faltaba copiar el listado de capas. Se encontró antes de publicarla.
 - **La segunda ventana de Arch podía caerse** al entregar un archivo a la que ya estaba abierta (encontrado antes de publicar la 0.9.0). Partía el entorno gráfico y se cerraba enseguida. Ahora entrega el archivo antes de partirlo, y la prueba lo repite 30 veces.
 - **Un lector de pantalla no podía leer la coordenada, el rumbo ni la escala:** solo decía para qué servía el botón. Lo mostró la prueba de iPhone (encontrado antes de publicar la 0.9.0). Ahora el escenario `herramientas` lo exige en los cinco formatos de coordenadas.
+- **La ventana de Windows quedaba en blanco con el servidor apagado** (encontrado antes de publicarla). RAnav bloqueaba su propia pantalla de inicio.
+- **La prueba de certificados de Windows pasaba sin comprobar nada:** el sitio falso no había partido, y cualquier falla contaba como rechazo. Ahora exige que el motivo sea el certificado.
 - **Un archivo hecho por otro programa mostraba «undefined»** si no traía el estado de la búsqueda (encontrado antes de publicar la 0.9.0).
 - **Los créditos del mapa no se leían en los temas oscuros.** Ahora siguen los colores del tema.
 
