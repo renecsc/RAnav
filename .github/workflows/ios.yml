@@ -10,21 +10,27 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulador:
-    runs-on: macos-26
+    name: simulador (${{ matrix.equipo }}, mapa ${{ matrix.mapa }})
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        equipo: [iPhone 17, iPhone 17e]
+        # Con iOS 26, el controlador gráfico de estos Mac virtuales se cae al dibujar el mapa: ahí se prueba todo lo demás.
+        include:
+          - { mac: macos-26, equipo: iPhone 17, ios: "26", mapa: "no" }
+          - { mac: macos-15, equipo: iPhone 16, ios: "18", mapa: "si" }
     steps:
       - uses: actions/checkout@v4
       - name: Compila la app y las pruebas
         working-directory: ios
         run: |
-          xcodebuild build-for-testing -project RAnav.xcodeproj -scheme RAnav -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=YES > /tmp/compila.log 2>&1 \
+          xcodebuild -version; xcrun simctl list runtimes | grep iOS
+          xcodebuild build-for-testing -project RAnav.xcodeproj -scheme RAnav -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=YES \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG ${{ matrix.mapa == 'no' && 'SIN_MAPA' || '' }}" > /tmp/compila.log 2>&1 \
             || { grep -E "error|warning: " /tmp/compila.log | sort -u | head -40; tail -15 /tmp/compila.log; exit 1; }
-          grep -E "warning: " /tmp/compila.log | sort -u | head -20 || true
       - run: ios/probar.sh "${{ matrix.equipo }}"
+        env: { IOS: "${{ matrix.ios }}", MAPA: "${{ matrix.mapa }}" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "capturas-${{ matrix.equipo }}", path: /tmp/ranav-ios/*.png, if-no-files-found: ignore }

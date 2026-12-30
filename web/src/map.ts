@@ -131,6 +131,7 @@ export function fit(pts: Pos[], sheet = !!panel.value) {
   map.fitBounds(boundsOf(pts), { padding: { top: 175, bottom, left: 45, right: 70 }, maxZoom: 16.5, duration: 500, bearing: map.getBearing() });
 }
 export function goTo(p: Pos, zoom?: number) {
+  if (!map) return; // sin gráficos el mapa no parte, y lo demás tiene que seguir
   follow.value = false;
   map.easeTo({ center: ll(p), zoom: zoom ?? Math.max(map.getZoom(), 14), duration: 500 });
 }

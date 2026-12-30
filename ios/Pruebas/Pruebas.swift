@@ -62,7 +62,7 @@ final class Pruebas: XCTestCase {
         XCTAssertTrue(permiso.waitForNonExistence(timeout: 10), "el permiso no se cerró")
         escribe(web.textFields.firstMatch, "Op iPhone")
         toca(boton("Crear operación"))
-        espera(dice("6010"), 30, "la posición del GPS") // norte UTM de 36,02° S
+        espera(dice("6011594"), 30, "la posición del GPS") // norte UTM de 36,02° S y 71,2° O, según PROJ
         foto("mapa")
         paso("abre sin red propia, pide el permiso de iOS y muestra la posición")
 
