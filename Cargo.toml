@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/server", "crates/wasm"]
+members = ["crates/core", "crates/escritorio", "crates/server", "crates/wasm"]
+# La ventana de escritorio necesita GTK: se compila solo al pedirla.
+default-members = ["crates/core", "crates/server", "crates/wasm"]
 
 [workspace.package]
 version = "0.1.0"

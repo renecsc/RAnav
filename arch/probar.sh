@@ -1,7 +1,7 @@
 #!/bin/bash
 # Prueba el paquete en un Arch Linux recién instalado, con systemd de verdad. Se ejecuta dentro de él, como root.
 # Tailscale exige una cuenta: aquí lo reemplaza un doble que anota lo que se le pide. Lo demás es real.
-# Uso: probar.sh paquete.pkg.tar.zst      y tras reiniciar:  probar.sh --tras-reinicio
+# Uso: probar.sh carpeta-con-los-paquetes      y tras reiniciar:  probar.sh --tras-reinicio
 set -euo pipefail
 A=http://127.0.0.1:8080
 ok() { echo "✓ $*"; }
@@ -19,9 +19,22 @@ if [ "$1" = --tras-reinicio ]; then
   exit 0
 fi
 
-pacman -U --noconfirm "$1" >/dev/null
+instalar() { pacman -U --noconfirm "$1"/ranav-{servidor,escritorio}-*.pkg.tar.zst >/dev/null; }
+instalar "$1"
 systemctl is-enabled -q ranav 2>/dev/null && no "instalar no debe encenderlo sin pedirlo"
 ranav publicar >/dev/null 2>&1 && no "publicó un servidor detenido"
+
+# La ventana enciende el servidor con el botón y pkexec de verdad, y toma de ahí la clave.
+pacman -S --noconfirm --needed nodejs xorg-server-xvfb xorg-xauth webkitgtk-6.0 desktop-file-utils xdg-utils ttf-dejavu >/dev/null
+command -v WebKitWebDriver >/dev/null || no "falta WebKitWebDriver para la prueba"
+desktop-file-validate /usr/share/applications/ranav.desktop || no "el acceso del menú no es válido"
+PKEXEC=real VENTANA=/usr/bin/ranav-escritorio xvfb-run -a -s "-screen 0 1280x800x24" node /pruebas/escritorio.mjs || no "la ventana de escritorio no funciona"
+printf 'PK' > /tmp/op.ranav
+[ "$(xdg-mime query filetype /tmp/op.ranav)" = application/vnd.ranav+zip ] || no "no reconoce los .ranav: $(xdg-mime query filetype /tmp/op.ranav)"
+[ "$(xdg-mime query default application/vnd.ranav+zip)" = ranav.desktop ] || no "los .ranav no se abren con RAnav"
+systemctl is-enabled -q ranav || no "encender desde la ventana no lo deja para el próximo arranque"
+ok "la ventana de escritorio enciende el servidor, crea una operación y abre los archivos .ranav"
+
 ranav iniciar
 listo
 [ "$(ps -o user= -p "$(systemctl show -P MainPID ranav)")" = ranav ] || no "corre con otra cuenta"
@@ -104,7 +117,7 @@ dice=$(PATH=/usr/local/bin:$PATH ranav estado)
 rm /usr/local/bin/curl; kill %1
 ok "«ranav estado» reconoce una dirección que responde, y exige un certificado válido"
 
-pacman -U --noconfirm "$1" >/dev/null; systemctl restart ranav; listo
+instalar "$1"; systemctl restart ranav; listo
 equipo "$t" | jq -e '.cordadas[] | select(.name == "Norte")' >/dev/null || no "actualizar borró datos"
 grep -q puesto.prueba /etc/ranav.conf || no "actualizar borró la configuración"
 ok "actualizar conserva los datos y la configuración"

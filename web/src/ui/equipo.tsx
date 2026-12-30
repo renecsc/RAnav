@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import {
   cordadaName, cordadas, inCordada, invitationText, invited, readInvitation, roleName, ROLES, roster, session, type Me, type Person, type Role, type Scope,
 } from '../equipo';
+import { escritorio, localKey } from '../escritorio';
 import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { msg, operation, panel, setting, settings, toast } from '../state';
@@ -33,12 +34,13 @@ export function Login() {
     if (!i) { set(e.currentTarget.value); return; }
     setName(i.code); setKey(i.key); setServer(i.server);
   };
-  const go = async (e: Event) => {
+  const go = async (e: Event, local = false) => {
     e.preventDefault();
     setBusy(true);
     setErr('');
     try {
-      await login(name, key, SOLO ? origin(server) : '');
+      if (local) await login(name.trim() || 'Puesto de mando', await localKey());
+      else await login(name, key, SOLO ? origin(server) : '');
       panel.value = operation.value ? null : { t: 'ops' };
     } catch (x) {
       setErr(!navigator.onLine ? 'No hay señal para llegar al servidor' : x instanceof TypeError ? 'No se pudo llegar a ese servidor: revisa la dirección' : msg(x));
@@ -47,6 +49,11 @@ export function Login() {
   };
   return (
     <Sheet title="Ingresar al equipo">
+      {escritorio && <>
+        <p class="nota">Este es el computador del servidor. Para crear la operación y a las personas, entra como administración: el sistema pedirá la contraseña de este computador.</p>
+        <button type="button" class="acento" disabled={busy} onClick={(e) => void go(e, true)}>Administrar desde este computador</button>
+        <h3>O con código y clave</h3>
+      </>}
       <form onSubmit={go}>
         {SOLO && <>
           <p class="nota">Pega aquí la invitación que te enviaron, o completa los datos.</p>

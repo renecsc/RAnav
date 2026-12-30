@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RAnav
+GenericName=Navegación para búsqueda y rescate
+Comment=Operaciones, cordadas y mapas del puesto de mando
+Exec=ranav-escritorio %F
+Icon=ranav
+Terminal=false
+Categories=Utility;Maps;
+MimeType=application/vnd.ranav+zip;
+StartupWMClass=ranav

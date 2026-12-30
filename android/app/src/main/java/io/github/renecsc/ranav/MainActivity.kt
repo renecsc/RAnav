@@ -34,8 +34,10 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -77,13 +79,14 @@ class MainActivity : ComponentActivity() {
      * Trae el archivo completo antes de entregarlo a la interfaz. WebView confía en el tamaño que declara
      * la otra app, y varias apps y nubes no lo declaran: el archivo llegaba vacío.
      */
-    private fun copiar(u: Uri): Uri = runCatching {
+    private fun copiar(u: Uri): Uri = copia(u)?.let { uri(it) } ?: u
+    private fun copia(u: Uri): File? = runCatching {
         val nombre = contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
             ?: u.lastPathSegment ?: "archivo"
         val f = File(File(salida(), "entrada-${System.nanoTime()}").apply { mkdirs() }, nombre.replace(Regex("[/\\\\\u0000]"), "-").takeLast(120))
         contentResolver.openInputStream(u)!!.use { e -> f.outputStream().use { e.copyTo(it) } }
-        uri(f)
-    }.getOrDefault(u)
+        f
+    }.getOrNull()
 
     private var porGuardar: File? = null
     private val guardar = registerForActivityResult(StartActivityForResult()) { r ->
@@ -158,6 +161,38 @@ class MainActivity : ComponentActivity() {
             override fun handleOnBackPressed() = evento("ranav-atras", JSONObject())
         })
         web.loadUrl("https://$HOST/index.html")
+        if (b == null) recibir(intent)
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        recibir(i)
+    }
+
+    private val llegados = mutableListOf<File>()
+    /** Archivos que otra app abre o comparte con RAnav. Se copian de inmediato: el permiso para leerlos dura poco. */
+    private fun recibir(i: Intent) {
+        val uris = when (i.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(i.data)
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> return
+        }.filter { it.scheme == "content" } // un file:// podría apuntar a los datos de esta misma app
+        if (uris.isEmpty()) return
+        thread {
+            val copias = uris.mapNotNull { copia(it) }
+            runOnUiThread {
+                if (copias.size < uris.size) Toast.makeText(this, "No se pudo leer el archivo", Toast.LENGTH_LONG).show()
+                synchronized(llegados) { llegados += copias }
+                if (copias.isNotEmpty() && !isDestroyed) evento("ranav-archivo", JSONObject())
+            }
+        }
+    }
+    fun recibidos(): String = synchronized(llegados) {
+        val l = JSONArray()
+        llegados.forEach { l.put(JSONObject().put("nombre", it.name).put("ruta", "https://$HOST/$ENTRADA${it.parentFile!!.name}/${Uri.encode(it.name)}")) }
+        llegados.clear()
+        l.toString()
     }
 
     override fun onStart() {
@@ -187,6 +222,12 @@ class MainActivity : ComponentActivity() {
         if (u.host != HOST) return null
         val ruta = u.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
         return try {
+            if (ruta.startsWith(ENTRADA)) {
+                val f = File(salida(), ruta.removePrefix(ENTRADA))
+                // Solo lo que llegó de otra app, nunca otro archivo de la carpeta privada.
+                if (!f.canonicalPath.startsWith(File(cacheDir, "salida/entrada-").canonicalPath)) throw FileNotFoundException()
+                return WebResourceResponse("application/octet-stream", null, f.inputStream())
+            }
             WebResourceResponse(TIPOS[ruta.substringAfterLast('.')] ?: "application/octet-stream", null, assets.open("www/$ruta"))
         } catch (_: FileNotFoundException) {
             WebResourceResponse("text/plain", "utf-8", 404, "No existe", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -279,15 +320,20 @@ class MainActivity : ComponentActivity() {
     }
     private fun uri(f: File): Uri = FileProvider.getUriForFile(this, "$packageName.archivos", f)
 
-    fun archivo(nombre: String, tipo: String, datos: ByteArray, compartir: Boolean) {
-        val f = File(salida(), nombre.replace('/', '-')).apply { writeBytes(datos) }
+    private val partes by lazy { File(salida(), "partes.tmp") }
+    fun parte(datos: ByteArray, primera: Boolean) = if (primera) partes.writeBytes(datos) else partes.appendBytes(datos)
+
+    fun archivo(nombre: String, tipo: String, compartir: Boolean) {
+        val f = File(salida(), nombre.replace('/', '-'))
+        f.delete()
+        check(partes.renameTo(f)) { "No se pudo preparar el archivo" }
         val mime = tipo.substringBefore(';')
         runOnUiThread {
             if (compartir) {
                 val u = uri(f)
                 val i = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 i.clipData = ClipData.newRawUri("", u)
-                startActivity(Intent.createChooser(i, null))
+                startActivity(Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName)))
             } else {
                 porGuardar = f
                 guardar.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, nombre))
@@ -306,6 +352,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         /** Dominio reservado por Android para contenido local: nunca sale a internet. */
         const val HOST = "appassets.androidplatform.net"
+        const val ENTRADA = "entrada/"
         val TIPOS = mapOf(
             "html" to "text/html", "js" to "text/javascript", "css" to "text/css", "svg" to "image/svg+xml", "png" to "image/png",
             "wasm" to "application/wasm", "woff2" to "font/woff2", "webmanifest" to "application/manifest+json",

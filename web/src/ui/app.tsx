@@ -8,6 +8,7 @@ import { compassPoor, compassState, fix, freshFix, gpsError, heading, livePoints
 import {
   areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
 } from '../state';
+import { escritorio, onDesktopFiles } from '../escritorio';
 import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
@@ -36,7 +37,7 @@ export function App() {
   useEffect(() => {
     void createMap(box.current!).then(startWeather).catch((e) => toast(`No se pudo iniciar el mapa: ${msg(e)}`, 'error'));
     setOnReconnect(refreshTiles);
-    startGps();
+    if (!escritorio) startGps(); // el computador del puesto no tiene GPS
     // Con el permiso ya dado, la brújula parte sola. Si no, el sistema solo deja pedirlo desde un toque: sirve el primero.
     void startCompass();
     addEventListener('click', () => void startCompass(), { once: true });
@@ -58,6 +59,16 @@ export function App() {
       }));
       if (files.length) await openFiles(files);
     });
+    if (escritorio) {
+      // Varios archivos abiertos a la vez se revisan juntos.
+      let batch: File[] = [];
+      onDesktopFiles((f) => { batch.push(f); setTimeout(() => { const l = batch; batch = []; if (l.length) void guard(() => openFiles(l))(); }, 150); });
+      addEventListener('ranav-guardado', (e) => {
+        const d = (e as CustomEvent<{ ruta?: string; ok?: boolean; error?: string }>).detail;
+        if (d.ok && d.ruta) toast(`Guardado en Descargas: ${d.ruta.split('/').pop()}`, 'info', { label: 'Abrir carpeta', run: () => escritorio!('descargas') });
+        else toast(d.error ?? 'No se pudo guardar el archivo', 'error');
+      });
+    }
     addEventListener('ranav-archivo', received);
     void received();
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
@@ -124,7 +135,7 @@ function TopBar() {
   return (
     <div class="superior">
       <header class="barra">
-        <div class="lecturas"><RecordButton />{target.value ? <NavReadout /> : <PositionReadout />}</div>
+        <div class={`lecturas${escritorio ? ' fija' : ''}`}>{!escritorio && <RecordButton />}{target.value ? <NavReadout /> : <PositionReadout />}</div>
         {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
         <div class="operacion-actual">
           <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
@@ -161,7 +172,7 @@ function PositionReadout() {
         <span class={`coordenada${Math.max(a.length, b.length) > 13 ? ' larga' : ''}`}><span>{a}</span>{b && <> <span>{b}</span></>}</span>
         <span class="meta">
           {mira ? <b>Mira</b> : f ? <span class={old || (f.acc ?? 0) > 30 ? 'aviso' : ''}>{old ? 'Antigua · ' : ''}± {f.acc} m</span>
-            : <span class="aviso">{gpsError.value ?? 'Centro del mapa · buscando GPS…'}</span>}
+            : <span class="aviso">{escritorio ? 'Centro del mapa' : gpsError.value ?? 'Centro del mapa · buscando GPS…'}</span>}
           {(mira || f) && <span> · {label}</span>}
         </span>
       </button>

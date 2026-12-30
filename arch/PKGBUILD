@@ -1,14 +1,12 @@
-# Servidor del equipo para Arch Linux. Desde esta carpeta: makepkg -si
-pkgname=ranav-servidor
-pkgver=0.8.0
+# RAnav para el computador del puesto de mando: servidor y ventana. Desde esta carpeta: makepkg -si
+pkgbase=ranav
+pkgname=(ranav-servidor ranav-escritorio)
+pkgver=0.9.0
 pkgrel=1
-pkgdesc="Servidor de RAnav para el puesto de mando: mapas, cordadas y sincronización"
 arch=(x86_64 aarch64)
 url="https://github.com/renecsc/RAnav"
 license=(MIT)
-depends=(bash glibc gcc-libs curl jq sqlite tailscale)
-makedepends=(rust rust-wasm nodejs npm)
-backup=(etc/ranav.conf)
+makedepends=(rust rust-wasm nodejs npm webkit2gtk-4.1 gtk3)
 options=(!debug !lto)
 _wasm=0.2.131 # la misma de crates/wasm/Cargo.toml
 
@@ -17,7 +15,7 @@ _repo() { realpath "$startdir/.."; }
 build() {
   cd "$(_repo)"
   export CARGO_TARGET_DIR="$srcdir/target"
-  cargo build --release --locked -p ranav-server
+  cargo build --release --locked -p ranav-server -p ranav-escritorio
   [ -x "$srcdir/tools/bin/wasm-bindgen" ] || cargo install wasm-bindgen-cli --version "$_wasm" --locked --root "$srcdir/tools"
   cargo build --locked -p ranav-wasm --profile wasm --target wasm32-unknown-unknown
   "$srcdir/tools/bin/wasm-bindgen" "$srcdir/target/wasm32-unknown-unknown/wasm/ranav_wasm.wasm" --out-dir web/src/wasm --target web
@@ -27,7 +25,10 @@ build() {
   npx vite build --outDir "$srcdir/web" --emptyOutDir
 }
 
-package() {
+package_ranav-servidor() {
+  pkgdesc="Servidor de RAnav para el puesto de mando: mapas, cordadas y sincronización"
+  depends=(bash glibc gcc-libs curl jq sqlite tailscale)
+  backup=(etc/ranav.conf)
   install -Dm755 "$srcdir/target/release/ranav-server" "$pkgdir/usr/bin/ranav-server"
   install -d "$pkgdir/usr/share/ranav"
   cp -r "$srcdir/web" "$pkgdir/usr/share/ranav/web"
@@ -36,5 +37,17 @@ package() {
   install -Dm644 ranav.conf "$pkgdir/etc/ranav.conf"
   install -Dm644 -t "$pkgdir/usr/lib/systemd/system" ranav.service ranav-despierto.service ranav-respaldo.service ranav-respaldo.timer
   install -Dm644 ranav.sysusers "$pkgdir/usr/lib/sysusers.d/ranav.conf"
+  install -Dm644 "$(_repo)/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+package_ranav-escritorio() {
+  pkgdesc="RAnav en su propia ventana: crea operaciones y cordadas, y junta los archivos de los teléfonos"
+  depends=(ranav-servidor glibc gcc-libs gtk3 webkit2gtk-4.1 polkit)
+  install -Dm755 "$srcdir/target/release/ranav-escritorio" "$pkgdir/usr/bin/ranav-escritorio"
+  cd "$startdir"
+  install -Dm644 ranav.desktop "$pkgdir/usr/share/applications/ranav.desktop"
+  install -Dm644 ranav-mime.xml "$pkgdir/usr/share/mime/packages/ranav.xml"
+  install -Dm644 "$(_repo)/web/public/icono.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/ranav.svg"
+  install -Dm644 "$(_repo)/web/public/icono-512.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/ranav.png"
   install -Dm644 "$(_repo)/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

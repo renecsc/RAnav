@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // La prueba de actualización compila una segunda versión con -Pcodigo.
-        versionCode = providers.gradleProperty("codigo").orNull?.toInt() ?: 8
-        versionName = providers.gradleProperty("nombre").orNull ?: "0.8.0"
+        versionCode = providers.gradleProperty("codigo").orNull?.toInt() ?: 9
+        versionName = providers.gradleProperty("nombre").orNull ?: "0.9.0"
         buildConfigField("String", "SITIO", "\"https://renecsc.github.io/RAnav/\"")
     }
     buildFeatures { buildConfig = true }
