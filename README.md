@@ -60,6 +60,8 @@ Las actualizaciones tienen que llevar siempre la misma firma y un `versionCode` 
 
 ### App de iPhone
 
+**Pendiente:** compila y funciona en simulador, pero no se distribuye todavía. Falta la cuenta de desarrollador de Apple y probarla en un iPhone real.
+
 Es la misma interfaz dentro de una app nativa (`ios/`, Swift), con GPS, **grabación con la pantalla apagada**, brújula, cámara y archivos a cargo de iOS. Requiere iOS 17 o posterior. **Todavía no está publicada**: Apple no permite instalar una app desde una página web, como sí hace Android. Hay dos caminos:
 
 - **TestFlight o App Store:** el equipo la instala con un enlace. Exige una cuenta del Apple Developer Program, de 99 dólares al año.

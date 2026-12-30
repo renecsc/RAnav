@@ -10,8 +10,8 @@
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | App de Android, en Android 14 y 16 emulados | 16 de 16 corridas |
-| App de iPhone, iPhone 17 simulado con iOS 26 | @IOS26@ |
-| App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | @IOS18@ |
+| App de iPhone, iPhone 17 simulado con iOS 26 | **Pendiente.** Pasan la grabación (80 de 80 posiciones, también bloqueado), guardar, compartir y la zona sin red. Un `.ranav` se abre desde Archivos y se junta, pero faltan los últimos pasos de esa prueba y una corrida completa sin fallas |
+| App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | **Pendiente.** Abre, pide la ubicación y dibuja el mapa; falta el resto. El simulador entrega una sola posición a cualquier app, así que ahí no se puede probar la grabación |
 
 Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
 
@@ -220,7 +220,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 
 ## Lo que no se ha probado
 
-- La grabación con la pantalla apagada en iPhone, ni siquiera en simulador.
+- La app de iPhone en un teléfono real. No se distribuye todavía: falta la cuenta de desarrollador de Apple.
 
 - Teléfonos reales, iPhone incluido: cámara, brújula física, consumo de batería y GPS bajo bosque o en quebradas.
 - Corte de energía real. Se probó matando el navegador completo a la fuerza.
