@@ -12,7 +12,7 @@
 | App de Android, en Android 14 y 16 emulados | 16 de 16 corridas |
 | App de iPhone, en simuladores | **En curso**: compila para teléfonos reales, abre y pide la ubicación; lo demás todavía no pasa |
 
-Las corridas de Android son de GitHub Actions (52782212842). Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
+Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
 
 **La app no respondía al abrirse, corregido en parte en la 0.8.0:** dos veces Android 16 cerró la app recién instalada por no responder durante 5 s. El hilo principal esperaba el primer dibujo de la pantalla. Se midió en emuladores saturados, que dibujan con el procesador:
 
@@ -197,6 +197,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Quien perdía el acceso a una foto podía seguir bajando la imagen** (encontrado antes de publicar la 0.8.0). Leer y enviar una imagen son ahora permisos separados.
 - **La imagen del servidor no se construía** en los primeros cambios de la 0.8.0: faltaba copiar el listado de capas. Se encontró antes de publicarla.
 - **La segunda ventana de Arch podía caerse** al entregar un archivo a la que ya estaba abierta (encontrado antes de publicar la 0.9.0). Partía el entorno gráfico y se cerraba enseguida. Ahora entrega el archivo antes de partirlo, y la prueba lo repite 30 veces.
+- **Un lector de pantalla no podía leer la coordenada, el rumbo ni la escala:** solo decía para qué servía el botón. Lo mostró la prueba de iPhone (encontrado antes de publicar la 0.9.0). Ahora el escenario `herramientas` lo exige en los cinco formatos de coordenadas.
 - **Un archivo hecho por otro programa mostraba «undefined»** si no traía el estado de la búsqueda (encontrado antes de publicar la 0.9.0).
 - **Los créditos del mapa no se leían en los temas oscuros.** Ahora siguen los colores del tema.
 

@@ -169,7 +169,7 @@ function PositionReadout() {
   const label = coordLabel(settings.value.coord);
   return (
     <>
-      <button type="button" class="lectura-pos" onClick={next} aria-label="Cambiar formato de coordenadas">
+      <button type="button" class="lectura-pos" onClick={next} title="Cambiar formato de coordenadas">
         <span class={`coordenada${Math.max(a.length, b.length) > 13 ? ' larga' : ''}`}><span>{a}</span>{b && <> <span>{b}</span></>}</span>
         <span class="meta">
           {mira ? <b>Mira</b> : f ? <span class={old || (f.acc ?? 0) > 30 ? 'aviso' : ''}>{old ? 'Antigua · ' : ''}± {f.acc} m</span>
@@ -186,7 +186,7 @@ function PositionReadout() {
 function Heading() {
   const at = fix.value ?? view.value.center;
   const h = trueHeading();
-  return <button type="button" class="dato" aria-label="Abrir brújula" onClick={() => { panel.value = { t: 'compass' }; }}><small>Rumbo</small><b>{h === null ? '—' : bearingText(h, at)}</b></button>;
+  return <button type="button" class="dato" title="Abrir brújula" onClick={() => { panel.value = { t: 'compass' }; }}><small>Rumbo</small><b>{h === null ? '—' : bearingText(h, at)}</b></button>;
 }
 
 /** Brújula de cinta: 90° de horizonte con el rumbo al centro. */
@@ -279,7 +279,7 @@ function ScaleBar() {
   const raw = (mpp * 1000) / MM;
   const mag = 10 ** (Math.floor(Math.log10(raw)) - 1);
   return (
-    <button type="button" class="escala" onClick={() => { panel.value = { t: 'scale' }; }} aria-label="Abrir calculadora de escalas">
+    <button type="button" class="escala" onClick={() => { panel.value = { t: 'scale' }; }} title="Abrir calculadora de escalas">
       <span class="regla" style={{ width: `${len / mpp}px` }}><i /><i /><i /><i /></span>
       <span>{dist(len)} · ≈ 1:{num(Math.round(raw / mag) * mag)}</span>
       {settings.value.contours && !!contourStep.value && <span> Curvas cada {contourStep.value} m</span>}

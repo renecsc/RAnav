@@ -36,7 +36,7 @@ prueba() {
   [ $ok = 0 ] && return 0
   grep -E "error:" "$R/$t.log" | cut -c1-400 | head -8 || true
   # Lo que se alcanzaba a ver en la app al fallar.
-  grep -E "label: '" "$R/$t.log" | grep -v "Barra de desplazamiento" | tail -45 | cut -c1-220 || true
+  grep -E "label: '" "$R/$t.log" | grep -v "Barra de desplazamiento" | sed 's/^ *//; s/0x[0-9a-f]*, //; s/{{[^}]*}, {[^}]*}}, //' | tail -60 | cut -c1-160 || true
   p=$(ls $R | grep "^final-.*$t.png" | head -1); mini "${p%.png}"
   echo "✗ $t"; fallas=$((fallas + 1)); return 1
 }

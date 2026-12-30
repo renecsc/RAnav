@@ -44,7 +44,7 @@ try {
   await p.locator('.barra').getByText('Op Giro').waitFor();
   await p.getByText(/^± \d+ m/).waitFor({ timeout: 60_000 });
   const turned = () => p.locator('.orientar svg').evaluate((e) => (720 - Number(/rotate\((-?[\d.e-]+)deg/.exec(e.style.transform)[1])) % 360);
-  const shown = () => btn('Abrir brújula').textContent();
+  const shown = () => p.getByTitle('Abrir brújula').textContent();
   // Android mezcla los sensores y se acerca de a poco al campo nuevo.
   const reaches = async (goal) => {
     let b, ok = 0;

@@ -763,7 +763,7 @@ const scenarios = {
     await p.shut();
     await (await p.context().newCDPSession(p)).send('Emulation.setGeolocationOverride', { ...HOME, altitude: 1187.4 });
     await p.locator('.dato').getByText('1.187', { exact: true }).waitFor();
-    assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo060° M');
+    assert.equal(await p.getByTitle('Abrir brújula').textContent(), 'Rumbo060° M');
     // Las medidas que siguen comparan coordenadas este: con el norte fijo. De rumbo se pasa por libre.
     for (const t of ['Mapa libre: muévelo y gíralo con los dedos', 'Norte fijo arriba']) { await p.locator('.orientar').click(); await p.getByText(t, { exact: true }).waitFor(); }
     await p.waitForFunction(() => document.querySelector('.orientar svg').style.transform === 'rotate(0deg)'); // el giro terminó
@@ -800,7 +800,7 @@ const scenarios = {
     await p.shot('33-pantalla');
     // Nada tapa a nada y todo se puede tocar con guantes, también en un teléfono angosto.
     const size = p.viewportSize();
-    for (const width of [size.width, 360]) for (const coord of ['utm', 'mgrs', 'dd', 'dm', 'dms']) {
+    for (const width of [size.width, 393, 360]) for (const coord of ['utm', 'mgrs', 'dd', 'dm', 'dms']) {
       await p.setViewportSize({ width, height: 740 });
       const bad = await p.evaluate(() => {
         const out = [];
@@ -814,8 +814,13 @@ const scenarios = {
         return out;
       });
       assert.deepEqual(bad, [], `${width} px, ${coord}`);
+      // Un lector de pantalla dice la lectura, no solo qué hace el botón; y los rótulos no se parten en dos líneas.
+      const said = await p.getByRole('button', { name: (await p.locator('.coordenada').textContent()).trim() }).count();
+      assert.equal(said, 1, 'el lector de pantalla no lee la coordenada');
+      const lines = await p.locator('.dato small').evaluateAll((l) => l.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; }));
+      assert.deepEqual(lines, [1, 1], `rótulos partidos a ${width} px`);
       if (width === 360) await p.shot(`34-angosto-${coord}`);
-      await p.btn('Cambiar formato de coordenadas').click();
+      await p.getByTitle('Cambiar formato de coordenadas').click();
     }
     await p.setViewportSize(size);
     await p.btn('Pantalla completa').click();
@@ -931,7 +936,7 @@ const scenarios = {
     if (await p.locator('.hoja').isVisible()) await p.shut();
     await p.evaluate(() => { clearInterval(window.__sensor); window.__sensor = undefined; dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { absolute: true, alpha: 60, beta: 0, gamma: 0 })); });
     await reaches(300 + D);
-    assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo300° M');
+    assert.equal(await p.getByTitle('Abrir brújula').textContent(), 'Rumbo300° M');
     // Libre: no se mueve con el teléfono; gira y se arrastra con los dedos, y así queda al volver a abrir.
     const lock = p.locator('.orientar');
     const two = (type, a) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [1, -1].map((s, id) => ({ id, x: 200 + s * 70 * Math.cos(a), y: 420 + s * 70 * Math.sin(a) })) });

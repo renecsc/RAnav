@@ -11,6 +11,8 @@ final class Pruebas: XCTestCase {
     private var enviadas: [[Double]] = []
 
     override func setUp() { continueAfterFailure = false }
+    /// Al fallar deja en el registro todo lo que iOS veía en la app.
+    override func record(_ issue: XCTIssue) { print(app.debugDescription); super.record(issue) }
     override func tearDown() { foto("final-\(name.filter { $0.isLetter || $0.isNumber })") }
 
     private func foto(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: carpeta.appending(path: "\(n).png")) }
@@ -18,7 +20,10 @@ final class Pruebas: XCTestCase {
     private var web: XCUIElement { app.webViews.firstMatch }
     private func espera(_ e: XCUIElement, _ s: TimeInterval = 30, _ que: String = "") { XCTAssertTrue(e.waitForExistence(timeout: s), "no aparece \(que.isEmpty ? e.description : que)") }
     private func boton(_ t: String) -> XCUIElement { web.buttons.matching(NSPredicate(format: "label == %@", t)).firstMatch }
-    private func dice(_ t: String) -> XCUIElement { web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", t)).firstMatch }
+    /// Un texto en pantalla, suelto o dentro de un botón (iOS no muestra por separado el texto de un botón).
+    private func dice(_ t: String) -> XCUIElement {
+        web.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@ AND label CONTAINS %@", [XCUIElement.ElementType.staticText.rawValue, XCUIElement.ElementType.button.rawValue], t)).firstMatch
+    }
     private func toca(_ e: XCUIElement, _ que: String = "") { espera(e, 30, que); e.tap() }
     /// Toca una fila del menú: su nombre incluye también la explicación.
     private func fila(_ t: String) { toca(web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t)).firstMatch, t) }
