@@ -54,13 +54,14 @@ final class Pruebas: XCTestCase {
     func test1Grabacion() throws {
         ubica(-36.02, -71.2)
         app.launch()
-        escribe(web.textFields.firstMatch, "Op iPhone")
-        toca(boton("Crear operación"))
-        // El permiso verdadero: «Permitir al usarse la app» es la segunda opción.
+        // El permiso verdadero, que la app pide al abrir: «Permitir al usar la app» es la segunda opción.
         let permiso = inicio.alerts.firstMatch
-        espera(permiso, 30, "el permiso de ubicación")
+        espera(permiso, 60, "el permiso de ubicación")
         foto("permiso")
         permiso.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(permiso.waitForNonExistence(timeout: 10), "el permiso no se cerró")
+        escribe(web.textFields.firstMatch, "Op iPhone")
+        toca(boton("Crear operación"))
         espera(dice("6010"), 30, "la posición del GPS") // norte UTM de 36,02° S
         foto("mapa")
         paso("abre sin red propia, pide el permiso de iOS y muestra la posición")

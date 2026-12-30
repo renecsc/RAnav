@@ -1,3 +1,4 @@
+import os
 import UIKit
 import WebKit
 
@@ -239,6 +240,9 @@ extension Interfaz: WKUIDelegate, WKNavigationDelegate {
         if let u = n.request.url, u.scheme == "https" { UIApplication.shared.open(u) }
         return nil
     }
-    /// Con poca memoria iOS puede cerrar la interfaz oculta; la grabación no depende de ella.
-    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { w.load(URLRequest(url: Self.inicio)) }
+    /// iOS puede cerrar el proceso de la página, sobre todo en segundo plano. La grabación no depende de él.
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
+        Logger(subsystem: "io.github.renecsc.ranav", category: "interfaz").error("iOS cerró el proceso de la página; se vuelve a cargar")
+        w.load(URLRequest(url: Self.inicio))
+    }
 }

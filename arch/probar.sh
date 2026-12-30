@@ -30,7 +30,12 @@ command -v WebKitWebDriver >/dev/null || no "falta WebKitWebDriver para la prueb
 desktop-file-validate /usr/share/applications/ranav.desktop || no "el acceso del menú no es válido"
 PKEXEC=real VENTANA=/usr/bin/ranav-escritorio xvfb-run -a -s "-screen 0 1280x800x24" node /pruebas/escritorio.mjs || no "la ventana de escritorio no funciona"
 printf 'PK' > /tmp/op.ranav
-[ "$(xdg-mime query filetype /tmp/op.ranav)" = application/vnd.ranav+zip ] || no "no reconoce los .ranav: $(xdg-mime query filetype /tmp/op.ranav)"
+# Como los administradores de archivos (GIO) y como xdg-open dentro de una sesión: Arch deja «mimetype» en una ruta que solo agrega /etc/profile.
+tipo=$(gio info -a standard::content-type /tmp/op.ranav | sed -n 's/.*content-type: //p')
+[ "$tipo" = application/vnd.ranav+zip ] || no "los administradores de archivos no reconocen los .ranav: $tipo"
+tipo=$(bash -lc 'xdg-mime query filetype /tmp/op.ranav')
+[ "$tipo" = application/vnd.ranav+zip ] || no "xdg-open no reconoce los .ranav: $tipo ($(bash -lc 'command -v mimetype' || echo 'sin mimetype'))"
+gio mime application/vnd.ranav+zip | grep -q ranav.desktop || no "los administradores de archivos no abren los .ranav con RAnav: $(gio mime application/vnd.ranav+zip)"
 [ "$(xdg-mime query default application/vnd.ranav+zip)" = ranav.desktop ] || no "los .ranav no se abren con RAnav"
 systemctl is-enabled -q ranav || no "encender desde la ventana no lo deja para el próximo arranque"
 ok "la ventana de escritorio enciende el servidor, crea una operación y abre los archivos .ranav"

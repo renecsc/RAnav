@@ -905,8 +905,12 @@ const scenarios = {
     const scale = () => p.locator('.escala').textContent();
     const s0 = await scale();
     await face(140);
+    await p.evaluate(() => { window.__tap = []; addEventListener('touchend', (e) => __tap.push(e.timeStamp), true); });
     await p.touchscreen.tap(200, 420); await p.waitForTimeout(80); await p.touchscreen.tap(200, 420);
-    await p.waitForFunction((s) => document.querySelector('.escala').textContent !== s, s0);
+    await p.waitForFunction((s) => document.querySelector('.escala').textContent !== s, s0).catch(async (e) => {
+      const [a, b] = await p.evaluate(() => __tap);
+      throw new Error(`el doble toque no acercó; entre los dos toques pasaron ${Math.round(b - a)} ms`, { cause: e });
+    });
     // Al dibujar el mapa se queda quieto; al terminar vuelve a girar.
     await reaches(140 + D);
     await p.more('Medir');

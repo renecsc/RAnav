@@ -15,33 +15,53 @@ xcrun simctl spawn "$D" defaults write -g AppleLanguages -array es-CL
 xcrun simctl spawn "$D" defaults write -g AppleLocale es_CL
 xcrun simctl shutdown "$D"; xcrun simctl bootstatus "$D" -b >/dev/null
 
+fallas=0
+# Miniatura dentro del registro: permite ver la pantalla sin bajar las capturas.
+mini() {
+  [ -f "$R/$1.png" ] || return 0
+  sips -Z 1000 -s format jpeg -s formatOptions 45 "$R/$1.png" --out "$R/$1.jpg" >/dev/null
+  echo "MINI $1 $(base64 -i "$R/$1.jpg" | tr -d '\n')"
+}
 prueba() {
-  local t=$1
-  if ! xcodebuild test-without-building -project RAnav.xcodeproj -scheme RAnav -destination "id=$D" -derivedDataPath $R/dd \
-      -parallel-testing-enabled NO -only-testing:"Pruebas/Pruebas/$t" > "$R/$t.log" 2>&1; then
-    grep -E "✓|error:|failed" "$R/$t.log" | head -20 || true
-    # Lo que se alcanzaba a ver en la app al fallar.
-    grep -E "label: '" "$R/$t.log" | tail -60 || true
-    xcrun simctl spawn "$D" log show --last 3m --style compact --predicate 'process == "RAnav" OR (process CONTAINS "WebKit" AND messageType == error)' 2>/dev/null | tail -30 || true
-    echo "✗ $t"; exit 1
-  fi
-  grep "✓" "$R/$t.log"
+  local t=$1 ok=0 p
+  xcodebuild test-without-building -project RAnav.xcodeproj -scheme RAnav -destination "id=$D" -derivedDataPath $R/dd \
+    -parallel-testing-enabled NO -only-testing:"Pruebas/Pruebas/$t" > "$R/$t.log" 2>&1 || ok=1
+  grep "✓" "$R/$t.log" || true
+  xcrun simctl spawn "$D" log show --last 15m --style compact --predicate 'subsystem == "io.github.renecsc.ranav" OR (process == "ReportCrash" AND eventMessage CONTAINS "RAnav")' 2>/dev/null | tail -n +2 | tail -8 || true
+  [ $ok = 0 ] && return 0
+  grep -E "error:" "$R/$t.log" | cut -c1-400 | head -8 || true
+  # Lo que se alcanzaba a ver en la app al fallar.
+  grep -E "label: '" "$R/$t.log" | grep -v "Barra de desplazamiento" | tail -45 | cut -c1-220 || true
+  p=$(ls $R | grep "^final-.*$t.png" | head -1); mini "${p%.png}"
+  echo "✗ $t"; fallas=$((fallas + 1)); return 1
 }
 archivos() { echo "$HOME/Library/Developer/CoreSimulator/Devices/$D/data/Containers/Shared/AppGroup"/*/"File Provider Storage"; }
 
-prueba test1Grabacion
-A=$(archivos); [ -d "$A" ] || { echo "✗ no está la carpeta «En mi iPhone»"; exit 1; }
-python3 -I revisar.py recorrido "$A"/op-iphone-*.ranav $R/enviadas.json
+# Una falla no detiene las demás: cada corrida en un Mac prestado muestra todo lo que encuentre.
+revisa() { "$@" || { echo "✗ revisión: $2 $3"; fallas=$((fallas + 1)); }; }
+A=""
+if prueba test1Grabacion; then
+  A=$(archivos); [ -d "$A" ] || { echo "✗ no está la carpeta «En mi iPhone»"; exit 1; }
+  revisa python3 -I revisar.py recorrido "$A"/op-iphone-*.ranav $R/enviadas.json
+fi
+for f in permiso mapa tras-bloqueo recorrido selector compartir; do mini $f; done
 
-H=$(python3 -I ../web/e2e/operacion_ajena.py "$A/op recibida.ranav")
-prueba test2Archivo
-python3 -I revisar.py vuelta "$A"/op-recibida-*.ranav "$H"
+[ -n "$A" ] || A=$(archivos)
+if [ -d "$A" ]; then
+  H=$(python3 -I ../web/e2e/operacion_ajena.py "$A/op recibida.ranav")
+  if prueba test2Archivo; then revisa python3 -I revisar.py vuelta "$A"/op-recibida-*.ranav "$H"; fi
+else echo "✗ test2Archivo: falta la carpeta «En mi iPhone»"; fallas=$((fallas + 1)); fi
+for f in archivos juntar lista repetido; do mini $f; done
 
-prueba test3Zona
-for h in s3.amazonaws.com tiles.openfreemap.org tiles.maps.eox.at tile.openstreetmap.org tile.opentopomap.org; do printf '127.0.0.1 %s # ranav\n::1 %s # ranav\n' $h $h; done | sudo tee -a /etc/hosts >/dev/null
-sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder
-for h in s3.amazonaws.com tiles.openfreemap.org; do ! curl -s -m 5 -o /dev/null "https://$h/" || { echo "✗ $h sigue disponible"; exit 1; }; done
-prueba test4SinRed
-python3 -m venv $R/v && $R/v/bin/pip -q install pillow
-$R/v/bin/python -I revisar.py mapa $R/con-red.png $R/sin-red.png $R/con-red-cerca.png $R/sin-red-cerca.png
+if prueba test3Zona; then
+  for h in s3.amazonaws.com tiles.openfreemap.org tiles.maps.eox.at tile.openstreetmap.org tile.opentopomap.org; do printf '127.0.0.1 %s # ranav\n::1 %s # ranav\n' $h $h; done | sudo tee -a /etc/hosts >/dev/null
+  sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder
+  for h in s3.amazonaws.com tiles.openfreemap.org; do ! curl -s -m 5 -o /dev/null "https://$h/" || { echo "✗ $h sigue disponible"; exit 1; }; done
+  if prueba test4SinRed; then
+    python3 -m venv $R/v && $R/v/bin/pip -q install pillow
+    revisa $R/v/bin/python -I revisar.py mapa $R/con-red.png $R/sin-red.png $R/con-red-cerca.png $R/sin-red-cerca.png
+  fi
+fi
+for f in elegir-zona zona con-red sin-red con-red-cerca sin-red-cerca; do mini $f; done
+[ $fallas = 0 ] || { echo "$fallas con fallas"; exit 1; }
 echo "Todo correcto"

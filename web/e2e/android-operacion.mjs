@@ -93,6 +93,9 @@ print(json.dumps({"n": sorted((e["data"]["name"], e["updated_by"]) for e in m["e
   await btn('Compartir operación').click();
   await reach(/ChooserActivity|ResolverActivity|intentresolver/i, 'no abrió el menú para compartir');
   console.log('✓ abre el menú de Android para compartir');
+  // La tecla se pierde si el menú aún no tiene el foco: se espera a que esté dibujado.
+  let focus = '';
+  for (const t = Date.now(); !/chooser|resolver/i.test(focus = sh('dumpsys window').split('\n').find((l) => l.includes('mCurrentFocus')) ?? ''); await wait(500)) assert.ok(Date.now() - t < 40_000, `el menú para compartir no terminó de abrirse: ${focus}`);
   sh('input keyevent BACK');
   await reach(new RegExp(PKG.replaceAll('.', '\\.')), 'no volvió a la app');
 
