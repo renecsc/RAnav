@@ -30,7 +30,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 
 | | Sitio de GitHub | En un computador | Servidor del equipo |
 |---|---|---|---|
-| Qué se necesita | El repositorio | Docker | Un computador con Arch Linux, una cuenta en Fly.io o un servidor con dominio |
+| Qué se necesita | El repositorio | Docker | Un computador con Windows o Arch Linux, una cuenta en Fly.io o un servidor con dominio |
 | Teléfonos | Sí | No, solo ese computador | Sí |
 | Mapas, brújula, búsquedas, fotos, registros y exportación | Sí | Sí | Sí |
 | Funciona sin señal | Sí | Sí | Sí |
@@ -105,7 +105,7 @@ Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los t
 
 ### Servidor del equipo
 
-Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay tres formas de tenerlo.
+Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay cuatro formas de tenerlo. Elijan **un solo** computador como servidor: dos no se sincronizan entre sí, solo se pasan archivos `.ranav`.
 
 #### En un computador del puesto de mando (Arch Linux)
 
@@ -129,6 +129,20 @@ Los datos quedan en el computador del grupo. Sirve cualquier conexión, también
 - **La app de escritorio** funciona sin internet, porque el servidor está en el mismo equipo. Abre con doble clic los archivos `.ranav`, también varios a la vez, y guarda en Descargas.
 - **Una cordada sin señal no sincroniza en terreno.** Lo hace al recuperar señal, al volver al alcance del wifi del puesto o al entregar su archivo `.ranav`.
 - El plan Personal de Tailscale es gratuito, para uso no comercial y hasta 6 cuentas. Basta una para el servidor: los rescatistas no necesitan cuenta. Funnel está en fase beta y tiene un límite de velocidad que no se publica.
+
+#### En un computador del puesto de mando (Windows)
+
+Windows 10 (versión 1809 o posterior) u 11, de 64 bits. Hace lo mismo que en Arch Linux: servidor, app de escritorio, archivos `.ranav` y publicación con Tailscale.
+
+1. Ejecuta `RAnav-Windows.exe`. No lleva una firma digital pagada, así que Windows puede decir que protegió el equipo: **Más información → Ejecutar de todas formas**. Al terminar, el servidor queda encendido y parte solo con el computador.
+2. Abre **RAnav** y toca **Administrar desde este computador**. Windows pide permiso y RAnav entra con la clave de administración.
+3. Para que lleguen los teléfonos, instala [Tailscale](https://tailscale.com/download/windows) y elige **Publicar para los teléfonos** en el menú Inicio. **Estado del servidor** dice si pueden llegar y, si no, por qué.
+4. En el panel de Tailscale, elige **Disable key expiry** para el computador, igual que en Arch Linux.
+
+- **Notebook:** RAnav impide que se suspenda solo, pero no al cerrar la tapa. Déjala abierta o cambia esa opción en Windows.
+- **Datos:** quedan en `C:\ProgramData\RAnav\datos`, con una copia de la base de datos cada hora en `respaldos`. Esa copia está en el mismo disco y no incluye las fotos: respalda la carpeta completa en otro disco.
+- **Actualizar:** ejecuta el instalador nuevo encima. Desinstalar conserva los datos.
+- La orden `ranav.exe`, en `C:\Program Files\RAnav`, acepta `iniciar`, `publicar`, `estado`, `clave`, `respaldar` y `detener`.
 
 #### En Fly.io, sin computador
 
@@ -232,8 +246,9 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 - `crates/core`: geodesia, coordenadas, declinación, patrones de búsqueda, importación y exportación. Sin entrada ni salida.
 - `crates/wasm`: el mismo núcleo para el teléfono. Así el cálculo es idéntico con y sin señal.
 - `crates/server`: axum y SQLite. Sincronización, fotos, exportación y caché de mapas.
-- `crates/escritorio`: ventana para Arch Linux (WebKitGTK). Abre archivos `.ranav`, guarda en Descargas y enciende el servidor.
+- `crates/escritorio`: ventana para Arch Linux (WebKitGTK) y Windows (WebView2). Abre archivos `.ranav`, guarda en Descargas y enciende el servidor.
 - `arch`: paquetes de Arch Linux, servicio y orden `ranav`.
+- `crates/windows` y `windows`: servicio y orden `ranav` para Windows, instalador y sus pruebas.
 - `web`: Preact y MapLibre.
 - `android`: app de Android. El servicio de grabación y lo que el navegador no puede hacer.
 - `ios`: app de iPhone en Swift. `ios/probar.sh` la prueba en un simulador.
