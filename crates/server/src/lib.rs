@@ -1,8 +1,10 @@
 //! Servidor de RAnav: sincroniza los teléfonos del equipo y sirve mapas.
 
+pub mod arranque;
 pub mod db;
 pub mod equipo;
 pub mod logs;
+pub mod respaldo;
 pub mod tiles;
 
 use anyhow::Context;

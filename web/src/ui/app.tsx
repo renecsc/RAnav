@@ -65,7 +65,7 @@ export function App() {
       onDesktopFiles((f) => { batch.push(f); setTimeout(() => { const l = batch; batch = []; if (l.length) void guard(() => openFiles(l))(); }, 150); });
       addEventListener('ranav-guardado', (e) => {
         const d = (e as CustomEvent<{ ruta?: string; ok?: boolean; error?: string }>).detail;
-        if (d.ok && d.ruta) toast(`Guardado en Descargas: ${d.ruta.split('/').pop()}`, 'info', { label: 'Abrir carpeta', run: () => escritorio!('descargas') });
+        if (d.ok && d.ruta) toast(`Guardado en Descargas: ${d.ruta.split(/[\\/]/).pop()}`, 'info', { label: 'Abrir carpeta', run: () => escritorio!('descargas') });
         else toast(d.error ?? 'No se pudo guardar el archivo', 'error');
       });
     }

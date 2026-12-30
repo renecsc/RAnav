@@ -50,7 +50,7 @@ export function Login() {
   return (
     <Sheet title="Ingresar al equipo">
       {escritorio && <>
-        <p class="nota">Este es el computador del servidor. Para crear la operación y a las personas, entra como administración: el sistema pedirá la contraseña de este computador.</p>
+        <p class="nota">Este es el computador del servidor. Para crear la operación y a las personas, entra como administración: el sistema pedirá permiso.</p>
         <button type="button" class="acento" disabled={busy} onClick={(e) => void go(e, true)}>Administrar desde este computador</button>
         <h3>O con código y clave</h3>
       </>}
