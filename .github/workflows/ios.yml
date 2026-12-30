@@ -16,10 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Con iOS 26, el controlador gráfico de estos Mac virtuales se cae al dibujar el mapa: ahí se prueba todo lo demás.
+        # El controlador gráfico de los Mac virtuales con procesador Apple se cae al dibujar el mapa, con iOS 26 y con iOS 18:
+        # ahí se prueba todo lo demás. El mapa se intenta en un Mac Intel, que no usa ese controlador.
         include:
           - { mac: macos-26, equipo: iPhone 17, ios: "26", mapa: "no" }
-          - { mac: macos-15, equipo: iPhone 16, ios: "18", mapa: "si" }
+          - { mac: macos-15-intel, equipo: iPhone 16, ios: "18", mapa: "si" }
     steps:
       - uses: actions/checkout@v4
       - name: Compila la app y las pruebas
