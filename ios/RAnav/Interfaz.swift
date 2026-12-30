@@ -16,9 +16,6 @@ final class Interfaz: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        #if SONDA
-        Sonda.una.partir()
-        #endif
         view.backgroundColor = UIColor(named: "Fondo")
         limpiar()
 

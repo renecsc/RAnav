@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 R=/tmp/ranav-ios; rm -rf $R; mkdir -p $R; [ ! -d /tmp/dd ] || ln -s /tmp/dd $R/dd
 cp Pruebas/sin_bloques.js $R/guion.js # lo lee la app si se compiló con MAC_VIRTUAL
 : > $R/entregadas.txt # ahí anota la app cada posición que iOS le entrega
-# IOS=18 elige la versión de iOS; si no, la más nueva.
+# IOS=18 elige la versión de iOS; si no, la más nueva. GPS=no omite la grabación.
 RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;print([r for r in json.load(sys.stdin)["runtimes"] if r["platform"]=="iOS" and r["isAvailable"] and r["version"].startswith(sys.argv[1])][-1]["identifier"])' "${IOS:-}")
 D=$(xcrun simctl create RAnav "$1" "$RT")
 echo "$1 con $RT"
@@ -50,7 +50,10 @@ archivos() {
 # Una falla no detiene las demás: cada corrida en un Mac prestado muestra todo lo que encuentre.
 revisa() { "$@" || { echo "✗ revisión: $2 $3"; fallas=$((fallas + 1)); }; }
 A=""
-if prueba test1Grabacion; then
+if [ "${GPS:-si}" = no ]; then
+  echo "— sin comprobar en este simulador: la grabación del recorrido"
+  prueba test1Basica || true
+elif prueba test1Grabacion; then
   A=$(archivos)
   revisa python3 -I revisar.py recorrido "$A"/op-iphone-*.ranav $R/enviadas.json
 fi

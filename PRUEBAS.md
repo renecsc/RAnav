@@ -10,7 +10,8 @@
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | App de Android, en Android 14 y 16 emulados | 16 de 16 corridas |
-| App de iPhone, en simuladores | **En curso**: compila para teléfonos reales, abre y pide la ubicación; lo demás todavía no pasa |
+| App de iPhone, iPhone 17 simulado con iOS 26 | @IOS26@ |
+| App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | @IOS18@ |
 
 Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
 

@@ -41,14 +41,13 @@ final class Pruebas: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: .init(latitude: lat, longitude: lon), altitude: 1200, horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: .now))
     }
     /// Camina hacia el norte: 20 m cada segundo y medio, o más si iOS tarda en entregar la posición a la app.
-    private func camina(_ n: Int, confirma: Bool = true) {
+    private func camina(_ n: Int) {
         for _ in 0..<n {
             let p = [-36.02 + Double(enviadas.count) * 0.00018, -71.2]
             let t = Date.now
             ubica(p[0], p[1])
             enviadas.append(p)
             Thread.sleep(forTimeInterval: 1.5)
-            guard confirma else { continue }
             let marca = String(format: "%.7f ", p[0])
             while !entregadas().contains(marca) {
                 XCTAssertLessThan(Date.now.timeIntervalSince(t), 30, "iOS no entregó a la app la posición \(enviadas.count - 1)")
@@ -74,7 +73,7 @@ final class Pruebas: XCTestCase {
         XCTAssertTrue(b.waitForNonExistence(timeout: 20), "el selector no se cerró")
     }
 
-    func test1Grabacion() throws {
+    private func abreYCrea() {
         ubica(-36.02, -71.2)
         app.launch()
         // El permiso verdadero, que la app pide al abrir: «Permitir al usar la app» es la segunda opción.
@@ -88,7 +87,16 @@ final class Pruebas: XCTestCase {
         espera(dice("6011594"), 30, "la posición del GPS") // norte UTM de 36,02° S y 71,2° O, según PROJ
         foto("mapa")
         paso("abre sin red propia, pide el permiso de iOS y muestra la posición")
+    }
 
+    /// Reemplaza a la siguiente donde el simulador no simula una caminata.
+    func test1Basica() {
+        abreYCrea()
+        guardaYComparte()
+    }
+
+    func test1Grabacion() throws {
+        abreYCrea()
         toca(boton("Grabar"))
         espera(dice("puedes apagar la pantalla"))
         camina(5)
@@ -96,7 +104,7 @@ final class Pruebas: XCTestCase {
         camina(50) // 75 s: más que la pausa de 60 s que cortaría el tramo
         bloqueo()
         app.activate()
-        espera(dice("1,0"), 20, "la distancia de lo grabado con la pantalla apagada")
+        espera(dice("1,08 km"), 20, "la distancia de lo grabado con la pantalla apagada")
         foto("tras-bloqueo")
         paso("75 s con el teléfono bloqueado")
 
@@ -121,6 +129,10 @@ final class Pruebas: XCTestCase {
         paso("tras un cierre se retoma, y el recorrido queda guardado")
 
         toca(boton("Cerrar"))
+        guardaYComparte()
+    }
+
+    private func guardaYComparte() {
         toca(boton("Más"))
         fila("Exportar e importar")
         escribe(web.textFields.firstMatch, "Ana\n")
@@ -134,20 +146,6 @@ final class Pruebas: XCTestCase {
         foto("compartir")
         paso("abre la hoja de iOS para compartir (AirDrop, mensajes, correo)")
     }
-
-    #if SONDA
-    func testSonda() {
-        ubica(-36.02, -71.2)
-        abreApp()
-        camina(8, confirma: false)
-        escribe(web.textFields.firstMatch, "Op Sonda")
-        toca(boton("Crear operación"))
-        toca(boton("Grabar"))
-        espera(dice("puedes apagar la pantalla"))
-        camina(8, confirma: false)
-        print("SONDA pantalla: \(dice("6011").label) · \(dice("6012").exists)")
-    }
-    #endif
 
     /// Entre la prueba anterior y esta, probar.sh dejó en Archivos una operación hecha por otro programa.
     func test2Archivo() {
@@ -203,6 +201,10 @@ final class Pruebas: XCTestCase {
         XCTAssertFalse(dice("Incompleta").exists)
         foto("zona")
         paso("descarga la zona completa")
+        // Igual que en la foto sin red: con la app recién abierta.
+        abreApp()
+        toca(boton("Más"))
+        fila("Mapas sin señal")
         verZona("con-red")
     }
     func test4SinRed() {
@@ -216,7 +218,7 @@ final class Pruebas: XCTestCase {
     }
     private func verZona(_ n: String) {
         ubica(-36.02, -71.2) // con una posición reciente la tarjeta mide lo mismo en ambas fotos
-        web.buttons.matching(NSPredicate(format: "label CONTAINS 'MB ·'")).firstMatch.tap()
+        toca(web.buttons.matching(NSPredicate(format: "label CONTAINS 'MB ·'")).firstMatch, "la zona guardada")
         Thread.sleep(forTimeInterval: 12)
         foto(n)
         // Al acercarse aparecen curvas y leyendas más detalladas, también desde lo guardado.
