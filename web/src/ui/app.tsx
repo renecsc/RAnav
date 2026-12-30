@@ -69,6 +69,7 @@ export function App() {
         else toast(d.error ?? 'No se pudo guardar el archivo', 'error');
       });
     }
+    addEventListener('ranav-falla', (e) => toast((e as CustomEvent<{ texto: string }>).detail.texto, 'error'));
     addEventListener('ranav-archivo', received);
     void received();
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.

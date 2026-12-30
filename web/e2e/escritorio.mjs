@@ -46,7 +46,7 @@ async function open(who, args = []) {
   const driver = run('WebKitWebDriver', ['--port=4497'], who.env);
   await until('WebKitWebDriver responde', () => fetch(`${DRIVER}/status`).then((r) => r.ok));
   const call = async (method, path, body) => {
-    const r = await fetch(DRIVER + path, { method, body: body && JSON.stringify(body) });
+    const r = await fetch(DRIVER + path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
     const { value } = await r.json();
     if (!r.ok) throw new Error(`${value.error}: ${value.message}`);
     return value;

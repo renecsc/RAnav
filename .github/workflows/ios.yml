@@ -1,0 +1,45 @@
+name: iPhone
+on:
+  push:
+    paths: ["ios/**", "docs/**", "web/e2e/operacion_ajena.py", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  simulador:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        equipo: [iPhone 17, iPhone 17e]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compila la app y las pruebas
+        working-directory: ios
+        run: |
+          xcodebuild build-for-testing -project RAnav.xcodeproj -scheme RAnav -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=YES > /tmp/compila.log 2>&1 \
+            || { grep -E "error|warning: " /tmp/compila.log | sort -u | head -40; tail -15 /tmp/compila.log; exit 1; }
+          grep -E "warning: " /tmp/compila.log | sort -u | head -20 || true
+      - run: ios/probar.sh "${{ matrix.equipo }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "capturas-${{ matrix.equipo }}", path: /tmp/ranav-ios/*.png, if-no-files-found: ignore }
+  # App para iPhone reales, sin firma: la firma quien la instala, con su cuenta de Apple.
+  instalable:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: ios
+        run: |
+          xcodebuild build -project RAnav.xcodeproj -scheme RAnav -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO > /tmp/compila.log 2>&1 \
+            || { grep -E "error" /tmp/compila.log | sort -u | head -40; exit 1; }
+          mkdir -p /tmp/ipa/Payload && cp -R /tmp/dd/Build/Products/Release-iphoneos/RAnav.app /tmp/ipa/Payload/
+          test -f /tmp/ipa/Payload/RAnav.app/www/index.html
+          cd /tmp/ipa && zip -qry RAnav.ipa Payload && ls -la RAnav.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: RAnav-iphone-sin-firma, path: /tmp/ipa/RAnav.ipa }

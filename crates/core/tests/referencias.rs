@@ -382,10 +382,10 @@ fn contenido_exacto_de_las_exportaciones() {
         ent("0a-f1", json!({"kind":"photo","name":"Huella","pos":{"lat":-35.95,"lon":-71.35},"notes":"Bota 42","created_at":t})),
     ];
     let gpx = export::gpx(&ents).unwrap();
-    for x in ["<metadata><name>Op Uno</name></metadata>", "<sym>Pin, Yellow</sym>", "<type>Indicio</type>", "<time>2026-12-26T00:05:00Z</time>", "POD teórica: 63%", "Equipo: Alfa", "\nMatorral denso</desc>", "<wpt lat=\"-35.9500000\" lon=\"-71.3500000\"><time>2026-12-26T00:00:00Z</time><name>Huella</name><desc>Bota 42</desc>"] {
+    for x in ["<metadata><name>Op Uno</name></metadata>", "<sym>Pin, Yellow</sym>", "<type>Indicio</type>", "<time>2026-12-26T00:05:00Z</time>", "POD teórica: 63%", "Equipo: Alfa", "\nMatorral denso</desc>", "<wpt lat=\"-35.95000000\" lon=\"-71.35000000\"><time>2026-12-26T00:00:00Z</time><name>Huella</name><desc>Bota 42</desc>"] {
         assert!(gpx.contains(x), "falta {x}\n{gpx}");
     }
-    assert!(gpx.contains("<wpt lat=\"-35.9000000\" lon=\"-71.3000000\"><time>2026-12-26T00:00:00Z</time>"));
+    assert!(gpx.contains("<wpt lat=\"-35.90000000\" lon=\"-71.30000000\"><time>2026-12-26T00:00:00Z</time>"));
     // La hora de cada punto sobrevive a la vuelta.
     let back = import::import("a.gpx", gpx.as_bytes(), 0).unwrap();
     let Some(Payload::Track { segments, .. }) = back.iter().find(|x| x.name() == "Eq 1") else { panic!() };
@@ -394,7 +394,7 @@ fn contenido_exacto_de_las_exportaciones() {
     assert_eq!((*created_at, pos.t), (t, None));
 
     let kml = export::kml(&ents).unwrap();
-    assert!(kml.contains("<Folder><name>Recorridos</name>") && kml.contains("-71.3000000,-35.9000000,900.0 -71.3100000,-35.9000000,900.0"));
+    assert!(kml.contains("<Folder><name>Recorridos</name>") && kml.contains("-71.30000000,-35.90000000,900.0 -71.31000000,-35.90000000,900.0"));
 
     // Con 50% de avance: 3 pasadas de 2; la primera hecha, la segunda partida.
     let part = |name: &str| {

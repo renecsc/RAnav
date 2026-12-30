@@ -61,7 +61,12 @@ export async function loadLocal() {
   ents.value = new Map((await db.allEntities()).map((e) => [e.id, e]));
 }
 
-export async function merge(list: Entity[]) {
+/** Un archivo hecho por otro programa puede no declarar el estado ni el avance. */
+const complete = (e: Entity): Entity => ((e.data.kind === 'search' || e.data.kind === 'area') && !e.data.status
+  ? { ...e, data: { ...e.data, status: 'planificada', ...(e.data.kind === 'search' ? { progress: e.data.progress ?? 0 } : {}) } as Payload } : e);
+
+export async function merge(raw: Entity[]) {
+  const list = raw.map(complete);
   const m = new Map(ents.value);
   for (const e of list) m.set(e.id, e);
   ents.value = m;

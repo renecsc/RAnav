@@ -6,7 +6,7 @@ import {
 } from '../state';
 import { checkUpdate, installUpdate, megas, update, updateError, updateProgress, updateStep } from '../actualizar';
 import { canEdit, ownerTag, roster, writesAll } from '../equipo';
-import { nativo } from '../nativo';
+import { IOS, nativo } from '../nativo';
 import { recording } from '../sensors';
 import { SOLO } from '../site';
 import { fontOf, themeOf } from '../temas';
@@ -188,7 +188,7 @@ function AppVersion() {
         {recording.value && <p class="nota">Detén la grabación antes de actualizar: instalar cierra la app.</p>}
         <button type="button" class="acento" disabled={!!recording.value} onClick={installUpdate}>Actualizar a la {v.nombre}</button>
         <p class="nota">Tus operaciones, fotos y mapas se conservan.</p>
-      </> : <button type="button" disabled={step === 'buscando'} onClick={() => checkUpdate()}>{step === 'buscando' ? 'Buscando…' : 'Buscar actualizaciones'}</button>}
+      </> : !IOS && <button type="button" disabled={step === 'buscando'} onClick={() => checkUpdate()}>{step === 'buscando' ? 'Buscando…' : 'Buscar actualizaciones'}</button>}
     {updateError.value && step === 'error' && <p class="error" role="alert">{updateError.value}</p>}
   </>;
 }
@@ -202,7 +202,7 @@ export const Settings = () => {
       <Choice label="Orientación del mapa" value={s.orient} options={[['rumbo', 'Gira con mi rumbo'], ['libre', 'Libre'], ['norte', 'Norte fijo arriba']]} onChange={setOrient} />
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
       {!session.value && <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />}
-      {nativo && <><AppVersion /><Background /></>}
+      {nativo && <><AppVersion />{!IOS && <Background />}</>}
       <Row icon="equipo" title="Equipo y servidor" sub={syncText()} onClick={open({ t: 'team' })} />
     </Sheet>
   );

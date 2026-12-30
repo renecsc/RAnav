@@ -122,7 +122,7 @@ fn closed(ring: &[Pos]) -> impl Iterator<Item = &Pos> {
 // ---------- GPX ----------
 
 fn gpx_pt(o: &mut String, tag: &str, p: &Pos, extra: &str) {
-    let _ = write!(o, "<{tag} lat=\"{:.7}\" lon=\"{:.7}\">", p.lat, p.lon);
+    let _ = write!(o, "<{tag} lat=\"{:.8}\" lon=\"{:.8}\">", p.lat, p.lon);
     if let Some(e) = p.ele {
         let _ = write!(o, "<ele>{e:.1}</ele>");
     }
@@ -190,8 +190,8 @@ pub fn gpx(ents: &[Entity]) -> Result<String> {
 
 fn kml_coords<'a>(pts: impl Iterator<Item = &'a Pos>) -> String {
     pts.map(|p| match p.ele {
-        Some(e) => format!("{:.7},{:.7},{e:.1}", p.lon, p.lat),
-        None => format!("{:.7},{:.7}", p.lon, p.lat),
+        Some(e) => format!("{:.8},{:.8},{e:.1}", p.lon, p.lat),
+        None => format!("{:.8},{:.8}", p.lon, p.lat),
     })
     .collect::<Vec<_>>()
     .join(" ")

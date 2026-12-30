@@ -47,7 +47,7 @@ export function installUpdate() {
   updateError.value = '';
   updateProgress.value = 0;
   updateStep.value = 'bajando'; // responde al toque aunque haya una revisión en curso
-  nativo.actualizar();
+  nativo.actualizar?.();
 }
 
 export function startUpdates() {
