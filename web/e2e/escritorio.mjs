@@ -54,7 +54,7 @@ async function open(who, args = []) {
   const { sessionId } = await call('POST', '/session', { capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: VENTANA, args } } } });
   const s = `/session/${sessionId}`;
   const js = (script, ...a) => call('POST', `${s}/execute/sync`, { script, args: a });
-  const find = (css, text) => js(`return [...document.querySelectorAll(arguments[0])].find((e) => e.offsetParent && (arguments[1] === null || e.textContent.trim() === arguments[1] || e.getAttribute('aria-label') === arguments[1])) ?? null`, css, text ?? null);
+  const find = (css, text) => js(`return [...document.querySelectorAll(arguments[0])].find((e) => e.offsetParent && !e.disabled && (arguments[1] === null || e.textContent.trim() === arguments[1] || e.getAttribute('aria-label') === arguments[1])) ?? null`, css, text ?? null);
   const click = async (css, text) => { const e = await until(`aparece ${text ?? css}`, () => find(css, text)); await call('POST', `${s}/element/${Object.values(e)[0]}/click`, {}); };
   const type = async (css, text) => { const e = await until(`aparece ${css}`, () => find(css)); await call('POST', `${s}/element/${Object.values(e)[0]}/value`, { text }); };
   return {
@@ -74,11 +74,12 @@ const saved = async (key) => {
   return (await post('/api/sync', { cursor: 0, changes: [] }, token)).changes;
 };
 
+let w;
 try {
   const ana = person('ana');
   let api = !real && await healthy();
   assert.ok(!api, 'el puerto de la prueba está ocupado');
-  let w = await open(ana);
+  w = await open(ana);
   if (!real) {
     await w.sees('El servidor de RAnav está apagado');
     await w.shot('70-apagado');
@@ -116,12 +117,16 @@ try {
 
   // Doble clic en un archivo con la ventana ya abierta: no abre otra, se lo pasa a la primera.
   const file = join(ana.home, 'Descargas', files[0]);
-  const second = run(VENTANA, [file], ana.env);
-  const code = await Promise.race([new Promise((ok) => second.on('exit', ok)), pause(8000)]);
-  assert.equal(code, 0, 'la segunda ventana debía cerrarse sola');
+  const again = (args) => Promise.race([new Promise((ok) => run(VENTANA, args, ana.env).on('exit', (code, signal) => ok(signal ?? code))), pause(8000).then(() => 'sigue abierta')]);
+  assert.equal(await again([file]), 0, 'la segunda ventana debía cerrarse sola');
   await w.sees('Juntar operación');
   await w.sees('Ya los tenías');
   console.log('✓ una sola ventana: el archivo abierto con doble clic llega a la que ya estaba');
+  // Una vez, al salir tan pronto, la segunda se cayó: se repite muchas veces.
+  const ends = [];
+  for (let i = 0; i < 30; i++) ends.push(await again([]));
+  assert.deepEqual(ends.filter((e) => e !== 0), [], 'alguna segunda ventana no terminó bien');
+  console.log('✓ 30 aperturas repetidas, y todas terminan bien');
   await w.close();
 
   // Otro computador, vacío: el doble clic abre la app con el archivo y todo llega a su servidor.
@@ -152,6 +157,8 @@ try {
   }
 } catch (e) {
   console.error(`✗ ${e.stack}`);
+  await w?.shot('fallo-escritorio').catch(() => {});
+  console.error('  pantalla:', await w?.js(`return document.body.innerText.replace(/\\s+/g, ' ').slice(-700)`).catch(() => 'sin respuesta'));
   process.exitCode = 1;
 } finally {
   for (const k of kids) k.kill();

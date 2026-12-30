@@ -63,14 +63,20 @@ fn as_root(order: &str) -> Option<String> {
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
+fn socket() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR").map_or_else(data_dir, PathBuf::from).join("ranav-escritorio.sock")
+}
+
 /// Una sola ventana por persona: dos a la vez estropearían los datos guardados. La segunda le pasa sus archivos.
-fn single(files: &[PathBuf], bus: Bus) -> bool {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(|| data_dir(), PathBuf::from);
-    let path = dir.join("ranav-escritorio.sock");
-    if let Ok(mut s) = UnixStream::connect(&path) {
-        let list: Vec<_> = files.iter().map(|f| f.to_string_lossy()).collect();
-        return s.write_all(json!(list).to_string().as_bytes()).is_err();
-    }
+/// Se llama antes de iniciar GTK: salir con sus hilos recién partidos puede terminar en una caída.
+fn hand_over(files: &[PathBuf]) -> bool {
+    let list: Vec<_> = files.iter().map(|f| f.to_string_lossy()).collect();
+    UnixStream::connect(socket()).is_ok_and(|mut s| s.write_all(json!(list).to_string().as_bytes()).is_ok())
+}
+
+/// Atiende a las ventanas que se abran después.
+fn listen(bus: Bus) {
+    let path = socket();
     let _ = std::fs::remove_file(&path);
     if let Ok(l) = UnixListener::bind(&path) {
         thread::spawn(move || {
@@ -83,7 +89,6 @@ fn single(files: &[PathBuf], bus: Bus) -> bool {
             }
         });
     }
-    true
 }
 
 fn data_dir() -> PathBuf {
@@ -120,11 +125,12 @@ fn main() -> anyhow::Result<()> {
     glib::set_prgname(Some("ranav"));
     glib::set_application_name("RAnav");
     let files: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).filter_map(|p| p.canonicalize().ok()).collect();
-    let el = EventLoopBuilder::<Msg>::with_user_event().build();
-    let bus = el.create_proxy();
-    if !single(&files, bus.clone()) {
+    if hand_over(&files) {
         return Ok(());
     }
+    let el = EventLoopBuilder::<Msg>::with_user_event().build();
+    let bus = el.create_proxy();
+    listen(bus.clone());
 
     let url = base();
     let window = WindowBuilder::new().with_title("RAnav").with_inner_size(LogicalSize::new(1280.0, 800.0)).with_min_inner_size(LogicalSize::new(400.0, 500.0)).build(&el)?;

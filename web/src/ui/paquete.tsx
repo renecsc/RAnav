@@ -106,9 +106,10 @@ export function Receive({ files }: { files: File[] }) {
       out.push(`${i.name}: ${[many(r.added, 'elemento nuevo', 'elementos nuevos'), r.updated && many(r.updated, 'actualizado', 'actualizados'), photos && many(photos, 'foto', 'fotos')].filter(Boolean).join(', ')}.${broken ? ` ${many(broken, 'foto llegó dañada', 'fotos llegaron dañadas')}: pídelas otra vez.` : ''}`);
     } catch (e) { out.push(`${i.name}: ${msg(e)}`); }
     schedule(200);
-    fit(seen.flatMap((r) => r.list).filter((e) => !e.deleted).flatMap((e) => pointsOf(e.data)));
+    // Ya está guardado: que el mapa no alcance a encuadrarlo no puede dejar la hoja en «Juntando…».
     setBusy(false);
     setDone(out);
+    fit(seen.flatMap((r) => r.list).filter((e) => !e.deleted).flatMap((e) => pointsOf(e.data)));
   };
 
   if (!items) return <Sheet title="Juntar operación"><p class="nota">Revisando {files.length === 1 ? files[0].name : `${files.length} archivos`}…</p></Sheet>;

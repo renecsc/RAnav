@@ -1603,9 +1603,13 @@ try {
   await c.close();
 
   const queue = Object.entries(scenarios).filter(([n]) => !process.argv[2] || process.argv.slice(2).includes(n));
+  // «cordadas» cambia por un rato los permisos de un rol, y son los mismos del servidor donde «sin_red» comprueba qué ve cada uno: van por turnos.
+  let turn = Promise.resolve();
+  const inTurn = (run) => (log) => { const mine = turn.then(() => run(log)); turn = mine.catch(() => {}); return mine; };
   const worker = async () => {
     for (let job; (job = queue.shift());) {
-      const [name, run] = job;
+      const name = job[0];
+      const run = ['cordadas', 'sin_red'].includes(name) ? inTurn(job[1]) : job[1];
       const log = { pages: [], problems: [] };
       const t = Date.now();
       try {
