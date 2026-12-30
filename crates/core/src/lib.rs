@@ -15,6 +15,7 @@ pub mod grid;
 pub mod import;
 pub mod model;
 pub mod navigation;
+pub mod paquete;
 pub mod patterns;
 pub mod photo;
 pub mod sky;

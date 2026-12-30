@@ -13,8 +13,16 @@ class Puente(private val a: MainActivity) {
     @JavascriptInterface fun puntos(id: String, desde: Int): String = Registro.leer(a, id, desde, 2000)
     @JavascriptInterface fun olvidar(id: String) = Registro.olvidar(a, id)
 
-    @JavascriptInterface fun guardar(nombre: String, tipo: String, base64: String) = a.archivo(nombre, tipo, Base64.decode(base64, 0), false)
-    @JavascriptInterface fun compartir(nombre: String, tipo: String, base64: String) = a.archivo(nombre, tipo, Base64.decode(base64, 0), true)
+    @JavascriptInterface fun guardar(nombre: String, tipo: String, base64: String) = entregar(nombre, tipo, base64, false)
+    @JavascriptInterface fun compartir(nombre: String, tipo: String, base64: String) = entregar(nombre, tipo, base64, true)
+    /** Un archivo grande llega por trozos, y después `guardar` o `compartir` sin contenido. */
+    @JavascriptInterface fun parte(base64: String, primera: Boolean) = a.parte(Base64.decode(base64, 0), primera)
+    private fun entregar(nombre: String, tipo: String, base64: String, compartir: Boolean) {
+        if (base64.isNotEmpty()) a.parte(Base64.decode(base64, 0), true)
+        a.archivo(nombre, tipo, compartir)
+    }
+    /** Archivos con que se abrió la app; se entregan una sola vez. */
+    @JavascriptInterface fun recibidos(): String = a.recibidos()
     @JavascriptInterface fun compartirTexto(texto: String) = a.runOnUiThread { a.compartirTexto(texto) }
 
     @JavascriptInterface fun pantalla(encendida: Boolean) = a.runOnUiThread { a.pantalla(encendida) }

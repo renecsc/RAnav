@@ -2,7 +2,7 @@
 
 use crate::equipo::{self, Access, Scope, ALL, COMMAND};
 use anyhow::Result;
-use ranav_core::model::{Entity, Payload};
+use ranav_core::{model::{Entity, Payload}, paquete};
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use serde::Serialize;
 use serde_json::Value;
@@ -109,7 +109,7 @@ fn is_uuid(s: &str) -> bool {
 ///
 /// Gana la edición más reciente; la versión que pierde queda en `history`.
 /// Un cambio inválido se rechaza solo, sin trabar el resto de la cola.
-pub fn sync(c: &mut Connection, a: &Access, client_server: Option<&str>, client_scope: Option<&str>, cursor: i64, changes: Vec<Value>, now: i64) -> Result<SyncResult> {
+pub fn sync(c: &mut Connection, a: &Access, team_hash: &str, client_server: Option<&str>, client_scope: Option<&str>, cursor: i64, changes: Vec<Value>, now: i64) -> Result<SyncResult> {
     let sid = server_id(c)?;
     // El cursor solo significa algo en la base que lo emitió.
     let scope = a.scope();
@@ -120,7 +120,7 @@ pub fn sync(c: &mut Connection, a: &Access, client_server: Option<&str>, client_
     let (mut rejected, mut stale) = (vec![], vec![]);
     for v in changes {
         let id = v["id"].as_str().unwrap_or("").to_string();
-        match apply(&tx, a, v, now)? {
+        match apply(&tx, a, team_hash, v, now)? {
             Applied::Ok => {}
             Applied::Stale => stale.push(id),
             Applied::Invalid(error) => rejected.push(Rejected { id, error }),
@@ -151,8 +151,14 @@ pub fn sync(c: &mut Connection, a: &Access, client_server: Option<&str>, client_
         // El teléfono envió una versión vieja: recibe la vigente aunque su cursor ya pasó.
         let mut one = tx.prepare(&format!("SELECT {COLS} FROM entities WHERE id = ?1"))?;
         for id in stale {
-            if !out.changes.iter().any(|v| v["id"] == id.as_str()) {
-                out.changes.push(one.query_row([&id], |r| to_json(r, a))?.0);
+            if out.changes.iter().any(|v| v["id"] == id.as_str()) {
+                continue;
+            }
+            // Quien entrega fichas de otra persona puede no tener permiso para leer la vigente.
+            match one.query_row([&id], |r| Ok(if readable(r, a)? { Some(to_json(r, a)?.0) } else { None }))? {
+                Some(v) => out.changes.push(v),
+                None if !out.gone.contains(&id) => out.gone.push(id),
+                None => {}
             }
         }
     }
@@ -166,8 +172,25 @@ enum Applied {
     Invalid(String),
 }
 
-fn apply(tx: &Transaction, a: &Access, v: Value, now: i64) -> Result<Applied> {
-    let user = a.signature();
+fn apply(tx: &Transaction, sender: &Access, team_hash: &str, v: Value, now: i64) -> Result<Applied> {
+    let foreign = v["ajeno"] == true;
+    let (v, sobre) = match paquete::open(v) {
+        Ok(x) => x,
+        Err(e) => return Ok(Applied::Invalid(e.to_string())),
+    };
+    let by: String = v["updated_by"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(130).collect();
+    // Una ficha firmada vale por su autor: rigen sus permisos, la entregue quien la entregue.
+    let author = match &sobre {
+        Some(s) => equipo::author(tx, s, &by, team_hash)?,
+        None => None,
+    };
+    let user = match &author {
+        Some(a) => a.signature(),
+        // Sin firma válida responde quien la trae, y queda dicho.
+        None if (sobre.is_some() || foreign) && by != sender.signature() => format!("{} (entregó {})", if by.is_empty() { "Sin nombre" } else { &by }, sender.signature()),
+        None => sender.signature(),
+    };
+    let a = author.as_ref().unwrap_or(sender);
     let asked = v["cordada"].as_str().map(str::to_string);
     let e: Entity = match serde_json::from_value(v) {
         Ok(e) => e,
@@ -217,7 +240,8 @@ fn apply(tx: &Transaction, a: &Access, v: Value, now: i64) -> Result<Applied> {
         if pdata == data && pdel == e.deleted && pcordada == cordada {
             return Ok(if updated_at >= pat { Applied::Ok } else { Applied::Stale });
         }
-        if updated_at < pat {
+        // A igual hora queda la que llegó primero: una copia recortada no pisa a la original.
+        if updated_at <= pat {
             tx.execute(
                 "INSERT INTO history VALUES (?1,?2,?3,?4,?5,?6,?7,0,0,?8)",
                 params![e.id, e.op_id, kind, data, updated_at, user, e.deleted, cordada],
@@ -234,7 +258,7 @@ fn apply(tx: &Transaction, a: &Access, v: Value, now: i64) -> Result<Applied> {
     }
     tx.execute(
         "INSERT INTO entities VALUES (?1,?2,?3,?4,?5,?6,?7,(SELECT COALESCE(MAX(rev),0)+1 FROM entities),?8)
-         ON CONFLICT(id) DO UPDATE SET op_id=excluded.op_id, data=excluded.data, updated_at=excluded.updated_at,
+         ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at,
            updated_by=excluded.updated_by, deleted=excluded.deleted, rev=excluded.rev, cordada=excluded.cordada",
         params![e.id, e.op_id, kind, data, updated_at, user, e.deleted, cordada],
     )?;
@@ -276,7 +300,7 @@ pub fn session_access(c: &Connection, token_hash: &str, team_hash: &str) -> Resu
         c.query_row("SELECT name, key_hash, person FROM sessions WHERE token_hash = ?1", [token_hash], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
     Ok(match s {
         Some((_, key, Some(p))) => equipo::session(c, &p, &key)?,
-        Some((name, key, None)) if key == team_hash => Some(Access::owner(name)),
+        Some((name, key, None)) if key == team_hash => Some(Access::owner(c, name, team_hash)?),
         _ => None,
     })
 }

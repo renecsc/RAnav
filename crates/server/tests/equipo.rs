@@ -292,3 +292,102 @@ async fn otro_sitio_puede_conectarse_solo_con_su_token() {
     };
     assert_eq!((login(true).await, login(false).await), ((false, true), (true, false)));
 }
+
+/// Lo que hace el teléfono al preparar un archivo: guarda la ficha en un sobre firmado con su llave.
+fn seal(me: &Value, e: &Value) -> Value {
+    let text = e.to_string();
+    let firma = ranav_core::paquete::sign(me["sign"].as_str().unwrap(), &text);
+    json!({"id": e["id"], "updated_by": format!("{} {}", me["code"].as_str().unwrap(), me["name"].as_str().unwrap()).trim(), "sobre": {"de": me["id"], "texto": text, "firma": firma}})
+}
+
+#[tokio::test]
+async fn lo_entregado_en_archivos_vale_por_su_autor() {
+    let b = Bench::new().await;
+    let (n, s) = (b.cordada().await, b.cordada().await);
+    let (rosa, _, rosa_key) = b.person("Rosa", "rescatista", Some(&n)).await;
+    let (raul, raul_p, _) = b.person("Raúl", "rescatista", Some(&s)).await;
+    let mut yo = vec![];
+    for t in [&rosa, &raul, &b.admin] {
+        yo.push(serde_json::from_slice::<Value>(&b.raw("GET", "/api/yo", t, "").await.1).unwrap());
+    }
+    let [rosa_me, raul_me, admin_me] = yo.try_into().unwrap();
+    let llaves = [&rosa_me["sign"], &raul_me["sign"], &admin_me["sign"]];
+    assert!(llaves.iter().all(|k| k.as_str().unwrap().len() == 64) && llaves[0] != llaves[1] && llaves[1] != llaves[2]);
+
+    let o = id();
+    b.sync(&b.admin, None, json!([op(&o)])).await;
+    let ficha = |name: &str, cordada: &str| json!({"id": id(), "op_id": o, "updated_at": 10, "deleted": false, "cordada": cordada, "data": {"kind": "waypoint", "name": name, "pos": {"lat": -36.0, "lon": -71.2}, "created_at": 1}});
+
+    // El puesto junta lo de ambos: conserva autoría y cordada, y aplica los permisos de cada autor.
+    let (huella, ajena, mando) = (ficha("Huella", &n), ficha("De la otra", &s), ficha("Del mando", ""));
+    let r = b.sync(&b.admin, None, json!([seal(&rosa_me, &huella), seal(&rosa_me, &ajena), seal(&rosa_me, &mando), seal(&raul_me, &ficha("Bota", &s))])).await;
+    let rechazos: Vec<_> = r["rejected"].as_array().unwrap().iter().map(|x| (&x["id"], x["error"].as_str().unwrap())).collect();
+    assert_eq!(rechazos, [(&ajena["id"], "Solo puedes escribir en lo de tu cordada")]);
+    let by = |r: &Value, name: &str| r["changes"].as_array().unwrap().iter().find(|e| e["data"]["name"] == name).map(|e| (e["updated_by"].as_str().unwrap().to_string(), e["cordada"].clone()));
+    assert_eq!(by(&r, "Huella"), Some(("C1-R1 Rosa".into(), json!(n))));
+    assert_eq!(by(&r, "Del mando").unwrap().1, json!(n), "lo que crea un rescatista es siempre de su cordada");
+    assert_eq!(by(&r, "Bota"), Some(("C2-R1 Raúl".into(), json!(s))));
+
+    // Repetir el mismo archivo no cambia nada.
+    let again = b.sync(&b.admin, Some(&r), json!([seal(&rosa_me, &huella)])).await;
+    assert_eq!((again["changes"].as_array().unwrap().len(), again["rejected"].as_array().unwrap().len()), (0, 0));
+
+    // Alterada en el camino, deja de valer por Rosa: responde quien la trae.
+    let mut falsa = seal(&rosa_me, &ficha("Alterada", &n));
+    falsa["sobre"]["texto"] = falsa["sobre"]["texto"].as_str().unwrap().replace("Alterada", "Cambiada").into();
+    let r = b.sync(&b.admin, None, json!([falsa.clone()])).await;
+    assert_eq!(by(&r, "Cambiada").unwrap().0, "C1-R1 Rosa (entregó Oficina)");
+    falsa["id"] = id().into();
+    assert_eq!(b.sync(&b.admin, None, json!([falsa])).await["rejected"][0]["error"], "El sobre no corresponde a la ficha");
+
+    // Raúl transporta algo de Rosa: llega a nombre de ella y él no ve lo que no le toca.
+    let camino = ficha("Por el camino", &n);
+    let r = b.sync(&raul, None, json!([seal(&rosa_me, &camino)])).await;
+    assert_eq!((r["rejected"].as_array().unwrap().len(), by(&r, "Por el camino")), (0, None));
+    let mut vieja = camino.clone();
+    vieja["updated_at"] = 9.into();
+    vieja["data"]["name"] = "Versión anterior".into();
+    let r = b.sync(&raul, Some(&r), json!([seal(&rosa_me, &vieja)])).await;
+    assert!(by(&r, "Por el camino").is_none() && r["gone"] == json!([camino["id"]]), "{r}");
+    assert_eq!(by(&b.sync(&b.admin, None, json!([])).await, "Por el camino").unwrap().0, "C1-R1 Rosa");
+    // Sin firma, Raúl no puede escribir en la Norte aunque diga que es de Rosa.
+    let mut suelta = ficha("Sin firma", &n);
+    suelta["updated_by"] = "C1-R1 Rosa".into();
+    suelta["ajeno"] = true.into();
+    assert_eq!(b.sync(&raul, None, json!([suelta])).await["rejected"][0]["error"], "Solo puedes escribir en lo de tu cordada");
+
+    // Quien perdió el acceso ya no firma por sí mismo.
+    let mut fuera = raul_p.clone();
+    fuera["active"] = false.into();
+    b.post("/api/equipo/personas", &b.admin, fuera).await;
+    let r = b.sync(&b.admin, None, json!([seal(&raul_me, &ficha("Después", &s))])).await;
+    assert_eq!(by(&r, "Después").unwrap().0, "C2-R1 Raúl (entregó Oficina)");
+
+    // Clave nueva: el acceso preparado para el teléfono firma igual que la sesión, y la llave vieja no vale.
+    let (_, v) = b.post(&format!("/api/equipo/personas/{}/clave", rosa_me["id"].as_str().unwrap()), &b.admin, json!({})).await;
+    assert!(b.enter("C1-R1", &rosa_key).await.is_none());
+    let nueva = b.enter("C1-R1", v["key"].as_str().unwrap()).await.unwrap().1;
+    assert!(nueva["sign"] == v["me"]["sign"] && nueva["sign"] != rosa_me["sign"], "{v}");
+    let r = b.sync(&b.admin, None, json!([seal(&rosa_me, &ficha("Llave vieja", &n))])).await;
+    assert_eq!(by(&r, "Llave vieja").unwrap().0, "C1-R1 Rosa (entregó Oficina)");
+}
+
+#[tokio::test]
+async fn a_igual_hora_no_se_pisa_y_nada_cambia_de_operacion() {
+    let b = Bench::new().await;
+    let o = id();
+    let r = b.sync(&b.admin, None, json!([op(&o)])).await;
+    // Un archivo para una cordada lleva la operación sin las notas del mando.
+    let mut sin_notas = op(&o);
+    sin_notas["data"]["notes"] = "".into();
+    let r2 = b.sync(&b.admin, Some(&r), json!([sin_notas])).await;
+    assert_eq!(r2["changes"][0]["data"]["notes"], "antecedentes reservados");
+    let mut w = json!({"id": id(), "op_id": o, "updated_at": 10, "data": {"kind": "waypoint", "name": "P", "pos": {"lat": -36.0, "lon": -71.2}, "created_at": 1}});
+    b.sync(&b.admin, None, json!([w])).await;
+    w["op_id"] = id().into();
+    w["updated_at"] = 20.into();
+    w["data"]["name"] = "P2".into();
+    let all = b.sync(&b.admin, None, json!([w])).await;
+    let e = all["changes"].as_array().unwrap().iter().find(|e| e["id"] == w["id"]).unwrap().clone();
+    assert_eq!((&e["data"]["name"], &e["op_id"]), (&json!("P2"), &json!(o)));
+}

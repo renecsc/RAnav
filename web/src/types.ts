@@ -36,7 +36,10 @@ export interface Entity<P extends Payload = Payload> {
   dirty?: boolean; error?: string;
   /** Cordada dueña: su id, '*' para todas o '' para el mando. Falta si se creó sin servidor. */
   cordada?: string;
+  /** Llegó en un archivo y aún no está en el servidor: firmada por su autor, o sin firma y a nombre de otro. */
+  sobre?: Sobre; ajeno?: boolean;
 }
+export interface Sobre { de: string; texto: string; firma: string }
 
 export interface PatternLine { points: Pos[]; phase: number; searcher: number; done: boolean }
 export interface PatternGeometry {

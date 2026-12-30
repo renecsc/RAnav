@@ -1,6 +1,7 @@
 /** Altitud del terreno desde las teselas DEM, también sin señal si están guardadas. */
 import { decodeDem } from './core';
 import { tileAt } from './site';
+import { tileFetch } from './teselas';
 import type { Pos } from './types';
 
 const Z = 13;
@@ -10,7 +11,7 @@ function tile(z: number, x: number, y: number) {
   const k = `${z}/${x}/${y}`;
   let t = cache.get(k);
   if (!t) {
-    t = fetch(tileAt('dem', z, x, y)).then(async (r) => (r.ok ? decodeDem(new Uint8Array(await r.arrayBuffer())) : null)).catch(() => null);
+    t = tileFetch(tileAt('dem', z, x, y)).then(async (r) => (r.ok ? decodeDem(new Uint8Array(await r.arrayBuffer())) : null)).catch(() => null);
     cache.set(k, t);
     if (cache.size > 40) cache.delete(cache.keys().next().value!);
     // Un fallo de red no debe quedar recordado.

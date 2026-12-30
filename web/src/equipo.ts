@@ -9,6 +9,10 @@ export interface Me {
   name: string; code: string; role: Role | null; cordada: string | null; admin: boolean; read: Scope; write: Scope;
   /** Solo cuando la app no viene del servidor (Android o sitio de GitHub). */
   server?: string; token?: string;
+  /** Con qué firma lo que entrega en archivos. Faltan hasta sincronizar con un servidor 0.9.0. */
+  id?: string; sign?: string;
+  /** Solo en un teléfono preparado con un archivo que aún no llega al servidor. */
+  key?: string;
 }
 export interface Cordada { id: string; code: string; name: string; active: boolean }
 export interface Person { id: string; code: string; name: string; role: Role; cordada: string | null; admin: boolean; active: boolean }
@@ -43,7 +47,7 @@ export const canCreate = (k: Kind) => writesAll.value || (k !== 'operation' && s
 export function canEdit(e: Entity): boolean {
   const m = session.value;
   if (!m || m.write === 'todo') return true;
-  if (e.rev === 0) return true; // aún no sale de este teléfono
+  if (e.rev === 0 && !e.sobre && !e.ajeno) return true; // aún no sale de este teléfono
   return m.write === 'cordada' && e.data.kind !== 'operation' && !!m.cordada && e.cordada === m.cordada;
 }
 /** Cordada de lo que esta persona crea, si no dice otra cosa. */

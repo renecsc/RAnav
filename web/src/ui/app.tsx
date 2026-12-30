@@ -8,12 +8,14 @@ import { compassPoor, compassState, fix, freshFix, gpsError, heading, livePoints
 import {
   areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
 } from '../state';
+import { escritorio, onDesktopFiles } from '../escritorio';
 import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Weather, WeatherBar } from './clima';
 import { Detail, navigate } from './detail';
-import { ChartForm, ExportImport } from './io';
+import { ChartForm, ExportImport, openFiles } from './io';
+import { Receive } from './paquete';
 import { AreaPicker, DownloadChip, Offline } from './zonas';
 import { picking } from '../zonas';
 import { Appearance } from './apariencia';
@@ -35,7 +37,7 @@ export function App() {
   useEffect(() => {
     void createMap(box.current!).then(startWeather).catch((e) => toast(`No se pudo iniciar el mapa: ${msg(e)}`, 'error'));
     setOnReconnect(refreshTiles);
-    startGps();
+    if (!escritorio) startGps(); // el computador del puesto no tiene GPS
     // Con el permiso ya dado, la brújula parte sola. Si no, el sistema solo deja pedirlo desde un toque: sirve el primero.
     void startCompass();
     addEventListener('click', () => void startCompass(), { once: true });
@@ -47,6 +49,29 @@ export function App() {
       panel.value = { t: 'login' };
     } else if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
     else if (!operation.value) panel.value = { t: 'ops' };
+    // Archivos abiertos con RAnav desde otra app.
+    const received = guard(async () => {
+      const list = JSON.parse(nativo?.recibidos?.() || '[]') as { nombre: string; ruta: string }[];
+      const files = await Promise.all(list.map(async (x) => {
+        const r = await fetch(x.ruta);
+        if (!r.ok) throw new Error(`No se pudo abrir ${x.nombre}`);
+        return new File([await r.blob()], x.nombre);
+      }));
+      if (files.length) await openFiles(files);
+    });
+    if (escritorio) {
+      // Varios archivos abiertos a la vez se revisan juntos.
+      let batch: File[] = [];
+      onDesktopFiles((f) => { batch.push(f); setTimeout(() => { const l = batch; batch = []; if (l.length) void guard(() => openFiles(l))(); }, 150); });
+      addEventListener('ranav-guardado', (e) => {
+        const d = (e as CustomEvent<{ ruta?: string; ok?: boolean; error?: string }>).detail;
+        if (d.ok && d.ruta) toast(`Guardado en Descargas: ${d.ruta.split('/').pop()}`, 'info', { label: 'Abrir carpeta', run: () => escritorio!('descargas') });
+        else toast(d.error ?? 'No se pudo guardar el archivo', 'error');
+      });
+    }
+    addEventListener('ranav-falla', (e) => toast((e as CustomEvent<{ texto: string }>).detail.texto, 'error'));
+    addEventListener('ranav-archivo', received);
+    void received();
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
     addEventListener('ranav-atras', () => {
       if (draw.value) return;
@@ -88,6 +113,7 @@ function PanelView() {
     case 'scale': return <ScaleTool />;
     case 'triangulate': return <Triangulate />;
     case 'io': return <ExportImport />;
+    case 'receive': return <Receive key={p.files.map((f) => f.name + f.size).join()} files={p.files} />;
     case 'offline': return <Offline />;
     case 'chart': return <ChartForm />;
     case 'settings': return <Settings />;
@@ -110,7 +136,7 @@ function TopBar() {
   return (
     <div class="superior">
       <header class="barra">
-        <div class="lecturas"><RecordButton />{target.value ? <NavReadout /> : <PositionReadout />}</div>
+        <div class={`lecturas${escritorio ? ' fija' : ''}`}>{!escritorio && <RecordButton />}{target.value ? <NavReadout /> : <PositionReadout />}</div>
         {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
         <div class="operacion-actual">
           <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
@@ -143,11 +169,11 @@ function PositionReadout() {
   const label = coordLabel(settings.value.coord);
   return (
     <>
-      <button type="button" class="lectura-pos" onClick={next} aria-label="Cambiar formato de coordenadas">
+      <button type="button" class="lectura-pos" onClick={next} title="Cambiar formato de coordenadas">
         <span class={`coordenada${Math.max(a.length, b.length) > 13 ? ' larga' : ''}`}><span>{a}</span>{b && <> <span>{b}</span></>}</span>
         <span class="meta">
           {mira ? <b>Mira</b> : f ? <span class={old || (f.acc ?? 0) > 30 ? 'aviso' : ''}>{old ? 'Antigua · ' : ''}± {f.acc} m</span>
-            : <span class="aviso">{gpsError.value ?? 'Centro del mapa · buscando GPS…'}</span>}
+            : <span class="aviso">{escritorio ? 'Centro del mapa' : gpsError.value ?? 'Centro del mapa · buscando GPS…'}</span>}
           {(mira || f) && <span> · {label}</span>}
         </span>
       </button>
@@ -160,7 +186,7 @@ function PositionReadout() {
 function Heading() {
   const at = fix.value ?? view.value.center;
   const h = trueHeading();
-  return <button type="button" class="dato" aria-label="Abrir brújula" onClick={() => { panel.value = { t: 'compass' }; }}><small>Rumbo</small><b>{h === null ? '—' : bearingText(h, at)}</b></button>;
+  return <button type="button" class="dato" title="Abrir brújula" onClick={() => { panel.value = { t: 'compass' }; }}><small>Rumbo</small><b>{h === null ? '—' : bearingText(h, at)}</b></button>;
 }
 
 /** Brújula de cinta: 90° de horizonte con el rumbo al centro. */
@@ -253,7 +279,7 @@ function ScaleBar() {
   const raw = (mpp * 1000) / MM;
   const mag = 10 ** (Math.floor(Math.log10(raw)) - 1);
   return (
-    <button type="button" class="escala" onClick={() => { panel.value = { t: 'scale' }; }} aria-label="Abrir calculadora de escalas">
+    <button type="button" class="escala" onClick={() => { panel.value = { t: 'scale' }; }} title="Abrir calculadora de escalas">
       <span class="regla" style={{ width: `${len / mpp}px` }}><i /><i /><i /><i /></span>
       <span>{dist(len)} · ≈ 1:{num(Math.round(raw / mag) * mag)}</span>
       {settings.value.contours && !!contourStep.value && <span> Curvas cada {contourStep.value} m</span>}

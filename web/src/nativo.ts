@@ -1,6 +1,6 @@
 /**
- * App de Android: la misma interfaz, con grabación y archivos a cargo del teléfono.
- * Su par en Kotlin es android/app/src/main/java/io/github/renecsc/ranav/Puente.kt.
+ * Apps de Android y iPhone: la misma interfaz, con grabación y archivos a cargo del teléfono.
+ * Sus pares son android/app/src/main/java/io/github/renecsc/ranav/Puente.kt e ios/RAnav/Interfaz.swift.
  */
 interface Puente {
   grabar(id: string): void;
@@ -10,6 +10,10 @@ interface Puente {
   olvidar(id: string): void;
   guardar(nombre: string, tipo: string, base64: string): void;
   compartir(nombre: string, tipo: string, base64: string): void;
+  /** Acumula un archivo grande; `guardar` o `compartir` sin contenido lo entregan. */
+  parte?(base64: string, primera: boolean): void;
+  /** Archivos con que se abrió la app, una sola vez: [{ nombre, ruta }]. El evento `ranav-archivo` avisa que hay. */
+  recibidos?(): string;
   compartirTexto(texto: string): void;
   pantalla(encendida: boolean): void;
   /** Falso si faltan sensores. Entrega `ranav-rumbo`: { rumbo, calidad }. Falta en versiones antiguas de la app. */
@@ -17,11 +21,13 @@ interface Puente {
   minimizar(): void;
   sinRestriccion(): boolean;
   pedirSinRestriccion(): void;
-  buscarActualizacion(): void;
-  actualizar(): void;
+  /** Solo Android: en iPhone actualiza la App Store o quien instaló la app. */
+  buscarActualizacion?(): void;
+  actualizar?(): void;
   version(): string;
 }
 export const nativo = (globalThis as { RanavNativo?: Puente }).RanavNativo;
+export const IOS = !!nativo && 'ios' in JSON.parse(nativo.version());
 
 /** Empieza o retoma la grabación. Falla si no se concede la ubicación. */
 export const grabarNativo = (id: string) => new Promise<void>((ok, no) => {

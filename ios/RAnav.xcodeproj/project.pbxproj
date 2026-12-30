@@ -1,0 +1,179 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		0B8FE8C58B23D2288819C897 /* RAnav.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RAnav.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8145FFF0806392A3A6F5ABEC /* Pruebas.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Pruebas.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		707A1B8AA6F495C9BF6658C2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		06B2F0BD778305D879FAE5AF /* RAnav */ = {isa = PBXFileSystemSynchronizedRootGroup; path = RAnav; sourceTree = "<group>"; };
+		3CA0A3620B59AFB57CF5FD77 /* Pruebas */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Pruebas; sourceTree = "<group>"; };
+		FAD58DE7366495DB4650CFEF = {isa = PBXGroup; children = (06B2F0BD778305D879FAE5AF, 3CA0A3620B59AFB57CF5FD77, 707A1B8AA6F495C9BF6658C2, D6E4A9B6646C62FC48BAA6DD); sourceTree = "<group>"; };
+		D6E4A9B6646C62FC48BAA6DD /* Products */ = {isa = PBXGroup; children = (0B8FE8C58B23D2288819C897, 8145FFF0806392A3A6F5ABEC); name = Products; sourceTree = "<group>"; };
+		E8E4FFBB286BA59E6C040EC3 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		885D3B69EA3BAD459F41048D = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		F1E4C7A124641C6201468B9C = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		6351AB31DE05ED29FA3E7B03 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		8E5CCDF2AF099F9D82EA4940 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		2567A5EC9705EB7AC2C98403 /* Interfaz */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Interfaz: la misma del sitio (docs/)";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nrsync -a --delete --exclude '*.apk' --exclude version.json --exclude sw.js --exclude .nojekyll \"$SRCROOT/../docs/\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/www/\"\n";
+		};
+		431387EB7262E1CFC79B125E = {isa = PBXContainerItemProxy; containerPortal = 46F86FAA6BBF9AC94A7E4595; proxyType = 1; remoteGlobalIDString = D2A57DC1D883FD21FB995169; remoteInfo = RAnav; };
+		2254342BECCEAFBD04538E0A = {isa = PBXTargetDependency; target = D2A57DC1D883FD21FB995169; targetProxy = 431387EB7262E1CFC79B125E; };
+		D2A57DC1D883FD21FB995169 /* RAnav */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B129AB70D43E075E23AB8A52;
+			buildPhases = (E8E4FFBB286BA59E6C040EC3, 885D3B69EA3BAD459F41048D, F1E4C7A124641C6201468B9C, 2567A5EC9705EB7AC2C98403);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (06B2F0BD778305D879FAE5AF);
+			name = RAnav;
+			productName = RAnav;
+			productReference = 0B8FE8C58B23D2288819C897;
+			productType = "com.apple.product-type.application";
+		};
+		098F6BCD4621D373CADE4E83 /* Pruebas */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9DC6DD61441537FA75661D46;
+			buildPhases = (6351AB31DE05ED29FA3E7B03, 8E5CCDF2AF099F9D82EA4940);
+			buildRules = ();
+			dependencies = (2254342BECCEAFBD04538E0A);
+			fileSystemSynchronizedGroups = (3CA0A3620B59AFB57CF5FD77);
+			name = Pruebas;
+			productName = Pruebas;
+			productReference = 8145FFF0806392A3A6F5ABEC;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = { 098F6BCD4621D373CADE4E83 = { TestTargetID = D2A57DC1D883FD21FB995169; }; };
+			};
+			buildConfigurationList = D6CC5DBF7A7165B9E249B3D6;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = es;
+			hasScannedForEncodings = 0;
+			knownRegions = (es, Base);
+			mainGroup = FAD58DE7366495DB4650CFEF;
+			productRefGroup = D6E4A9B6646C62FC48BAA6DD;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (D2A57DC1D883FD21FB995169, 098F6BCD4621D373CADE4E83);
+		};
+		FA9139DD8B03E3F922556BF8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEVELOPMENT_TEAM = "$(RANAV_EQUIPO)";
+				CODE_SIGN_STYLE = Automatic;
+				ONLY_ACTIVE_ARCH = YES;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+			};
+			name = Debug;
+		};
+		FFE2104CCFAB79205AC64460 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEVELOPMENT_TEAM = "$(RANAV_EQUIPO)";
+				CODE_SIGN_STYLE = Automatic;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		72FB3ED29B4639D83EC5DB14 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 9;
+				MARKETING_VERSION = 0.9.0;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.renecsc.ranav;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		191734982F22ABEBB64A1AE0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 9;
+				MARKETING_VERSION = 0.9.0;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.renecsc.ranav;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		5AB3A6BF84C2901E813939E6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.renecsc.ranav.pruebas;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = RAnav;
+			};
+			name = Debug;
+		};
+		54ECD3B736C66C8688F6C25B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.renecsc.ranav.pruebas;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = RAnav;
+			};
+			name = Release;
+		};
+		D6CC5DBF7A7165B9E249B3D6 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (FA9139DD8B03E3F922556BF8, FFE2104CCFAB79205AC64460);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B129AB70D43E075E23AB8A52 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (72FB3ED29B4639D83EC5DB14, 191734982F22ABEBB64A1AE0);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9DC6DD61441537FA75661D46 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (5AB3A6BF84C2901E813939E6, 54ECD3B736C66C8688F6C25B);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595;
+}

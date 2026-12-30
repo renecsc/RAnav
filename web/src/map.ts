@@ -15,6 +15,7 @@ import { P, pinSvg } from './icons';
 import { fix, heading, livePoints, trueHeading } from './sensors';
 import { bearingText, items, mapSources, ofKind, panel, preview, probe, setting, settings, target, weather, type Orient } from './state';
 import { fetchBlob } from './sync';
+import { contourWorker, kept, setupTiles } from './teselas';
 import type { Entity, PatternGeometry, Payload, Pos, Search } from './types';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -42,8 +43,9 @@ const SOURCES = ['malla', 'areas', 'zonas', 'carriles', 'rutas', 'recorridos', '
 
 function style(): maplibregl.StyleSpecification {
   const dem = new mlcontour.DemSource({
-    url: tileUrl('dem'), encoding: 'terrarium', maxzoom: 13, worker: true, cacheSize: 120, timeoutMs: 25_000,
+    url: tileUrl('dem'), encoding: 'terrarium', maxzoom: 13, worker: contourWorker, cacheSize: 120, timeoutMs: 25_000,
   });
+  setupTiles(dem);
   dem.setupMaplibre(maplibregl as never);
   maplibregl.addProtocol('leyendas', legendProtocol);
   const src = Object.fromEntries(SOURCES.map((s) => [s, { type: 'geojson', data: fc([]) }]));
@@ -54,7 +56,7 @@ function style(): maplibregl.StyleSpecification {
     sources: {
       dem: { type: 'raster-dem', tiles: [dem.sharedDemProtocolUrl], tileSize: 256, maxzoom: 13, encoding: 'terrarium', attribution: 'Relieve: Mapzen/AWS Terrain Tiles, SRTM' },
       curvas: { type: 'vector', tiles: [dem.contourProtocolUrl({ thresholds: THRESHOLDS, overzoom: 1, contourLayer: 'c', elevationKey: 'e', levelKey: 'l' })], maxzoom: 16 },
-      satelite: { type: 'raster', tiles: [tileUrl('satelite')], tileSize: 256, maxzoom: sat.maxzoom, attribution: sat.attribution },
+      satelite: { type: 'raster', tiles: [kept(tileUrl('satelite'))], tileSize: 256, maxzoom: sat.maxzoom, attribution: sat.attribution },
       leyendas: { type: 'vector', tiles: ['leyendas://{z}/{x}/{y}'], maxzoom: osm.maxzoom, attribution: osm.attribution },
       ...src,
     } as never,
@@ -129,6 +131,7 @@ export function fit(pts: Pos[], sheet = !!panel.value) {
   map.fitBounds(boundsOf(pts), { padding: { top: 175, bottom, left: 45, right: 70 }, maxZoom: 16.5, duration: 500, bearing: map.getBearing() });
 }
 export function goTo(p: Pos, zoom?: number) {
+  if (!map) return; // sin gráficos el mapa no parte, y lo demás tiene que seguir
   follow.value = false;
   map.easeTo({ center: ll(p), zoom: zoom ?? Math.max(map.getZoom(), 14), duration: 500 });
 }
@@ -273,7 +276,7 @@ async function renderLayers() {
   }
   const src = sources.find((m) => m.id === s.base && m.kind === 'raster');
   const cur = map.getSource('base') as (maplibregl.RasterTileSource & { tiles?: string[] }) | undefined;
-  const url = src && tileUrl(src.id);
+  const url = src && kept(tileUrl(src.id));
   if (cur && cur.tiles?.[0] !== url) {
     map.removeLayer('base');
     map.removeSource('base');

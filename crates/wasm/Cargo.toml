@@ -11,4 +11,5 @@ crate-type = ["cdylib"]
 ranav-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+crc32fast = "1"
 wasm-bindgen = "=0.2.131"

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="es"><meta charset="utf-8"><title>RAnav</title>
+<style>
+  :root { color-scheme: light dark; --f: #f4f2ea; --t: #14201c; --a: #c4330a; }
+  @media (prefers-color-scheme: dark) { :root { --f: #101714; --t: #eef2ec; --a: #ff7a4d; } }
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; background: var(--f); color: var(--t); font: 18px/1.5 system-ui, sans-serif; }
+  main { max-width: 30rem; padding: 2rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
+  button { font: inherit; font-weight: 700; padding: .8rem 1.4rem; border: 0; border-radius: 12px; background: var(--a); color: var(--f); cursor: pointer; }
+  button:disabled { opacity: .5; }
+  code { background: color-mix(in srgb, var(--t) 12%, transparent); padding: .1em .4em; border-radius: 5px; }
+  #e { min-height: 3em; }
+</style>
+<main>
+  <h1>El servidor de RAnav está apagado</h1>
+  <p>Guarda las operaciones de este computador y las comparte con los teléfonos. Una vez encendido, parte solo con el equipo.</p>
+  <button id="b">Encender el servidor</button>
+  <p id="e" role="alert"></p>
+</main>
+<script>
+  const b = document.getElementById('b'), e = document.getElementById('e');
+  b.onclick = () => { b.disabled = true; e.textContent = 'Encendiendo… Puede pedir la contraseña de este computador.'; window.ipc.postMessage('encender'); };
+  addEventListener('ranav-falla', () => { b.disabled = false; e.innerHTML = 'No se pudo encender desde aquí. Escribe en una terminal: <code>sudo ranav iniciar</code>. Esta ventana seguirá sola.'; });
+</script>

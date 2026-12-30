@@ -763,7 +763,7 @@ const scenarios = {
     await p.shut();
     await (await p.context().newCDPSession(p)).send('Emulation.setGeolocationOverride', { ...HOME, altitude: 1187.4 });
     await p.locator('.dato').getByText('1.187', { exact: true }).waitFor();
-    assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo060° M');
+    assert.equal(await p.getByTitle('Abrir brújula').textContent(), 'Rumbo060° M');
     // Las medidas que siguen comparan coordenadas este: con el norte fijo. De rumbo se pasa por libre.
     for (const t of ['Mapa libre: muévelo y gíralo con los dedos', 'Norte fijo arriba']) { await p.locator('.orientar').click(); await p.getByText(t, { exact: true }).waitFor(); }
     await p.waitForFunction(() => document.querySelector('.orientar svg').style.transform === 'rotate(0deg)'); // el giro terminó
@@ -800,7 +800,7 @@ const scenarios = {
     await p.shot('33-pantalla');
     // Nada tapa a nada y todo se puede tocar con guantes, también en un teléfono angosto.
     const size = p.viewportSize();
-    for (const width of [size.width, 360]) for (const coord of ['utm', 'mgrs', 'dd', 'dm', 'dms']) {
+    for (const width of [size.width, 393, 360]) for (const coord of ['utm', 'mgrs', 'dd', 'dm', 'dms']) {
       await p.setViewportSize({ width, height: 740 });
       const bad = await p.evaluate(() => {
         const out = [];
@@ -814,8 +814,13 @@ const scenarios = {
         return out;
       });
       assert.deepEqual(bad, [], `${width} px, ${coord}`);
+      // Un lector de pantalla dice la lectura, no solo qué hace el botón; y los rótulos no se parten en dos líneas.
+      const said = await p.getByRole('button', { name: (await p.locator('.coordenada').textContent()).trim() }).count();
+      assert.equal(said, 1, 'el lector de pantalla no lee la coordenada');
+      const lines = await p.locator('.dato small').evaluateAll((l) => l.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size; }));
+      assert.deepEqual(lines, [1, 1], `rótulos partidos a ${width} px`);
       if (width === 360) await p.shot(`34-angosto-${coord}`);
-      await p.btn('Cambiar formato de coordenadas').click();
+      await p.getByTitle('Cambiar formato de coordenadas').click();
     }
     await p.setViewportSize(size);
     await p.btn('Pantalla completa').click();
@@ -905,8 +910,16 @@ const scenarios = {
     const scale = () => p.locator('.escala').textContent();
     const s0 = await scale();
     await face(140);
-    await p.touchscreen.tap(200, 420); await p.waitForTimeout(80); await p.touchscreen.tap(200, 420);
-    await p.waitForFunction((s) => document.querySelector('.escala').textContent !== s, s0);
+    await p.evaluate(() => { window.__tap = []; addEventListener('touchend', (e) => __tap.push(e.timeStamp), true); });
+    // Con el equipo cargado los dos toques pueden llegar con más de 500 ms de diferencia, y eso no es un doble toque: se repite el gesto.
+    let between = Infinity;
+    for (let i = 0; between >= 450; i++) {
+      assert.ok(i < 8, `no se logró un doble toque: ${Math.round(between)} ms`);
+      if (i) await p.waitForTimeout(700);
+      await p.touchscreen.tap(200, 420); await p.waitForTimeout(80); await p.touchscreen.tap(200, 420);
+      between = await p.evaluate(() => __tap.at(-1) - __tap.at(-2));
+    }
+    await p.waitForFunction((s) => document.querySelector('.escala').textContent !== s, s0).catch((e) => { throw new Error(`el doble toque no acercó, con ${Math.round(between)} ms entre toques`, { cause: e }); });
     // Al dibujar el mapa se queda quieto; al terminar vuelve a girar.
     await reaches(140 + D);
     await p.more('Medir');
@@ -923,7 +936,7 @@ const scenarios = {
     if (await p.locator('.hoja').isVisible()) await p.shut();
     await p.evaluate(() => { clearInterval(window.__sensor); window.__sensor = undefined; dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute', { absolute: true, alpha: 60, beta: 0, gamma: 0 })); });
     await reaches(300 + D);
-    assert.equal(await p.btn('Abrir brújula').textContent(), 'Rumbo300° M');
+    assert.equal(await p.getByTitle('Abrir brújula').textContent(), 'Rumbo300° M');
     // Libre: no se mueve con el teléfono; gira y se arrastra con los dedos, y así queda al volver a abrir.
     const lock = p.locator('.orientar');
     const two = (type, a) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [1, -1].map((s, id) => ({ id, x: 200 + s * 70 * Math.cos(a), y: 420 + s * 70 * Math.sin(a) })) });
@@ -1250,6 +1263,201 @@ const scenarios = {
     } finally { site.close(); }
   },
 
+  // Sin Starlink, sin computador y sin red móvil: cada quien trabaja en su teléfono y al volver se junta todo en el puesto.
+  async sin_red(log) {
+    const site = await pages();
+    const files = mkdtempSync(join(tmpdir(), 'ranav-red-'));
+    const keep = async (p, button) => { // guarda lo que entrega el navegador, con su nombre
+      const w = p.waitForEvent('download');
+      await p.btn(button).click();
+      const d = await w;
+      const to = join(files, d.suggestedFilename());
+      await d.saveAs(to);
+      assert.equal(execFileSync('python3', ['-I', '-m', 'zipfile', '-t', to]).toString().trim(), 'Done testing', 'otro programa abre el archivo');
+      return to;
+    };
+    const inside = (f) => JSON.parse(execFileSync('python3', ['-I', '-c', 'import sys,zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read("paquete.json"))', f], { maxBuffer: 1 << 28 }).toString());
+    const api = async (path, body, token) => (await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) })).json();
+    const { token } = await api('/api/entrar', { name: 'Revisión', key: KEY, token: true });
+    let op;
+    const saved = async () => { // lo que hay de verdad en el servidor
+      const r = await api('/api/sync', { cursor: 0, changes: [] }, token);
+      return r.changes.filter((e) => e.op_id === op && !e.deleted && e.data.kind !== 'operation');
+    };
+    const table = (p) => p.locator('.datos').first().locator('dd').allTextContents();
+    try {
+      // En el puesto: operación, cordadas y personas.
+      const pc = await phone('Puesto', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false });
+      await operate(pc, 'Op Sin Red');
+      await pc.locator('.operacion-actual button').first().click();
+      await pc.btn('Editar Op Sin Red').click();
+      await pc.type_('Antecedentes', 'Reservado del mando');
+      await pc.shut();
+      await pc.more('Equipo');
+      for (const n of ['Red Norte', 'Red Sur']) {
+        await pc.btn('Agregar cordada').click();
+        await pc.getByLabel('Nombre').fill(n);
+        await pc.btn('Guardar cordada').click();
+        await pc.getByRole('heading', { name: new RegExp(n) }).waitFor();
+      }
+      const prepare = async (name, role, team) => {
+        await pc.btn('Agregar persona').click();
+        await pc.getByLabel('Nombre').fill(name);
+        await pc.locator('.campo', { hasText: /^Rol/ }).locator('select').selectOption({ label: role });
+        const sel = pc.locator('.campo', { hasText: /^Cordada/ }).locator('select');
+        await sel.selectOption({ label: (await sel.locator('option').allTextContents()).find((t) => t.endsWith(team)) });
+        await pc.btn('Crear acceso').click();
+        await pc.btn('Guardar archivo de acceso').waitFor();
+        if (name === 'Renata') await pc.shot('60-preparar');
+        const f = await keep(pc, 'Guardar archivo de acceso');
+        await pc.btn('Listo').click();
+        return f;
+      };
+      const access = { renata: await prepare('Renata', 'Navegante o rescatista', 'Red Norte'), saul: await prepare('Saúl', 'Navegante o rescatista', 'Red Sur'), julia: await prepare('Julia', 'Jefatura de cordada', 'Red Norte') };
+      await pc.shut();
+      await pc.idle();
+      op = inside(access.renata).op;
+      assert.ok(!readFileSync(access.renata).includes('Reservado') && !JSON.stringify(inside(access.renata)).includes('Reservado'), 'el archivo de un rescatista no lleva las notas del mando');
+      assert.ok(JSON.stringify(inside(access.julia)).includes('Reservado'));
+
+      // Cada teléfono abre su archivo sin haber tenido nunca contacto con el servidor.
+      const start = async (name, file) => {
+        const p = await page(await browser.newContext(profile(name)), name, log);
+        await p.goto(site.url);
+        await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+        await p.evaluate(() => navigator.serviceWorker.ready.then(() => {})); // la app quedó guardada
+        await p.context().setOffline(true);
+        if (file) {
+          await p.file('Abrir archivo de operación', file);
+          await p.btn(`Usar a nombre de ${name}`).waitFor();
+          assert.ok(await p.btn('Juntar').isDisabled());
+          if (name === 'Renata') await p.shot('61-acceso');
+          await p.btn(`Usar a nombre de ${name}`).click();
+          await p.btn('Juntar').click();
+          await p.btn('Ver en el mapa').click();
+          await p.locator('.barra').getByText('Op Sin Red').waitFor();
+        }
+        await p.getByText('± 6 m').waitFor();
+        return p;
+      };
+      const [renata, saul, julia] = await Promise.all([start('Renata', access.renata), start('Saúl', access.saul), start('Julia', access.julia)]);
+      const mark = async (p, name, dy) => { await p.walk(HOME.latitude + dy, HOME.longitude, 200); await p.btn('Marcar').click(); await p.type_('Nombre', name); };
+      await mark(renata, 'Huella de Renata', 0.001);
+      await renata.file('Tomar foto', picture);
+      await renata.type_('Título', 'Suela');
+      await renata.btn('Guardar').click();
+      await renata.locator('.foto img').waitFor();
+      await renata.shut();
+      await mark(saul, 'Bastón de Saúl', -0.001);
+      await saul.shut();
+      await saul.btn('Búsqueda').click();
+      await saul.getByRole('radio', { name: 'Abanico' }).click();
+      await saul.type_(/^Ángulo a recorrer/, '120');
+      await saul.locator('.hoja input[type=range]').fill('60');
+      await saul.btn('Guardar búsqueda').click();
+      await saul.getByText('72° de 120°').waitFor();
+      await saul.shut();
+      const share = async (p, options) => { await p.more('Exportar e importar'); await options?.(); const f = await keep(p, 'Guardar archivo'); await p.shut(); return f; };
+      const take = async (p, ...list) => { await p.more('Exportar e importar'); await p.file('Elegir archivos', list); await p.getByRole('heading', { name: 'Juntar operación' }).waitFor(); await p.locator('.datos').first().waitFor(); };
+      const join_ = async (p) => { await p.btn('Juntar').click(); await p.getByRole('heading', { name: 'Operación junta' }).waitFor(); const t = await p.locator('.junta li').allTextContents(); await p.shut(); return t; };
+
+      // De teléfono a teléfono: la jefatura recibe a Renata, corrige su punto y agrega otro.
+      const f1 = await share(renata);
+      await take(julia, f1);
+      assert.deepEqual(await table(julia), ['2', '0', '1', '1']);
+      await julia.shot('62-juntar-telefono');
+      await join_(julia);
+      await julia.more('Elementos');
+      await julia.locator('.fila', { hasText: 'Suela' }).click();
+      await julia.locator('.foto img').waitFor();
+      await julia.btn('Volver').click();
+      await julia.locator('.fila', { hasText: 'Huella de Renata' }).click();
+      await julia.type_('Notas', 'Confirmada por Julia');
+      await julia.shut();
+      await mark(julia, 'Campamento de Julia', 0.002);
+      await julia.shut();
+      const f3 = await share(julia);
+      // Saúl es de la otra cordada: abre el archivo y no recibe nada ajeno.
+      await take(saul, f1);
+      await saul.getByText('2 elementos son de otras cordadas y tu rol no permite verlos: no se guardan.').waitFor();
+      assert.deepEqual((await table(saul)).slice(0, 2), ['0', '0']);
+      await join_(saul);
+      assert.ok(!/Renata|Suela/.test(await saul.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const q = r.result.transaction('entities').objectStore('entities').getAll(); q.onsuccess = () => ok(JSON.stringify(q.result)); }; }))));
+      const f2 = await share(saul);
+
+      // Alguien que nunca fue registrado trabajó con su propia operación.
+      const pedro = await start('Pedro');
+      await operate(pedro, 'Búsqueda de Pedro');
+      await mark(pedro, 'Mochila de Pedro', 0.003);
+      await pedro.shut();
+      const f4 = await share(pedro, async () => { assert.ok(await pedro.btn('Guardar archivo').isDisabled(), 'pide el nombre antes de entregar'); await pedro.type_('Tu nombre', 'Pedro'); });
+
+      // Todo llega al puesto. Los archivos cortados o de otra cosa se avisan.
+      const cut = join(files, 'cortado.ranav');
+      writeFileSync(cut, readFileSync(f3).subarray(0, 900));
+      const flip = readFileSync(f1);
+      const photoAt = Number(execFileSync('python3', ['-I', '-c', 'import sys,zipfile; print(next(i.header_offset for i in zipfile.ZipFile(sys.argv[1]).infolist() if i.filename.startswith("fotos/")))', f1]));
+      flip[photoAt + 500] ^= 1; // un bit de la foto
+      const flipped = join(files, 'foto-alterada.ranav');
+      writeFileSync(flipped, flip);
+      await take(pc, flipped);
+      assert.match((await join_(pc))[0], /1 foto llegó dañada: pídelas otra vez/);
+      await take(pc, f1, f2, f3, f4, cut);
+      await pc.getByText('El archivo está dañado o incompleto: pide que lo envíen de nuevo').waitFor();
+      const row = pc.locator('section', { has: pc.getByRole('heading', { name: 'Búsqueda de Pedro' }) });
+      await row.locator('.campo', { hasText: 'Juntar en' }).locator('select').selectOption({ label: '«Op Sin Red», si es la misma búsqueda' });
+      await row.locator('.campo', { hasText: '¿De quién es?' }).locator('select').selectOption({ label: 'Red Sur' });
+      await pc.waitForTimeout(500);
+      await pc.shot('63-juntar-puesto');
+      const said = await join_(pc);
+      assert.match(said[0], /0 elementos nuevos, 1 foto\./, said.join(' | '));
+      assert.match(said[1], /2 elementos nuevos/);
+      assert.match(said[2], /1 elemento nuevo, 1 actualizado/);
+      assert.match(said[3], /1 elemento nuevo/);
+      await pc.idle();
+
+      const all = await saved();
+      const teams = Object.fromEntries((await (await fetch(`${BASE}/api/equipo`, { headers: { authorization: `Bearer ${token}` } })).json()).cordadas.map((c) => [c.id, c.name]));
+      const show = (l) => l.map((e) => [e.data.name, e.updated_by.replace(/C\d+-/, ''), teams[e.cordada]].join(' · ')).sort();
+      assert.deepEqual(show(all), ['Abanico 1 · R1 Saúl · Red Sur', 'Bastón de Saúl · R1 Saúl · Red Sur', 'Campamento de Julia · J1 Julia · Red Norte', 'Huella de Renata · J1 Julia · Red Norte',
+        'Mochila de Pedro · Pedro (entregó Puesto) · Red Sur', 'Suela · R1 Renata · Red Norte']);
+      const fan = all.find((e) => e.data.kind === 'search').data;
+      assert.deepEqual([fan.pattern.type, fan.pattern.angle, fan.progress], ['abanico', 120, 60], 'la búsqueda conserva sus parámetros');
+      const image = await fetch(`${BASE}/api/archivos/${all.find((e) => e.data.kind === 'photo').id}`, { headers: { authorization: `Bearer ${token}` } });
+      assert.ok(image.ok && (await image.arrayBuffer()).byteLength > 1000, 'la foto llegó al servidor');
+
+      // Repetir los archivos no cambia nada.
+      await take(pc, f1, f2, f3);
+      for (const d of await pc.locator('.datos').all()) assert.deepEqual((await d.locator('dd').allTextContents()).filter((_, i) => i !== 2), ['0', '0', '0']);
+      await join_(pc);
+      await pc.idle();
+      assert.deepEqual(await saved(), all);
+
+      // Vuelve la señal: Renata edita su punto y su teléfono entra solo, con la clave del archivo.
+      await renata.more('Elementos');
+      await renata.locator('.fila', { hasText: 'Huella de Renata' }).click();
+      await renata.type_('Nombre', 'Huella de Renata, talla 41');
+      await renata.shut();
+      await renata.context().setOffline(false);
+      await renata.idle();
+      const last = await saved();
+      assert.equal(last.length, all.length);
+      const mine = last.find((e) => e.data.name === 'Huella de Renata, talla 41');
+      assert.match(mine.updated_by, /R1 Renata$/);
+      await saul.context().setOffline(false);
+      await saul.idle();
+      assert.ok(!/Renata|Suela|Julia/.test(await (async () => { await saul.more('Elementos'); return saul.locator('.hoja').textContent(); })()));
+      await saul.getByText('Mochila de Pedro').waitFor();
+      assert.equal((await saved()).length, all.length, 'los mismos registros por los dos caminos no se duplican');
+      await pc.more('Elementos');
+      await pc.getByText('Huella de Renata, talla 41').waitFor({ timeout: 40_000 });
+      await pc.shot('64-puesto-junto');
+    } finally {
+      site.close();
+      rmSync(files, { recursive: true, force: true });
+    }
+  },
+
   async registros(log) {
     // Perfil en disco: lo guardado debe sobrevivir a que maten el navegador completo.
     const disk = join(data, 'perfil-iris');
@@ -1404,9 +1612,13 @@ try {
   await c.close();
 
   const queue = Object.entries(scenarios).filter(([n]) => !process.argv[2] || process.argv.slice(2).includes(n));
+  // «cordadas» cambia por un rato los permisos de un rol, y son los mismos del servidor donde «sin_red» comprueba qué ve cada uno: van por turnos.
+  let turn = Promise.resolve();
+  const inTurn = (run) => (log) => { const mine = turn.then(() => run(log)); turn = mine.catch(() => {}); return mine; };
   const worker = async () => {
     for (let job; (job = queue.shift());) {
-      const [name, run] = job;
+      const name = job[0];
+      const run = ['cordadas', 'sin_red'].includes(name) ? inTurn(job[1]) : job[1];
       const log = { pages: [], problems: [] };
       const t = Date.now();
       try {

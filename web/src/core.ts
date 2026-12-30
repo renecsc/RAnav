@@ -39,6 +39,9 @@ export const calibrate = (c: ControlPoint[], width: number, height: number): Cal
 export const decodeDem = w.decode_dem;
 export const photoMeta = (b: Uint8Array): PhotoMeta => JSON.parse(w.photo_meta(b));
 export const importFile = (name: string, b: Uint8Array): Payload[] => JSON.parse(w.import_file(name, b, Date.now()));
+export const sign: (key: string, text: string) => string = w.sign;
+export const checkPackage = (l: unknown[]): { entities: Entity[]; invalid: number } => JSON.parse(w.check_package(J(l)));
+export const crc32: (seed: number, b: Uint8Array) => number = w.crc32;
 export const validate = (p: Payload) => w.validate(J(p));
 
 export function exportAs(format: string, ents: Entity[], photos: [string, Uint8Array][]): Uint8Array {

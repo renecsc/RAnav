@@ -58,6 +58,29 @@ RANAV_FIRMA=ranav.jks RANAV_FIRMA_CLAVE=… ANDROID_HOME=… tools/publicar_andr
 
 Las actualizaciones tienen que llevar siempre la misma firma y un `versionCode` mayor. Si se pierde la firma, hay que desinstalar la app, y con ella se borran los datos. La firma nunca va en el repositorio.
 
+### App de iPhone
+
+**Pendiente:** compila y funciona en simulador, pero no se distribuye todavía. Falta la cuenta de desarrollador de Apple y probarla en un iPhone real.
+
+Es la misma interfaz dentro de una app nativa (`ios/`, Swift), con GPS, **grabación con la pantalla apagada**, brújula, cámara y archivos a cargo de iOS. Requiere iOS 17 o posterior. **Todavía no está publicada**: Apple no permite instalar una app desde una página web, como sí hace Android. Hay dos caminos:
+
+- **TestFlight o App Store:** el equipo la instala con un enlace. Exige una cuenta del Apple Developer Program, de 99 dólares al año.
+- **Con una cuenta de Apple gratuita:** desde un Mac con Xcode, conectando cada iPhone. Apple la hace vencer a los 7 días y hay que instalarla otra vez.
+
+Para compilarla en un Mac con Xcode 26: abre `ios/RAnav.xcodeproj`, elige tu equipo en **Signing & Capabilities** y ejecuta. Mientras tanto, en iPhone funciona el sitio, que no graba con la pantalla apagada.
+
+### Trabajar sin red
+
+Sin Starlink, sin computador y sin red móvil, todo se sigue registrando en cada teléfono. Para juntarlo:
+
+1. **Antes de salir**, en el puesto, al crear a cada persona puedes guardar su **archivo de acceso** y pasárselo por cable o Bluetooth. Al abrirlo, el teléfono queda con su nombre, rol, cordada y la operación, aunque nunca haya tenido señal.
+2. **En terreno**, **Más → Exportar e importar → Compartir operación** crea un archivo `.ranav` con puntos, rutas, recorridos, búsquedas y fotos. Se pasa por Bluetooth, Quick Share, AirDrop o cable.
+3. **Al recibirlo**, se abre con RAnav y se toca **Juntar**. Sirve de teléfono a teléfono y también en el computador del puesto, con varios archivos a la vez.
+
+- Juntar dos veces el mismo archivo no duplica nada. Si dos personas cambiaron lo mismo, queda lo más reciente y la otra versión se guarda en el historial del servidor.
+- Cada registro va firmado por su autor: **aunque lo entregue otra persona, el servidor aplica los permisos de quien lo hizo**.
+- El archivo no va cifrado. El de acceso, además, lleva la clave de la persona: es solo para ella.
+
 ### Sitio de GitHub
 
 La carpeta `docs/` contiene la app ya compilada. Los cálculos en Rust corren en el teléfono y los mapas se piden directo a sus fuentes. GitHub no puede ejecutar el servidor: cada registro queda solo en el teléfono que lo hizo, salvo que se conecte a un servidor del equipo en **Más → Equipo**.
@@ -67,7 +90,7 @@ La carpeta `docs/` contiene la app ya compilada. Los cálculos en Rust corren en
 
 Con una cuenta gratuita, GitHub solo publica sitios de repositorios **públicos**: el código y el historial quedan a la vista. Los datos de las búsquedas no, porque nunca salen del teléfono.
 
-Entre teléfonos se comparte con **Más → Exportar e importar**. Puntos, rutas, recorridos y áreas llegan al otro teléfono con nombre, ubicación y notas; el tipo de punto y el equipo, prioridad y estado del área hay que volver a ponerlos. Las búsquedas llegan como área y líneas dibujadas, sin sus parámetros, y las fotos como puntos sin imagen (la imagen va dentro del KMZ).
+Sin servidor, los teléfonos se pasan la **operación completa** en un archivo: está en «Trabajar sin red».
 
 Borrar los datos del navegador borra los registros: exporta al terminar cada jornada.
 
@@ -94,15 +117,17 @@ Los datos quedan en el computador del grupo. Sirve cualquier conexión, también
    git clone https://github.com/renecsc/RAnav.git && cd RAnav/arch
    makepkg -si
    ```
+   Instala el servidor y la app de escritorio.
 2. Enciéndelo: `sudo ranav iniciar`. Desde ahí parte solo con el computador.
 3. Publícalo: `sudo ranav publicar`. La primera vez muestra enlaces para crear o abrir la cuenta de Tailscale y autorizar la publicación. Al final comprueba, desde internet, que la dirección responda.
-4. Ve la clave de administración con `sudo ranav clave` y entra en esa dirección.
+4. Abre **RAnav** desde el menú de aplicaciones y toca **Administrar desde este computador**. El sistema pide la contraseña de quien lo administra. Ahí se crean la operación, las cordadas y cada persona con su rol. Desde otro equipo se entra por la dirección pública, con la clave que muestra `sudo ranav clave`.
 5. En [el panel de Tailscale](https://login.tailscale.com/admin/machines), abre el menú del computador y elige **Disable key expiry**. Si no, a los 180 días la dirección deja de funcionar hasta volver a iniciar sesión.
 
 `ranav estado` dice si los teléfonos pueden llegar. Cada hora se copia la base de datos en `/var/backups/ranav`. Esa copia está en el mismo disco y no incluye las fotos: respalda `/var/lib/ranav` en otro equipo o en un disco externo.
 
 - **Sin Starlink, o con el computador apagado**, los teléfonos siguen registrando y envían todo cuando vuelve la conexión.
-- **Una cordada sin señal no sincroniza en terreno.** Lo hace al recuperar señal o al volver al alcance del wifi del puesto.
+- **La app de escritorio** funciona sin internet, porque el servidor está en el mismo equipo. Abre con doble clic los archivos `.ranav`, también varios a la vez, y guarda en Descargas.
+- **Una cordada sin señal no sincroniza en terreno.** Lo hace al recuperar señal, al volver al alcance del wifi del puesto o al entregar su archivo `.ranav`.
 - El plan Personal de Tailscale es gratuito, para uso no comercial y hasta 6 cuentas. Basta una para el servidor: los rescatistas no necesitan cuenta. Funnel está en fase beta y tiene un límite de velocidad que no se publica.
 
 #### En Fly.io, sin computador
@@ -207,8 +232,11 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 - `crates/core`: geodesia, coordenadas, declinación, patrones de búsqueda, importación y exportación. Sin entrada ni salida.
 - `crates/wasm`: el mismo núcleo para el teléfono. Así el cálculo es idéntico con y sin señal.
 - `crates/server`: axum y SQLite. Sincronización, fotos, exportación y caché de mapas.
+- `crates/escritorio`: ventana para Arch Linux (WebKitGTK). Abre archivos `.ranav`, guarda en Descargas y enciende el servidor.
+- `arch`: paquetes de Arch Linux, servicio y orden `ranav`.
 - `web`: Preact y MapLibre.
 - `android`: app de Android. El servicio de grabación y lo que el navegador no puede hacer.
+- `ios`: app de iPhone en Swift. `ios/probar.sh` la prueba en un simulador.
 - `docs`: sitio compilado para GitHub Pages. No se edita a mano.
 - `tools`: valores de referencia y revisión independiente de los archivos exportados.
 
@@ -233,7 +261,7 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 
 ## Límites que hay que conocer
 
-- **En el navegador, la grabación exige la pantalla encendida.** La app de Android no tiene este límite. Los navegadores detienen el GPS con el teléfono bloqueado o la app en segundo plano. RAnav mantiene la pantalla activa y corta el tramo si hubo una pausa, sin inventar una recta. Lleva batería externa.
+- **En el navegador, la grabación exige la pantalla encendida.** Las apps de Android y iPhone no tienen este límite. Los navegadores detienen el GPS con el teléfono bloqueado o la app en segundo plano. RAnav mantiene la pantalla activa y corta el tramo si hubo una pausa, sin inventar una recta. Lleva batería externa.
 - **La brújula del teléfono es referencial.** Contrástala con una de mano. Algunos equipos no tienen magnetómetro.
 - **El satélite muestra bosque, claros, ríos y nieve, no senderos ni personas.** Cada píxel cubre 10 m y es un mosaico de 2025, no una imagen del día.
 - **La lluvia del mapa es pronóstico, no radar.** Ningún radar de los que publica RainViewer cubre Chile (revisado el 26 de diciembre de 2026). El modelo promedia varios kilómetros: en filos y quebradas el viento puede ser mucho mayor.
@@ -241,7 +269,7 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 - **PSAD56 y SAD69** se convierten con los parámetros publicados para Chile, con exactitud declarada de 17 m y de 4 a 7 m.
 - **La detección teórica** es una estimación (1 − e^(−W/S)) que depende del ancho de detección que se ingrese. No reemplaza el criterio del jefe de búsqueda.
 - **Si dos personas editan el mismo elemento**, queda la última versión; las anteriores se conservan en la base de datos.
-- Las fotos y posiciones de una búsqueda son datos sensibles. Si se pierde un teléfono, quita el acceso a esa persona.
+- Las fotos y posiciones de una búsqueda son datos sensibles. Si se pierde un teléfono, quita el acceso a esa persona. Los archivos `.ranav` no van cifrados.
 
 RAnav apoya la navegación; no reemplaza carta, brújula ni procedimientos del grupo.
 

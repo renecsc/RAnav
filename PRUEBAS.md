@@ -1,22 +1,19 @@
 # Resultados de las pruebas
 
-Última revisión: 27 de diciembre de 2026, versión 0.8.0, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
+Última revisión: 30 de diciembre de 2026, versión 0.9.0, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
 
 | Conjunto | Resultado |
 |---|---|
-| Núcleo: coordenadas, datums, declinación, patrones, archivos | 40 de 40 |
-| Servidor: claves, sincronización, fotos, mapas, registros | 6 de 6 |
-| Servidor: personas, cordadas y permisos | 6 de 6 |
-| Servidor: leyendas vectoriales | 1 de 1 |
-| Jornada completa en teléfonos emulados | 15 de 15 escenarios, incluido el sitio de GitHub |
-| App de Android: grabación en segundo plano, en Android 14 y 16 emulados | 4 de 4 corridas |
-| App de Android: actualización desde la misma app, en Android 14 y 16 emulados | 4 de 4 corridas |
-| App de Android: independencia de Google Play Services, en Android 14 y 16 emulados | 2 de 2 corridas |
-| App de Android: importar archivos, en Android 14 y 16 emulados | 2 de 2 corridas |
-| App de Android: el mapa gira con los sensores, en Android 14 y 16 emulados | 2 de 2 corridas |
+| Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
+| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos y archivos firmados | 15 de 15 |
+| Jornada completa en teléfonos emulados | 16 de 16 escenarios (el del giro, repetido aparte) |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
+| Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
+| App de Android, en Android 14 y 16 emulados | 16 de 16 corridas |
+| App de iPhone, iPhone 17 simulado con iOS 26 | **Pendiente.** Pasan la grabación (80 de 80 posiciones, también bloqueado), guardar, compartir y la zona sin red. Un `.ranav` se abre desde Archivos y se junta, pero faltan los últimos pasos de esa prueba y una corrida completa sin fallas |
+| App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | **Pendiente.** Abre, pide la ubicación y dibuja el mapa; falta el resto. El simulador entrega una sola posición a cualquier app, así que ahí no se puede probar la grabación |
 
-Las corridas de Android son de la versión 0.8.0 (corrida 52051699662 de GitHub Actions): pasaron las 14 a la primera, sin repetir ninguna. Una prueba se repite una sola vez, y únicamente si el emulador ya no responde; con el emulador vivo, una falla cuenta.
+Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
 
 **La app no respondía al abrirse, corregido en parte en la 0.8.0:** dos veces Android 16 cerró la app recién instalada por no responder durante 5 s. El hilo principal esperaba el primer dibujo de la pantalla. Se midió en emuladores saturados, que dibujan con el procesador:
 
@@ -88,6 +85,21 @@ El contraste de textos y rótulos se calcula en los siete temas, y se lee en pan
 ## Cordadas y permisos
 
 En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
+
+## Trabajar sin red y juntar archivos
+
+- **Escenario `sin_red`:** cinco equipos emulados. Tres teléfonos se preparan con su archivo de acceso y nunca tienen señal; un cuarto pertenece a alguien que nadie registró. Se pasan archivos entre ellos, el puesto los junta todos y se comprueba en el servidor quién hizo cada cosa, de qué cordada es, los parámetros de la búsqueda y la foto. Repetir los archivos no cambia nada, y uno cortado o con un bit alterado se avisa. Al volver la señal, los mismos registros llegan por el otro camino sin duplicarse.
+- **Permisos:** en el servidor, un archivo firmado por una persona no puede cambiar lo que su rol no permite, lo entregue quien lo entregue. Un rescatista que abre un archivo de otra cordada no recibe nada: se revisa la base de datos de su teléfono.
+- **Android:** `web/e2e/android-operacion.mjs` abre desde la app Archivos un `.ranav` de 5 MB hecho por otro programa, lo junta, lo vuelve a guardar y comprueba que la foto sea idéntica byte a byte.
+- **Arch Linux:** `web/e2e/escritorio.mjs` maneja la ventana verdadera: enciende el servidor, crea una operación, la guarda sin pisar la anterior, recibe un doble clic con la ventana abierta y junta el archivo en un computador vacío.
+
+## App de iPhone
+
+`ios/probar.sh` maneja la app en un iPhone simulado: permiso de ubicación, grabación con el teléfono bloqueado y con otra app abierta, archivos y zonas sin señal. En los Mac virtuales de GitHub la página quedaba en blanco, con iOS 18 y 26 y con procesadores Apple e Intel. Los informes de caída muestran la causa: el simulador de Metal de Apple aborta cuando WebGL usa bloques de uniformes, y MapLibre los usa siempre. Un iPhone real no pasa por ese simulador, pero **falta comprobar el mapa en uno**.
+
+Solo para esta prueba, `ios/Pruebas/sin_bloques.js` reemplaza esos bloques por uniformes sueltos; la app instalable no lo lleva. En Chromium se comparó el mapa con y sin ese reemplazo, en dos acercamientos: 0 píxeles distintos.
+
+La brújula no se puede probar en un simulador.
 
 ## Clima
 
@@ -185,6 +197,9 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 
 - **Quien perdía el acceso a una foto podía seguir bajando la imagen** (encontrado antes de publicar la 0.8.0). Leer y enviar una imagen son ahora permisos separados.
 - **La imagen del servidor no se construía** en los primeros cambios de la 0.8.0: faltaba copiar el listado de capas. Se encontró antes de publicarla.
+- **La segunda ventana de Arch podía caerse** al entregar un archivo a la que ya estaba abierta (encontrado antes de publicar la 0.9.0). Partía el entorno gráfico y se cerraba enseguida. Ahora entrega el archivo antes de partirlo, y la prueba lo repite 30 veces.
+- **Un lector de pantalla no podía leer la coordenada, el rumbo ni la escala:** solo decía para qué servía el botón. Lo mostró la prueba de iPhone (encontrado antes de publicar la 0.9.0). Ahora el escenario `herramientas` lo exige en los cinco formatos de coordenadas.
+- **Un archivo hecho por otro programa mostraba «undefined»** si no traía el estado de la búsqueda (encontrado antes de publicar la 0.9.0).
 - **Los créditos del mapa no se leían en los temas oscuros.** Ahora siguen los colores del tema.
 
 ## Valores de prueba que cambiaron, y por qué
@@ -197,7 +212,15 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Versión 0.8.0:** cambiaron los textos y botones que tocan las pruebas de zonas, satélite, tema e ingreso, porque cambió la función. La medición de la escala espera ahora a que la aguja llegue al norte: con el mapa nuevo alcanzaba a medir a mitad del giro. El margen sigue en 2%.
 - **Espiral, en la revisión con otros programas:** falló con 0,088 m y la app estaba bien. La orientación se tomaba del primer punto, a 20 cm del centro, donde el redondeo del archivo tuerce el ángulo 2°. Ahora se toma del último y se mide la distancia a la espiral ideal. El margen bajó de 5 a 2 cm, y se comprobó que detecta una separación alterada en 0,3 % y un punto corrido 5 cm.
 
+- **Versión 0.9.0, coordenadas exportadas:** pasaron de 7 a 8 decimales y por eso cambió el texto exacto que esperaban tres pruebas del núcleo. Con 7, el redondeo solo ya superaba a veces los 2 cm de margen de la espiral. El margen no se tocó.
+- **Doble toque en el giro:** falló dos veces en la corrida completa. Medido, entre los dos toques habían pasado 878 ms, y un doble toque admite 500. La prueba repite el gesto hasta lograr uno verdadero y ahí exige que el mapa se acerque.
+- **`sin_red` y `cordadas` se pisaban:** comparten servidor, y la segunda cambia por un rato los permisos del rol que la primera revisa. Ahora van por turnos.
+- **Compartir en Android:** la prueba apretaba «Atrás» antes de que el menú tuviera el foco. Ahora lo espera.
+- **Tipo de archivo en Arch:** se preguntaba fuera de una sesión, donde falta una ruta que Arch agrega al iniciarla. Ahora se pregunta como los administradores de archivos y desde una sesión.
+
 ## Lo que no se ha probado
+
+- La app de iPhone en un teléfono real. No se distribuye todavía: falta la cuenta de desarrollador de Apple.
 
 - Teléfonos reales, iPhone incluido: cámara, brújula física, consumo de batería y GPS bajo bosque o en quebradas.
 - Corte de energía real. Se probó matando el navegador completo a la fuerza.

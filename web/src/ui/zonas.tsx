@@ -1,4 +1,5 @@
 /** Mapas sin señal: elegir una zona sobre el mapa, guardarla y administrarla. */
+import { IOS } from '../nativo';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { leg } from '../core';
 import { Icon } from '../icons';
@@ -170,7 +171,7 @@ export function Offline() {
         <p class="nota">Archivo MBTiles de imágenes, por ejemplo exportado desde QGIS. Quedará disponible para todo el equipo.</p>
         <UploadMap />
       </>}
-      {usage && <Facts rows={[['Espacio usado', `${num(usage.used / 1e6)} MB de ${num(usage.quota / 1e9, 1)} GB`], ['Almacenamiento protegido', usage.persisted ? 'Sí' : 'No: instala la app en la pantalla de inicio']]} />}
+      {usage && <Facts rows={[['Espacio usado', `${num(usage.used / 1e6)} MB de ${num(usage.quota / 1e9, 1)} GB`], ['Almacenamiento protegido', usage.persisted ? 'Sí' : IOS ? 'iOS no lo asegura' : 'No: instala la app en la pantalla de inicio']]} />}
       {usage && !usage.persisted && <Warn list={['El sistema podría borrar los mapas si al teléfono se le acaba el espacio']} />}
     </Sheet>
   );

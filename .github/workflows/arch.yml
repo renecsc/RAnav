@@ -1,7 +1,7 @@
 name: Servidor en Arch Linux
 on:
   push:
-    paths: ["arch/**", "crates/**", "Cargo.lock", ".github/workflows/arch.yml"]
+    paths: ["arch/**", "crates/**", "web/e2e/escritorio.mjs", "Cargo.lock", ".github/workflows/arch.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,17 +17,17 @@ jobs:
       - name: Construye el paquete en Arch
         run: |
           docker run --rm -v "$PWD:/ranav" archlinux:base-devel bash -euc '
-            pacman -Syu --noconfirm --needed rust rust-wasm nodejs npm curl jq sqlite tailscale namcap >/dev/null
+            pacman -Syu --noconfirm --needed rust rust-wasm nodejs npm curl jq sqlite tailscale namcap webkit2gtk-4.1 gtk3 polkit perl-file-mimeinfo >/dev/null
             useradd -m obrero && chown -R obrero /ranav
             cd /ranav/arch && runuser -u obrero -- makepkg --noconfirm
             namcap PKGBUILD *.pkg.tar.zst || true'
           sudo chown -R "$USER" . && ls -la arch/*.pkg.tar.zst
       - name: Lo instala en otro Arch, con systemd
         run: |
-          docker run -d --name puesto --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run -v "$PWD/arch:/arch:ro" archlinux:latest /usr/lib/systemd/systemd
+          docker run -d --name puesto --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run -v "$PWD/arch:/arch:ro" -v "$PWD/web/e2e:/pruebas:ro" archlinux:latest /usr/lib/systemd/systemd
           sleep 5
           docker exec puesto pacman -Syu --noconfirm >/dev/null
-          docker exec puesto bash /arch/probar.sh /arch/$(basename arch/*.pkg.tar.zst)
+          docker exec puesto bash /arch/probar.sh /arch
           docker restart puesto && sleep 5
           docker exec puesto bash /arch/probar.sh --tras-reinicio
       - uses: actions/upload-artifact@v4

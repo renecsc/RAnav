@@ -1,7 +1,7 @@
 {
-  "codigo": 8,
-  "nombre": "0.8.0",
-  "novedades": "Mapas sin señal con zoom y curvas detalladas, topográfico con leyendas, satélite de fondo, temas de color y letra, y trabajo por cordadas con roles. Grabar gasta menos batería.",
-  "bytes": 3017162,
-  "sha256": "d5a7ad638c15fb24296d13ea5b80165750c0f64040f3e58fde8a285650a21efc"
+  "codigo": 9,
+  "nombre": "0.9.0",
+  "novedades": "Trabajo sin red: guarda, comparte y junta operaciones completas en un archivo .ranav, con archivo de acceso para cada persona. La coordenada, el rumbo y la escala se leen con lector de pantalla.",
+  "bytes": 3038110,
+  "sha256": "94ee0af666d41ac362e2e0c31289853f1aa659724efbc43fc284b035bcd17c32"
 }

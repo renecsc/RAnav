@@ -6,7 +6,7 @@ import {
 } from '../state';
 import { checkUpdate, installUpdate, megas, update, updateError, updateProgress, updateStep } from '../actualizar';
 import { canEdit, ownerTag, roster, writesAll } from '../equipo';
-import { nativo } from '../nativo';
+import { IOS, nativo } from '../nativo';
 import { recording } from '../sensors';
 import { SOLO } from '../site';
 import { fontOf, themeOf } from '../temas';
@@ -14,6 +14,7 @@ import { session, syncText } from '../sync';
 import type { Entity, Kind, Operation } from '../types';
 import { Choice, Delete, Field, Row, Select, Sheet, Text, Toggle } from './bits';
 import { KIND, subtitle } from './detail';
+import { pickImport } from './io';
 
 const open = (p: Panel) => () => { panel.value = p; };
 
@@ -50,7 +51,7 @@ export const Menu = () => (
       <Row icon="coordenadas" title="Coordenadas" onClick={open({ t: 'coords' })} />
       <Row icon="triangular" title="Triangular" onClick={open({ t: 'triangulate' })} />
       <Row icon="escala" title="Escalas" onClick={open({ t: 'scale' })} />
-      <Row icon="archivo" title="Exportar e importar" onClick={open({ t: 'io' })} />
+      <Row icon="archivo" title="Exportar e importar" sub="Y juntar operaciones sin señal" onClick={open({ t: 'io' })} />
       <Row icon="descarga" title="Mapas sin señal" onClick={open({ t: 'offline' })} />
       <Row icon="carta" title="Calibrar carta" onClick={open({ t: 'chart' })} />
       <Row icon="operacion" title="Operaciones" onClick={open({ t: 'ops' })} />
@@ -106,6 +107,7 @@ export function Ops() {
         <label class="campo"><span>Nueva operación</span><input value={name} maxLength={120} placeholder="Búsqueda cajón del Achibueno" onInput={(e) => setName(e.currentTarget.value)} /></label>
         <button class="principal" disabled={!name.trim()}>Crear operación</button>
       </form> : !operations.value.length && <p class="nota">El mando aún no crea la operación. Aparecerá aquí cuando sincronices.</p>}
+      <button type="button" onClick={pickImport}><Icon n="archivo" />Abrir archivo de operación</button>
       {operations.value.length > 0 && <h3>Existentes</h3>}
       {operations.value.map((o) => {
         const d = o.data as Operation;
@@ -186,7 +188,7 @@ function AppVersion() {
         {recording.value && <p class="nota">Detén la grabación antes de actualizar: instalar cierra la app.</p>}
         <button type="button" class="acento" disabled={!!recording.value} onClick={installUpdate}>Actualizar a la {v.nombre}</button>
         <p class="nota">Tus operaciones, fotos y mapas se conservan.</p>
-      </> : <button type="button" disabled={step === 'buscando'} onClick={() => checkUpdate()}>{step === 'buscando' ? 'Buscando…' : 'Buscar actualizaciones'}</button>}
+      </> : !IOS && <button type="button" disabled={step === 'buscando'} onClick={() => checkUpdate()}>{step === 'buscando' ? 'Buscando…' : 'Buscar actualizaciones'}</button>}
     {updateError.value && step === 'error' && <p class="error" role="alert">{updateError.value}</p>}
   </>;
 }
@@ -200,7 +202,7 @@ export const Settings = () => {
       <Choice label="Orientación del mapa" value={s.orient} options={[['rumbo', 'Gira con mi rumbo'], ['libre', 'Libre'], ['norte', 'Norte fijo arriba']]} onChange={setOrient} />
       <Choice label="Rumbos con norte" value={s.north} options={[['magnetico', 'Magnético'], ['verdadero', 'Verdadero'], ['cuadricula', 'Cuadrícula']]} onChange={(north) => setting({ north })} />
       {!session.value && <Text label="Tu nombre o patrulla" value={s.name} onChange={(name) => setting({ name })} hint="Identifica tus recorridos y registros" />}
-      {nativo && <><AppVersion /><Background /></>}
+      {nativo && <><AppVersion />{!IOS && <Background />}</>}
       <Row icon="equipo" title="Equipo y servidor" sub={syncText()} onClick={open({ t: 'team' })} />
     </Sheet>
   );
