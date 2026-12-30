@@ -28,6 +28,9 @@ prueba() {
     -parallel-testing-enabled NO -only-testing:"Pruebas/Pruebas/$t" > "$R/$t.log" 2>&1 || ok=1
   grep "✓" "$R/$t.log" || true
   xcrun simctl spawn "$D" log show --last 15m --style compact --predicate 'subsystem == "io.github.renecsc.ranav" OR (process == "ReportCrash" AND eventMessage CONTAINS "RAnav")' 2>/dev/null | tail -n +2 | tail -8 || true
+  # Por qué murió la página o el proceso gráfico, según WebKit y los informes del Mac.
+  xcrun simctl spawn "$D" log show --last 15m --style compact --predicate 'process == "RAnav" AND subsystem == "com.apple.WebKit" AND (eventMessage CONTAINS "erminat" OR eventMessage CONTAINS "GPUProcess" OR eventMessage CONTAINS "didClose" OR eventMessage CONTAINS "crash" OR eventMessage CONTAINS "nresponsive" OR eventMessage CONTAINS "emory")' 2>/dev/null | grep -v "ProcessThrottler\|Timestamp" | cut -c1-330 | awk '!x[substr($0,60)]++' | tail -30 || true
+  python3 -I caidas.py 15 || true
   [ $ok = 0 ] && return 0
   grep -E "error:" "$R/$t.log" | cut -c1-400 | head -8 || true
   # Lo que se alcanzaba a ver en la app al fallar.
