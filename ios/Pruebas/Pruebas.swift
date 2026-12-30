@@ -40,15 +40,25 @@ final class Pruebas: XCTestCase {
     private func ubica(_ lat: Double, _ lon: Double) {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: .init(latitude: lat, longitude: lon), altitude: 1200, horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: .now))
     }
-    /// Camina hacia el norte, 20 m cada segundo y medio.
-    private func camina(_ n: Int) {
+    /// Camina hacia el norte: 20 m cada segundo y medio, o más si iOS tarda en entregar la posición a la app.
+    private func camina(_ n: Int, confirma: Bool = true) {
         for _ in 0..<n {
             let p = [-36.02 + Double(enviadas.count) * 0.00018, -71.2]
+            let t = Date.now
             ubica(p[0], p[1])
             enviadas.append(p)
             Thread.sleep(forTimeInterval: 1.5)
+            guard confirma else { continue }
+            let marca = String(format: "%.7f ", p[0])
+            while !entregadas().contains(marca) {
+                XCTAssertLessThan(Date.now.timeIntervalSince(t), 30, "iOS no entregó a la app la posición \(enviadas.count - 1)")
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+            let s = Date.now.timeIntervalSince(t)
+            if s > 3 { print("  iOS tardó \(Int(s)) s en entregar la posición \(enviadas.count - 1)") }
         }
     }
+    private func entregadas() -> String { (try? String(contentsOf: carpeta.appending(path: "entregadas.txt"), encoding: .utf8)) ?? "" }
     private func bloqueo() {
         let s = NSSelectorFromString("pressLockButton")
         XCTAssertTrue(XCUIDevice.shared.responds(to: s))
@@ -129,12 +139,12 @@ final class Pruebas: XCTestCase {
     func testSonda() {
         ubica(-36.02, -71.2)
         abreApp()
-        camina(8)
+        camina(8, confirma: false)
         escribe(web.textFields.firstMatch, "Op Sonda")
         toca(boton("Crear operación"))
         toca(boton("Grabar"))
         espera(dice("puedes apagar la pantalla"))
-        camina(8)
+        camina(8, confirma: false)
         print("SONDA pantalla: \(dice("6011").label) · \(dice("6012").exists)")
     }
     #endif
@@ -206,6 +216,7 @@ final class Pruebas: XCTestCase {
         paso("dibuja la zona guardada sin acceso a los mapas")
     }
     private func verZona(_ n: String) {
+        ubica(-36.02, -71.2) // con una posición reciente la tarjeta mide lo mismo en ambas fotos
         web.buttons.matching(NSPredicate(format: "label CONTAINS 'MB ·'")).firstMatch.tap()
         Thread.sleep(forTimeInterval: 12)
         foto(n)

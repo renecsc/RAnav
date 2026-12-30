@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 R=/tmp/ranav-ios; rm -rf $R; mkdir -p $R; [ ! -d /tmp/dd ] || ln -s /tmp/dd $R/dd
 cp Pruebas/sin_bloques.js $R/guion.js # lo lee la app si se compiló con MAC_VIRTUAL
+: > $R/entregadas.txt # ahí anota la app cada posición que iOS le entrega
 # IOS=18 elige la versión de iOS; si no, la más nueva.
 RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;print([r for r in json.load(sys.stdin)["runtimes"] if r["platform"]=="iOS" and r["isAvailable"] and r["version"].startswith(sys.argv[1])][-1]["identifier"])' "${IOS:-}")
 D=$(xcrun simctl create RAnav "$1" "$RT")
@@ -28,7 +29,7 @@ prueba() {
   local t=$1 ok=0 p
   xcodebuild test-without-building -project RAnav.xcodeproj -scheme RAnav -destination "id=$D" -derivedDataPath $R/dd \
     -parallel-testing-enabled NO -only-testing:"Pruebas/Pruebas/$t" > "$R/$t.log" 2>&1 || ok=1
-  grep "✓\|la página tardó" "$R/$t.log" || true
+  grep "✓\|la página tardó\|iOS tardó" "$R/$t.log" || true
   xcrun simctl spawn "$D" log show --last 15m --style compact --predicate 'subsystem == "io.github.renecsc.ranav" OR (process == "ReportCrash" AND eventMessage CONTAINS "RAnav")' 2>/dev/null | tail -n +2 | tail -8 || true
   # Por qué murió la página o el proceso gráfico, según WebKit y los informes del Mac.
   xcrun simctl spawn "$D" log show --last 15m --style compact --predicate 'process == "RAnav" AND subsystem == "com.apple.WebKit" AND (eventMessage CONTAINS "erminat" OR eventMessage CONTAINS "GPUProcess" OR eventMessage CONTAINS "didClose" OR eventMessage CONTAINS "crash" OR eventMessage CONTAINS "nresponsive" OR eventMessage CONTAINS "emory")' 2>/dev/null | grep -v "ProcessThrottler\|Timestamp" | cut -c1-330 | awk '!x[substr($0,60)]++' | tail -30 || true

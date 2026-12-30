@@ -19,7 +19,6 @@ jobs:
         # El simulador se cae en los Mac virtuales cuando WebGL usa bloques de uniformes: por eso MAC_VIRTUAL.
         include:
           - { mac: macos-26, equipo: iPhone 17, ios: "26" }
-          - { mac: macos-15, equipo: iPhone 16, ios: "18" }
           - { mac: macos-15-intel, equipo: iPhone 16, ios: "18" }
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +35,7 @@ jobs:
         if: always()
         with: { name: "capturas-${{ matrix.equipo }}-${{ matrix.mac }}", path: /tmp/ranav-ios/*.png, if-no-files-found: ignore }
   sonda:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

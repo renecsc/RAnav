@@ -2,7 +2,7 @@
 # Temporal: compara qué posiciones entrega el simulador según la configuración y la forma de simular.
 set -uo pipefail
 cd "$(dirname "$0")"
-mkdir -p /tmp/ranav-ios; cp Pruebas/sin_bloques.js /tmp/ranav-ios/guion.js
+mkdir -p /tmp/ranav-ios; cp Pruebas/sin_bloques.js /tmp/ranav-ios/guion.js; : > /tmp/ranav-ios/entregadas.txt
 RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;print([r for r in json.load(sys.stdin)["runtimes"] if r["platform"]=="iOS" and r["isAvailable"] and r["version"].startswith(sys.argv[1])][-1]["identifier"])' "$IOS")
 D=$(xcrun simctl create Sonda "$1" "$RT"); xcrun simctl bootstatus "$D" -b >/dev/null
 xcrun simctl install "$D" /tmp/dd/Build/Products/Debug-iphonesimulator/RAnav.app

@@ -18,6 +18,8 @@ def recorrido(f, enviadas):
     [t] = [e["data"] for e in m["entities"] if e["data"]["kind"] == "track"]
     pts = [q for s in t["segments"] for q in s]
     env = json.load(open(enviadas))
+    llegaron = [float(x.split()[0]) for x in open("/tmp/ranav-ios/entregadas.txt")]
+    print(f"  iOS entregó {sum(any(abs(e[0] - y) < 1e-6 for y in llegaron) for e in env)} de {len(env)} posiciones")
     falta = [(i, round(min(metros(e, (q["lat"], q["lon"])) for q in pts), 1)) for i, e in enumerate(env)]
     falta = [x for x in falta if x[1] > 3]
     print(f"  {len(env)} posiciones enviadas, {len(pts)} puntos en {len(t['segments'])} tramos")

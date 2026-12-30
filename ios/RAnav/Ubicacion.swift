@@ -104,6 +104,11 @@ final class Ubicacion: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ m: CLLocationManager, didUpdateLocations ls: [CLLocation]) {
+        #if MAC_VIRTUAL
+        // Para las pruebas: lo que iOS entregó, antes de cualquier filtro.
+        let lineas = ls.map { "\(String(format: "%.7f", $0.coordinate.latitude)) \($0.timestamp.timeIntervalSince1970) \(Date.now.timeIntervalSince1970)\n" }.joined()
+        if let h = FileHandle(forWritingAtPath: "/tmp/ranav-ios/entregadas.txt") { _ = try? h.seekToEnd(); try? h.write(contentsOf: Data(lineas.utf8)); try? h.close() }
+        #endif
         #if SONDA
         Sonda.una.app(ls)
         #endif

@@ -87,9 +87,15 @@ final class Interfaz: UIViewController {
             let d = salida.appending(path: "entrada-\(UUID().uuidString)", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
             let f = d.appending(path: u.lastPathComponent)
-            try FileManager.default.copyItem(at: u, to: f)
-            // iOS deja una copia propia en Documents/Inbox, que nadie más borra.
-            if u.deletingLastPathComponent().lastPathComponent.hasSuffix("Inbox") { try? FileManager.default.removeItem(at: u) }
+            // El original es de la persona y puede estar en iCloud: se lee coordinado y se trabaja con una copia.
+            var falla: NSError?, error: Error?
+            NSFileCoordinator().coordinate(readingItemAt: u, options: .withoutChanges, error: &falla) { v in
+                do { try FileManager.default.copyItem(at: v, to: f) } catch let e { error = e }
+            }
+            if let e = (falla as Error?) ?? error { throw e }
+            // Lo que llega por compartir queda además en la bandeja propia de RAnav, que nadie más borra.
+            let bandeja = URL.documentsDirectory.appending(path: "Inbox", directoryHint: .isDirectory).resolvingSymlinksInPath().path
+            if u.deletingLastPathComponent().resolvingSymlinksInPath().path == bandeja { try? FileManager.default.removeItem(at: u) }
             llegados.append(f)
             evento("ranav-archivo", [:])
         } catch { avisar("No se pudo leer el archivo") }
