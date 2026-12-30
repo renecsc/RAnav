@@ -5,11 +5,21 @@ use rand::RngExt;
 use serde_json::json;
 use std::{io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command, thread, time::Duration};
 use tao::window::Window;
+use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
 use wry::{WebView, WebViewBuilder};
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn prepare() {}
+
+/// Sin terminal a la vista, una falla tiene que verse en un aviso.
+pub fn fail(why: &str) {
+    let _ = std::fs::write(data_dir().join("falla.txt"), why);
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (text, title) = (wide(why), wide("RAnav"));
+    // SAFETY: ambos textos terminan en cero y viven hasta que la llamada vuelve.
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR) };
+}
 
 pub fn attach(view: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
     view.build(window)

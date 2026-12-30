@@ -73,7 +73,17 @@ fn external(url: &str) {
     }
 }
 
-fn main() -> anyhow::Result<()> {
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => 0.into(),
+        Err(e) => {
+            sistema::fail(&format!("RAnav no pudo abrir su ventana: {e:#}"));
+            1.into()
+        }
+    }
+}
+
+fn run() -> anyhow::Result<()> {
     sistema::prepare();
     let files: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| p.exists()).filter_map(|p| std::path::absolute(p).ok()).collect();
     if hand_over(&files) {
@@ -98,7 +108,8 @@ fn main() -> anyhow::Result<()> {
             }
         })
         .with_navigation_handler(move |to| {
-            let own = own(&to, &home2) || to.starts_with("about:") || to.starts_with("blob:");
+            // WebView2 presenta la página de inicio como «data:». Una página no puede navegar sola a una dirección así.
+            let own = own(&to, &home2) || to.starts_with("about:") || to.starts_with("blob:") || (cfg!(windows) && to.starts_with("data:"));
             if !own {
                 external(&to);
             }

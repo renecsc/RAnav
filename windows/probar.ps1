@@ -97,14 +97,15 @@ Set-Content $D\ranav.conf 'RANAV_PUBLICA=https://example.com'
 if ((& $R estado | Out-String) -notmatch '✗ https://example.com') { no 'confunde otro sitio con RAnav' }
 Set-Content $D\ranav.conf 'RANAV_PUBLICA=https://puesto.prueba.ts.net'
 choco install caddy -y --no-progress | Out-Null
-Set-Content Caddyfile "{`n skip_install_trust`n}`npuesto.prueba.ts.net {`n tls internal`n reverse_proxy 127.0.0.1:8080`n}"
+Set-Content Caddyfile "{`n skip_install_trust`n auto_https disable_redirects`n}`npuesto.prueba.ts.net {`n tls internal`n reverse_proxy 127.0.0.1:8080`n}"
 Set-Content dns.mjs "import{createServer}from'http';createServer((q,r)=>r.end(JSON.stringify({Answer:[{type:5,data:'alias.ts.net.'},{type:1,data:'127.0.0.1'}]}))).listen(8053,'127.0.0.1')"
 $caddy = Start-Process (Get-Command caddy).Source 'run --config Caddyfile --adapter caddyfile' -PassThru -NoNewWindow -RedirectStandardError caddy.txt
 $dns = Start-Process node dns.mjs -PassThru -NoNewWindow
 $env:RANAV_DNS = 'http://127.0.0.1:8053/'
 $raiz = "$env:APPDATA\Caddy\pki\authorities\local\root.crt"
 foreach ($i in 1..30) { if (Test-Path $raiz) { break }; Start-Sleep 1 }; Start-Sleep 3
-if ((& $R estado | Out-String) -notmatch '✗ https://puesto.prueba.ts.net') { no 'aceptó un certificado que no es de confianza' }
+$dice = & $R estado | Out-String
+if ($dice -notmatch '✗ https://puesto.prueba.ts.net' -or $dice -notmatch 'certificate') { no "no rechazó por el certificado: $dice" }
 Import-Certificate $raiz -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 $dice = & $R estado | Out-String
 if ($dice -notmatch '✓ Los teléfonos llegan por https://puesto.prueba.ts.net') { Get-Content caddy.txt -Tail 5; curl.exe -sv --ssl-no-revoke --resolve puesto.prueba.ts.net:443:127.0.0.1 https://puesto.prueba.ts.net/api/salud; no "no reconoce una dirección que sí responde: $dice" }

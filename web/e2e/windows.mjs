@@ -2,7 +2,7 @@
 // Uso, tras instalar: node e2e/windows.mjs      CAPTURAS=carpeta guarda imágenes. Necesita playwright-core.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -31,7 +31,7 @@ async function attach() {
 }
 const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
 const sees = (t) => p.getByText(t).first().waitFor();
-const shot = (n) => CAPTURAS && p.screenshot({ path: join(CAPTURAS, `${n}.png`) });
+const shot = async (n) => { if (CAPTURAS) await p.screenshot({ path: join(CAPTURAS, `${n}.png`) }); };
 /** Doble clic: lo abre Windows según el tipo de archivo, no esta prueba. */
 const doubleClick = (f) => spawn('cmd.exe', ['/c', 'start', '', f], { env, stdio: 'ignore' });
 const close = async () => { execFileSync('taskkill', ['/im', 'ranav-escritorio.exe']); await until('se cierra', () => ventanas() === 0); await b.close().catch(() => {}); await pause(1500); };
@@ -94,7 +94,9 @@ try {
   await close();
 } catch (e) {
   console.error(`✗ ${e.stack}`);
-  await shot('fallo-windows')?.catch(() => {});
+  await p?.screenshot({ type: 'jpeg', quality: 40 }).then((j) => console.error(`JPEG ${j.toString('base64')}`)).catch(() => {});
+  const falla = join(process.env.LOCALAPPDATA, 'RAnav', 'falla.txt');
+  console.error('  ventanas:', ventanas(), 'WebView2:', execFileSync('tasklist', ['/fi', 'imagename eq msedgewebview2.exe', '/nh'], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('msedge')).length, existsSync(falla) ? readFileSync(falla, 'utf8') : '');
   console.error('  pantalla:', await p?.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(-700)).catch(() => 'sin respuesta'), '\n  archivos:', files());
   try { execFileSync('taskkill', ['/f', '/im', 'ranav-escritorio.exe']); } catch { /* ya estaba cerrada */ }
   process.exitCode = 1;

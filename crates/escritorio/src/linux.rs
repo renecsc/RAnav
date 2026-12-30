@@ -17,6 +17,10 @@ pub fn prepare() {
     glib::set_application_name("RAnav");
 }
 
+pub fn fail(why: &str) {
+    eprintln!("{why}");
+}
+
 pub fn attach(view: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
     view.build_gtk(window.default_vbox().expect("la ventana tiene contenido"))
 }
