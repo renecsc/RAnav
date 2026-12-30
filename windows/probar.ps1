@@ -8,7 +8,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 $A = 'http://127.0.0.1:8080'
 $D = "$env:ProgramData\RAnav"
 $R = "$env:ProgramFiles\RAnav\ranav.exe"
-$T = "$env:ProgramFiles\Tailscale"
+$Tailscale = "$env:ProgramFiles\Tailscale"
 function ok($t) { Write-Host "✓ $t" }
 function no($t) {
   Write-Host "✗ $t"
@@ -79,9 +79,9 @@ if (@(Get-ChildItem $D\respaldos\ranav-*.db).Count -le $antes) { no 'no hace cop
 ok 'también las hace por su cuenta'
 
 & $R publicar; if (!$LASTEXITCODE) { no 'publicó sin Tailscale' }
-New-Item $T -ItemType Directory -Force | Out-Null
+New-Item $Tailscale -ItemType Directory -Force | Out-Null
 Set-Content doble.cs 'class P { static int Main(string[] a) { System.IO.File.AppendAllText(@"C:\Users\Public\tailscale.txt", string.Join(" ", a) + "\n"); if (a[0] == "status") System.Console.WriteLine("{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"puesto.prueba.ts.net.\"}}"); return 0; } }'
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$T\tailscale.exe" doble.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$Tailscale\tailscale.exe" doble.cs
 $env:RANAV_ESPERA = 1
 foreach ($i in 1..2) { & $R publicar | Out-Null; if (!$LASTEXITCODE) { no 'dio por publicada una dirección que no existe' } }
 $pedido = Get-Content C:\Users\Public\tailscale.txt
@@ -112,9 +112,9 @@ Stop-Process $caddy, $dns
 Remove-Item env:RANAV_DNS, env:RANAV_ESPERA
 ok '«ranav estado» distingue lo que responde de lo que no, y exige un certificado válido'
 
-Remove-Item $T -Recurse
+Remove-Item $Tailscale -Recurse
 choco install tailscale -y --no-progress | Out-Null
-$ayuda = (& "$T\tailscale.exe" funnel --help 2>&1 | Out-String) + (& "$T\tailscale.exe" set --help 2>&1 | Out-String) + (& "$T\tailscale.exe" up --help 2>&1 | Out-String)
+$ayuda = (& "$Tailscale\tailscale.exe" funnel --help 2>&1 | Out-String) + (& "$Tailscale\tailscale.exe" set --help 2>&1 | Out-String) + (& "$Tailscale\tailscale.exe" up --help 2>&1 | Out-String)
 foreach ($o in '--bg', '--yes', '--unattended') { if ($ayuda -notmatch $o) { no "el Tailscale de Windows no tiene $o" } }
 ok 'el Tailscale verdadero de Windows acepta las opciones que se usan'
 
