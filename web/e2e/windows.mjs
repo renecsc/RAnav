@@ -12,7 +12,7 @@ const VENTANA = join(DIR, 'ranav-escritorio.exe'), RANAV = join(DIR, 'ranav.exe'
 const DESCARGAS = join(homedir(), 'Downloads');
 const { CAPTURAS } = process.env;
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --enable-unsafe-swiftshader' };
+const env = { ...process.env, RANAV_AUTOMATIZAR: '1' };
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const until = async (what, f, ms = 30_000) => {
   let last;
@@ -41,6 +41,7 @@ const close = async () => { execFileSync('taskkill', ['/im', 'ranav-escritorio.e
 
 try {
   mkdirSync(DESCARGAS, { recursive: true });
+  rmSync(PUERTO, { force: true });
   for (const f of files()) rmSync(join(DESCARGAS, f));
   execFileSync(RANAV, ['detener']);
   spawn(VENTANA, [], { env, stdio: 'ignore' });
@@ -71,7 +72,7 @@ try {
   await p.locator('.fila', { hasText: 'Exportar e importar' }).click();
   for (let i = 1; i <= 2; i++) { await btn('Guardar archivo').click(); await until(`descarga ${i}`, () => files().length === i); }
   await sees(/Guardado en Descargas: op-windows-[\d-]+\.ranav/);
-  assert.match(files().join(' '), /op-windows-\d{4}-\d\d-\d\d \(2\)\.ranav/, `guarda sin pisar el anterior: ${files()}`);
+  assert.match(files().join(' '), /^op-windows-\d{4}-\d\d-\d\d \(\d\)\.ranav op-windows-\d{4}-\d\d-\d\d\.ranav$/, `guarda sin pisar el anterior: ${files()}`);
   await shot('82-guardado');
   console.log('✓ guarda la operación en Descargas, sin pisar la anterior');
 

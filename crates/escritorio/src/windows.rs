@@ -4,9 +4,9 @@ use crate::{Bus, Msg};
 use rand::RngExt;
 use serde_json::json;
 use std::{io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command, thread, time::Duration};
-use tao::window::Window;
+use tao::{platform::windows::IconExtWindows, window::{Icon, Window}};
 use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
-use wry::{WebView, WebViewBuilder};
+use wry::{WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
@@ -22,6 +22,14 @@ pub fn fail(why: &str) {
 }
 
 pub fn attach(view: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
+    // El ícono número 1 es el que build.rs pone en el programa.
+    window.set_window_icon(Icon::from_resource(1, None).ok());
+    // Solo para las pruebas: WebView2 abre un puerto local por donde manejar la ventana.
+    let view = if std::env::var_os("RANAV_AUTOMATIZAR").is_some() {
+        view.with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=0 --enable-unsafe-swiftshader")
+    } else {
+        view
+    };
     view.build(window)
 }
 
