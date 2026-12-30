@@ -83,6 +83,7 @@ function stamp(prev: Entity | undefined): number {
   return Math.max(Date.now(), (prev?.updated_at ?? 0) + 1);
 }
 
+const author = () => (session.value ? signature(session.value) : settings.value.name);
 /** Crea o modifica un elemento en el teléfono y lo deja en cola para enviar. */
 export async function put(data: Payload, id: string = crypto.randomUUID(), op?: string, owner?: string): Promise<string> {
   const prev = ents.value.get(id);
@@ -98,7 +99,7 @@ export async function put(data: Payload, id: string = crypto.randomUUID(), op?: 
   const op_id = data.kind === 'operation' ? id : op ?? prev?.op_id ?? opId.value;
   if (!op_id) throw new Error('Primero crea o elige una operación');
   try {
-    await merge([{ id, op_id, updated_at: stamp(prev), updated_by: session.value ? signature(session.value) : settings.value.name, deleted: false, rev: prev?.rev ?? 0, data, dirty: true, ...(cordada === undefined ? {} : { cordada }) }]);
+    await merge([{ id, op_id, updated_at: stamp(prev), updated_by: author(), deleted: false, rev: prev?.rev ?? 0, data, dirty: true, ...(cordada === undefined ? {} : { cordada }) }]);
   } catch (e) {
     toast(`No se pudo guardar en el teléfono: ${msg(e)}`, 'error');
     throw e;
@@ -116,7 +117,8 @@ export async function remove(id: string) {
   const e = ents.value.get(id);
   if (!e) return;
   if (!canEdit(e)) { toast('Esto no es de tu cordada: solo puedes verlo', 'error'); return; }
-  await merge([{ ...e, deleted: true, updated_at: stamp(e), dirty: true, error: undefined }]);
+  const { sobre: _s, ajeno: _a, error: _e, ...own } = e;
+  await merge([{ ...own, deleted: true, updated_at: stamp(e), updated_by: author(), dirty: true }]);
   log('info', 'datos', `Elimina ${e.data.kind} ${id.slice(0, 8)}`);
   onLocalChange();
 }
@@ -125,7 +127,7 @@ export async function remove(id: string) {
 
 export type Panel =
   | { t: 'menu' } | { t: 'ops' } | { t: 'list' } | { t: 'detail'; id: string } | { t: 'search'; id?: string; pattern?: Pattern }
-  | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'offline' } | { t: 'chart' }
+  | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'receive'; files: File[] } | { t: 'offline' } | { t: 'chart' }
   | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'team' } | { t: 'person'; id?: string } | { t: 'cordada'; id?: string } | { t: 'roles' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
 export const panel = signal<Panel | null>(null);
 /** Capa del mapa del tiempo, si está abierto. */

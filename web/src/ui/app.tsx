@@ -13,7 +13,8 @@ import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Weather, WeatherBar } from './clima';
 import { Detail, navigate } from './detail';
-import { ChartForm, ExportImport } from './io';
+import { ChartForm, ExportImport, openFiles } from './io';
+import { Receive } from './paquete';
 import { AreaPicker, DownloadChip, Offline } from './zonas';
 import { picking } from '../zonas';
 import { Appearance } from './apariencia';
@@ -47,6 +48,18 @@ export function App() {
       panel.value = { t: 'login' };
     } else if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
     else if (!operation.value) panel.value = { t: 'ops' };
+    // Archivos abiertos con RAnav desde otra app.
+    const received = guard(async () => {
+      const list = JSON.parse(nativo?.recibidos?.() || '[]') as { nombre: string; ruta: string }[];
+      const files = await Promise.all(list.map(async (x) => {
+        const r = await fetch(x.ruta);
+        if (!r.ok) throw new Error(`No se pudo abrir ${x.nombre}`);
+        return new File([await r.blob()], x.nombre);
+      }));
+      if (files.length) await openFiles(files);
+    });
+    addEventListener('ranav-archivo', received);
+    void received();
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
     addEventListener('ranav-atras', () => {
       if (draw.value) return;
@@ -88,6 +101,7 @@ function PanelView() {
     case 'scale': return <ScaleTool />;
     case 'triangulate': return <Triangulate />;
     case 'io': return <ExportImport />;
+    case 'receive': return <Receive key={p.files.map((f) => f.name + f.size).join()} files={p.files} />;
     case 'offline': return <Offline />;
     case 'chart': return <ChartForm />;
     case 'settings': return <Settings />;

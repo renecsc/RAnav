@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { calibrate, exportAs, importFile, parseCoord, type Calibration } from '../core';
 import * as db from '../db';
-import { CAN_SHARE, download, shareFile, toFile } from '../files';
+import { CAN_SHARE, download, shareFile, slug, toFile } from '../files';
 import { log } from '../log';
 import { Icon } from '../icons';
 import { fit, pointsOf } from '../map';
@@ -10,6 +10,7 @@ import { fetchBlob, uploadMap } from '../sync';
 import type { ControlPoint } from '../types';
 import { Choice, Facts, Field, Sheet, Text, Warn } from './bits';
 import { KIND } from './detail';
+import { ShareOperation } from './paquete';
 import { shrink } from './photo';
 
 const FORMATS = [
@@ -20,7 +21,31 @@ const MIME: Record<string, string> = {
   gpx: 'application/gpx+xml', kmz: 'application/vnd.google-earth.kmz', kml: 'application/vnd.google-earth.kml+xml', geojson: 'application/geo+json', csv: 'text/csv',
 };
 
-function pickFiles(accept: string, cb: (f: File[]) => void, multiple = false) {
+const IMPORTS = '.ranav,.gpx,.kml,.kmz,.geojson,.json,.csv';
+/** Archivos elegidos o abiertos desde otra app. */
+export async function openFiles(files: File[]) {
+  const packages: File[] = [];
+  const others: File[] = [];
+  // Algunas apps de mensajes cambian el nombre: decide el contenido.
+  for (const f of files) {
+    const head = await f.slice(0, 64).text();
+    (/\.ranav$/i.test(f.name) || (head.startsWith('PK') && head.includes('paquete.json')) ? packages : others).push(f);
+  }
+  if (others.length && !operation.value) toast('Primero crea o elige una operación', 'error');
+  else for (const f of others) try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      log('info', 'archivos', `Abre un archivo .${/\.(\w{1,8})$/.exec(f.name)?.[1] ?? '(sin extensión)'} de ${bytes.length} bytes`);
+      const list = importFile(f.name, bytes);
+      for (const p of list) await put(p);
+      log('info', 'archivos', `Importa ${f.name.split('.').pop()}: ${list.length} elementos`);
+      fit(list.flatMap(pointsOf));
+      toast(`${f.name}: ${list.length} elemento(s) importados`);
+    } catch (e) { toast(`${f.name}: ${msg(e)}`, 'error'); }
+  if (packages.length) panel.value = { t: 'receive', files: packages };
+}
+export const pickImport = () => pickFiles(IMPORTS, (f) => void openFiles(f), true);
+
+export function pickFiles(accept: string, cb: (f: File[]) => void, multiple = false) {
   const i = document.createElement('input');
   i.type = 'file';
   i.accept = accept;
@@ -44,29 +69,18 @@ export function ExportImport() {
         if (b) photos.push([e.id, new Uint8Array(await b.arrayBuffer())]); else missing++;
       }
       const bytes = exportAs(fmt, [operation.value!, ...list], photos);
-      const slug = operation.value!.data.name.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'ranav';
-      const file = toFile(bytes as BlobPart, fmt, slug, MIME[fmt]);
+      const file = toFile(bytes as BlobPart, fmt, slug(operation.value!.data.name) || 'ranav', MIME[fmt]);
       log('info', 'archivos', `Exporta ${fmt}: ${list.length} elementos, ${Math.round(bytes.length / 1024)} KB${missing ? `, faltan ${missing} fotos` : ''}`);
-      if (viaShare) await shareFile(file); else download(file);
+      if (viaShare) await shareFile(file); else await download(file);
       if (missing) toast(`${missing} foto(s) no están en este teléfono y no se incluyeron`, 'error');
     } catch (e) { toast(msg(e), 'error'); }
     setBusy('');
   };
-  const load = (files: File[]) => void (async () => {
-    for (const f of files) try {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      log('info', 'archivos', `Abre un archivo .${/\.(\w{1,8})$/.exec(f.name)?.[1] ?? '(sin extensión)'} de ${bytes.length} bytes`);
-      const list = importFile(f.name, bytes);
-      for (const p of list) await put(p);
-      log('info', 'archivos', `Importa ${f.name.split('.').pop()}: ${list.length} elementos`);
-      fit(list.flatMap(pointsOf));
-      toast(`${f.name}: ${list.length} elemento(s) importados`);
-    } catch (e) { toast(`${f.name}: ${msg(e)}`, 'error'); }
-  })();
   return (
     <Sheet title="Exportar e importar" back={{ t: 'menu' }}>
-      {!operation.value ? <p class="nota">Primero crea o elige una operación.</p> : <>
-        <h3>Exportar «{operation.value.data.name}»</h3>
+      {!operation.value ? <p class="nota">Primero crea o elige una operación, o abre el archivo que te enviaron.</p> : <>
+        <ShareOperation />
+        <h3>Exportar para otros programas</h3>
         {items.value.length === 0 ? <p class="nota">La operación aún no tiene elementos.</p> : <>
           <fieldset class="opciones"><legend>Incluir</legend><div>
             {kinds.map((k) => <button type="button" key={k} aria-pressed={!off.includes(k)} onClick={() => setOff(off.includes(k) ? off.filter((x) => x !== k) : [...off, k])}>{KIND[k].plural}</button>)}
@@ -77,10 +91,10 @@ export function ExportImport() {
               {CAN_SHARE && <button type="button" class="icono" disabled={!!busy} aria-label={`Compartir ${n}`} onClick={() => run(f, true)}><Icon n="compartir" /></button>}
             </li>))}</ul>
         </>}
-        <h3>Importar</h3>
-        <p class="nota">Puntos, rutas, recorridos y áreas desde GPX, KML, KMZ, GeoJSON o CSV con latitud y longitud.</p>
-        <button type="button" onClick={() => pickFiles('.gpx,.kml,.kmz,.geojson,.json,.csv', load, true)}><Icon n="archivo" />Elegir archivos</button>
       </>}
+      <h3>Importar</h3>
+      <p class="nota">Operaciones completas de RAnav, y puntos, rutas, recorridos y áreas desde GPX, KML, KMZ, GeoJSON o CSV con latitud y longitud.</p>
+      <button type="button" onClick={pickImport}><Icon n="archivo" />Elegir archivos</button>
     </Sheet>
   );
 }

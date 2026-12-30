@@ -199,13 +199,11 @@ async fn login(State(app): State<Shared>, h: HeaderMap, Json(l): Json<Login>) ->
     if name.is_empty() {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Escribe tu nombre"));
     }
-    let entered = if bool::from(hash(l.key.trim()).as_bytes().ct_eq(app.key_hash.as_bytes())) {
-        Some((Access::owner(name.clone()), None, app.key_hash.clone()))
-    } else {
-        let n = name.clone();
-        app.db(move |c| equipo::enter(c, &n, &l.key)).await?.map(|(a, id, key)| (a, Some(id), key))
-    };
-    let Some((access, person, key)) = entered else {
+    let team = app.key_hash.clone();
+    let owner = bool::from(hash(l.key.trim()).as_bytes().ct_eq(team.as_bytes()));
+    let n = name.clone();
+    let entered = app.db(move |c| if owner { Ok(Some((Access::owner(c, n, &team)?, team))) } else { equipo::enter(c, &n, &l.key) }).await?;
+    let Some((access, key)) = entered else {
         // Retardo con cupos: frena la fuerza bruta sin dejar fuera al equipo.
         let _slot = app.login_slots.acquire().await?;
         tokio::time::sleep(Duration::from_millis(700)).await;
@@ -213,6 +211,7 @@ async fn login(State(app): State<Shared>, h: HeaderMap, Json(l): Json<Login>) ->
     };
     let t = random_token(32);
     let th = hash(&t);
+    let person = (!access.id.is_empty()).then(|| access.id.clone());
     app.db(move |c| db::add_session(c, &th, &name, &key, person.as_deref(), now())).await?;
     let mut me = serde_json::to_value(&access)?;
     if l.token {
@@ -249,12 +248,20 @@ async fn save_cordada(State(app): State<Shared>, _: Admin, Json(t): Json<Cordada
 
 async fn save_person(State(app): State<Shared>, _: Admin, Json(p): Json<Person>) -> Res<Json<Value>> {
     let (p, key) = checked(app.db(move |c| equipo::save_person(c, p)).await?)?;
-    Ok(Json(json!({ "person": p, "key": key })))
+    let me = with_key(&app, &p.id, key.is_some()).await?;
+    Ok(Json(json!({ "person": p, "key": key, "me": me })))
 }
 
 async fn renew_key(State(app): State<Shared>, _: Admin, Path(id): Path<String>) -> Res<Json<Value>> {
-    let key = checked(app.db(move |c| equipo::renew_key(c, &id)).await?)?;
-    Ok(Json(json!({ "key": key })))
+    let i = id.clone();
+    let key = checked(app.db(move |c| equipo::renew_key(c, &i)).await?)?;
+    Ok(Json(json!({ "key": key, "me": with_key(&app, &id, true).await? })))
+}
+
+/// Con la clave recién creada va el acceso completo: permite preparar un teléfono que no tendrá señal.
+async fn with_key(app: &Shared, id: &str, new: bool) -> Res<Option<Access>> {
+    let id = id.to_string();
+    Ok(if new { app.db(move |c| equipo::person_access(c, &id)).await? } else { None })
 }
 
 async fn save_roles(State(app): State<Shared>, _: Admin, Json(r): Json<Roles>) -> Res<StatusCode> {
@@ -278,7 +285,8 @@ struct SyncReq {
 
 async fn sync(State(app): State<Shared>, User(a): User, Json(r): Json<SyncReq>) -> Res<Json<db::SyncResult>> {
     let sent = r.changes.len();
-    let res = app.db(move |c| db::sync(c, &a, r.server_id.as_deref(), r.scope.as_deref(), r.cursor, r.changes, now())).await?;
+    let team = app.key_hash.clone();
+    let res = app.db(move |c| db::sync(c, &a, &team, r.server_id.as_deref(), r.scope.as_deref(), r.cursor, r.changes, now())).await?;
     if sent > 0 || !res.changes.is_empty() {
         tracing::info!("sincronización: {sent} recibidos, {} entregados, {} rechazados", res.changes.len(), res.rejected.len());
     }

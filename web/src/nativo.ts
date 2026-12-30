@@ -10,6 +10,10 @@ interface Puente {
   olvidar(id: string): void;
   guardar(nombre: string, tipo: string, base64: string): void;
   compartir(nombre: string, tipo: string, base64: string): void;
+  /** Acumula un archivo grande; `guardar` o `compartir` sin contenido lo entregan. */
+  parte?(base64: string, primera: boolean): void;
+  /** Archivos con que se abrió la app, una sola vez: [{ nombre, ruta }]. El evento `ranav-archivo` avisa que hay. */
+  recibidos?(): string;
   compartirTexto(texto: string): void;
   pantalla(encendida: boolean): void;
   /** Falso si faltan sensores. Entrega `ranav-rumbo`: { rumbo, calidad }. Falta en versiones antiguas de la app. */

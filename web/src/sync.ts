@@ -3,6 +3,7 @@ import { signal } from '@preact/signals';
 import * as db from './db';
 import { canEdit, roleName, roster, session, type Cordada, type Me, type Person, type Roster } from './equipo';
 import { describe, log } from './log';
+import { previas } from './paquete';
 import { SITE_SOURCES, SOLO } from './site';
 import { ents, forget, mapSources, merge, msg, opId, operations, pending, setOnLocalChange, setting, toast } from './state';
 import type { Entity, MapSource } from './types';
@@ -16,7 +17,16 @@ class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+let redeeming: Promise<void> | undefined;
+/** Teléfono preparado con un archivo: la primera vez que hay señal cambia la clave por una sesión. */
+async function redeem(m: Me) {
+  const me = await send<Me>(`${m.server}/api/entrar`, { name: m.code || m.name, key: m.key, token: true });
+  session.value = { ...me, server: m.server };
+  log('info', 'sesión', `Ingreso correcto: ${roleName(me.role)}`);
+}
+
 async function req(path: string, init: RequestInit & { ms?: number } = {}): Promise<Response> {
+  if (session.value?.key && !/^https?:/.test(path)) await (redeeming ??= redeem(session.value).finally(() => { redeeming = undefined; }));
   const m = session.value;
   const headers = new Headers(init.headers);
   if (m?.token && !headers.has('authorization')) headers.set('authorization', `Bearer ${m.token}`);
@@ -77,8 +87,8 @@ export async function refreshRoster() {
 }
 export async function saveCordada(c: Partial<Cordada>) { const r = await send<Cordada>('/api/equipo/cordadas', c); await refreshRoster(); return r; }
 /** Al crear a alguien entrega también su clave: es la única vez que se ve. */
-export async function savePerson(p: Partial<Person>) { const r = await send<{ person: Person; key: string | null }>('/api/equipo/personas', p); await refreshRoster(); return r; }
-export const renewKey = async (id: string) => (await send<{ key: string }>(`/api/equipo/personas/${id}/clave`, {})).key;
+export async function savePerson(p: Partial<Person>) { const r = await send<{ person: Person; key: string | null; me: Me | null }>('/api/equipo/personas', p); await refreshRoster(); return r; }
+export const renewKey = (id: string) => send<{ key: string; me: Me }>(`/api/equipo/personas/${id}/clave`, {});
 export async function saveRoles(roles: Roster['roles']) { await send('/api/equipo/roles', roles); await refreshRoster(); }
 
 /** El servidor dice en cada sincronización quién soy: administración pudo cambiarlo. */
@@ -126,6 +136,7 @@ export async function run(): Promise<void> {
   const wasOff = link.value === 'local' || link.value === 'sin_senal';
   link.value = 'sincronizando';
   try {
+    await syncOld();
     await syncEntities();
     if (wasOff) { log('info', 'enlace', 'Conectado al servidor'); onReconnect(); }
     await syncPhotos();
@@ -145,6 +156,17 @@ export async function run(): Promise<void> {
     running = false;
     if (again) { again = false; schedule(500); }
   }
+}
+
+/** Lo reemplazado al juntar archivos: el servidor lo deja en su historial. */
+async function syncOld() {
+  const old = await previas();
+  if (!old.length) return;
+  // Con el cursor al final no devuelve cambios: esos los pide la sincronización normal.
+  const body = await gzip(JSON.stringify({ server_id: await db.kvGet<string>('server_id'), scope: await db.kvGet<string>('alcance'), cursor: Number.MAX_SAFE_INTEGER, changes: old }));
+  await req('/api/sync', { method: 'POST', body, ms: 90_000, headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' } });
+  await db.kvSet('previas', (await previas()).slice(old.length));
+  log('info', 'enlace', `Versiones anteriores enviadas: ${old.length}`);
 }
 
 async function syncEntities() {
@@ -167,7 +189,7 @@ async function syncEntities() {
       server_id: await db.kvGet<string>('server_id'),
       cursor: redo?.cursor ?? (await db.kvGet<number>('cursor')) ?? 0,
       scope: redo?.scope ?? (await db.kvGet<string>('alcance')),
-      changes: batch.map(({ dirty: _d, error: _e, ...e }) => e),
+      changes: batch.map(({ dirty: _d, error: _e, ...e }) => (e.sobre ? { id: e.id, updated_by: e.updated_by, sobre: e.sobre } : e)),
     }));
     const r = await req('/api/sync', {
       method: 'POST', body, ms: 90_000, headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
@@ -182,7 +204,7 @@ async function syncEntities() {
     for (const sent of batch) {
       const cur = ents.value.get(sent.id);
       // Si se editó mientras viajaba, sigue pendiente.
-      if (cur && cur.updated_at === sent.updated_at) updates.set(sent.id, { ...cur, dirty: rejected.has(sent.id), error: rejected.get(sent.id) });
+      if (cur && cur.updated_at === sent.updated_at) updates.set(sent.id, rejected.has(sent.id) ? { ...cur, error: rejected.get(sent.id) } : { ...cur, dirty: false, error: undefined, sobre: undefined, ajeno: undefined });
     }
     for (const remote of res.changes) {
       const cur = updates.get(remote.id) ?? ents.value.get(remote.id);

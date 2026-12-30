@@ -6,6 +6,7 @@
 
 use anyhow::Result;
 use rand::RngExt;
+use ranav_core::paquete::{self, Sobre};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -21,6 +22,7 @@ INSERT OR IGNORE INTO roles VALUES
   ('lider','todo','todo'), ('planificacion','todo','todo'), ('jefe','todo','todo'), ('navegacion','todo','todo'),
   ('rescatista','cordada','cordada');
 INSERT OR IGNORE INTO meta VALUES ('equipo_rev', '1');
+INSERT OR IGNORE INTO meta VALUES ('firma', lower(hex(randomblob(32))));
 ";
 
 /// Para todas las cordadas.
@@ -108,11 +110,17 @@ pub struct Access {
     pub admin: bool,
     pub read: Scope,
     pub write: Scope,
+    /// Vacío en quien entra con la clave de administración.
+    pub id: String,
+    /// Llave con que su teléfono firma lo que entrega en archivos. Deja de valer al renovar la clave.
+    pub sign: String,
 }
 
 impl Access {
-    pub fn owner(name: String) -> Self {
-        Self { name, code: String::new(), role: None, cordada: None, admin: true, read: Scope::Todo, write: Scope::Todo }
+    /// Quien entra con la clave de administración.
+    pub fn owner(c: &Connection, name: String, team_hash: &str) -> Result<Self> {
+        let sign = sign_key(c, "", team_hash)?;
+        Ok(Self { name, code: String::new(), role: None, cordada: None, admin: true, read: Scope::Todo, write: Scope::Todo, id: String::new(), sign })
     }
 
     /// Firma de cada edición: código y nombre.
@@ -354,6 +362,29 @@ pub fn save_person(c: &mut Connection, mut p: Person) -> Checked<(Person, Option
     Ok(Ok((p, key)))
 }
 
+/// Acceso completo de una persona, para prepararle el teléfono sin señal.
+pub fn person_access(c: &Connection, id: &str) -> Result<Option<Access>> {
+    seal(c, c.query_row(&format!("{ACCESS} AND p.id = ?1"), [id], |r| Ok((access(r)?, r.get(7)?))).optional()?)
+}
+
+fn sign_key(c: &Connection, id: &str, key_hash: &str) -> Result<String> {
+    let secret: String = c.query_row("SELECT value FROM meta WHERE key = 'firma'", [], |r| r.get(0))?;
+    Ok(paquete::sign(&secret, &format!("{id}:{key_hash}")))
+}
+
+fn seal(c: &Connection, found: Option<(Access, String)>) -> Result<Option<Access>> {
+    found.map(|(mut a, key_hash)| {
+        a.sign = sign_key(c, &a.id, &key_hash)?;
+        Ok(a)
+    }).transpose()
+}
+
+/// Autor de una ficha que llegó en un archivo, si su firma es válida y sigue con acceso.
+pub fn author(c: &Connection, s: &Sobre, name: &str, team_hash: &str) -> Result<Option<Access>> {
+    let a = if s.de.is_empty() { Some(Access::owner(c, name.to_string(), team_hash)?) } else { person_access(c, &s.de)? };
+    Ok(a.filter(|a| paquete::verify(&a.sign, &s.texto, &s.firma)))
+}
+
 /// Clave nueva: la anterior y las sesiones abiertas con ella dejan de servir.
 pub fn renew_key(c: &Connection, id: &str) -> Checked<String> {
     let k = new_key();
@@ -406,19 +437,22 @@ fn access(r: &rusqlite::Row) -> rusqlite::Result<Access> {
         admin: r.get(4)?,
         read: Scope::parse(&r.get::<_, String>(5)?),
         write: Scope::parse(&r.get::<_, String>(6)?),
+        id: r.get(8)?,
+        sign: String::new(),
     })
 }
 
-/// Persona que entra con su código (o su nombre) y su clave: permisos, id y huella de la clave.
-pub fn enter(c: &Connection, who: &str, key: &str) -> Result<Option<(Access, String, String)>> {
+/// Persona que entra con su código (o su nombre) y su clave: permisos y huella de la clave.
+pub fn enter(c: &Connection, who: &str, key: &str) -> Result<Option<(Access, String)>> {
     let found = c
-        .query_row(&format!("{ACCESS} AND p.key_hash = ?1"), [key_hash(key)], |r| Ok((access(r)?, r.get::<_, String>(8)?, r.get::<_, String>(7)?)))
+        .query_row(&format!("{ACCESS} AND p.key_hash = ?1"), [key_hash(key)], |r| Ok((access(r)?, r.get::<_, String>(7)?)))
         .optional()?;
     let who = who.trim().to_lowercase();
-    Ok(found.filter(|(a, ..)| a.code.to_lowercase() == who || a.name.to_lowercase() == who))
+    let Some((a, hash)) = found.filter(|(a, _)| a.code.to_lowercase() == who || a.name.to_lowercase() == who) else { return Ok(None) };
+    Ok(seal(c, Some((a, hash.clone())))?.map(|a| (a, hash)))
 }
 
 /// La sesión vale mientras la persona siga activa y su clave no cambie.
 pub fn session(c: &Connection, person: &str, key_hash: &str) -> Result<Option<Access>> {
-    Ok(c.query_row(&format!("{ACCESS} AND p.id = ?1 AND p.key_hash = ?2"), [person, key_hash], access).optional()?)
+    seal(c, c.query_row(&format!("{ACCESS} AND p.id = ?1 AND p.key_hash = ?2"), [person, key_hash], |r| Ok((access(r)?, r.get(7)?))).optional()?)
 }

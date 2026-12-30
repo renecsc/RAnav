@@ -7,6 +7,7 @@ import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { msg, operation, panel, setting, settings, toast } from '../state';
 import { login, logout, refreshRoster, renewKey, saveCordada, savePerson, saveRoles, serverOrigin, syncText } from '../sync';
+import { PreparePhone } from './paquete';
 import { copy, Field, Row, Select, Sheet, Toggle } from './bits';
 
 const offline = (e: unknown) => (navigator.onLine ? msg(e) : 'Necesitas señal para llegar al servidor');
@@ -116,6 +117,7 @@ export function PersonForm({ id }: { id?: string }) {
   const old = roster.value?.people.find((p) => p.id === id);
   const [p, setP] = useState<Partial<Person> & { role: Role }>(old ?? { name: '', code: '', role: 'rescatista', cordada: cordadas.value.length === 1 ? cordadas.value[0].id : null, admin: false, active: true });
   const [key, setKey] = useState('');
+  const [me, setMe] = useState<Me | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (x: Partial<Person>) => setP((v) => ({ ...v, ...x }));
@@ -137,6 +139,7 @@ export function PersonForm({ id }: { id?: string }) {
           <button type="button" class="acento" onClick={() => void invite(text)}>Enviar invitación</button>
           <button type="button" onClick={() => void copy(text)}>Copiar</button>
         </div>
+        {me && <PreparePhone identity={{ me, key, server: serverOrigin() }} />}
         <button type="button" onClick={() => { panel.value = back; }}>Listo</button>
       </Sheet>
     );
@@ -155,9 +158,10 @@ export function PersonForm({ id }: { id?: string }) {
       <button type="button" class="principal" disabled={busy || !p.name?.trim() || (needs && !p.cordada)} onClick={() => run(async () => {
         const r = await savePerson({ ...p, cordada: needs ? p.cordada : null });
         setP(r.person);
+        setMe(r.me);
         if (r.key) setKey(r.key); else { toast(`Guardado: ${r.person.code} ${r.person.name}`); panel.value = back; }
       })}>{old ? 'Guardar cambios' : 'Crear acceso'}</button>
-      {old && <button type="button" disabled={busy} onClick={() => run(async () => { setKey(await renewKey(old.id)); })}>Generar clave nueva</button>}
+      {old && <button type="button" disabled={busy} onClick={() => run(async () => { const r = await renewKey(old.id); setMe(r.me); setKey(r.key); })}>Generar clave nueva</button>}
       {old && <p class="nota">La clave nueva cierra su sesión en el teléfono anterior: úsala si lo pierde.</p>}
     </Sheet>
   );

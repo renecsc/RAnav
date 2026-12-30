@@ -1,7 +1,7 @@
 //! Puente WebAssembly: expone el núcleo al teléfono con JSON como contrato.
 
 use ranav_core::{
-    calibrate, coords, datum::Datum, dem, export, geodesy, grid, import, model::*, navigation, patterns, photo,
+    calibrate, coords, datum::Datum, dem, export, geodesy, grid, import, model::*, navigation, paquete, patterns, photo,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use wasm_bindgen::prelude::*;
@@ -107,6 +107,25 @@ pub fn import_file(name: &str, bytes: &[u8], now_ms: f64) -> R<String> {
 #[wasm_bindgen]
 pub fn validate(payload: &str) -> R<()> {
     core(from::<Payload>(payload)?.validate())
+}
+
+#[wasm_bindgen]
+pub fn sign(key: &str, text: &str) -> String {
+    paquete::sign(key, text)
+}
+
+/// Fichas de un archivo de operación, ya revisadas.
+#[wasm_bindgen]
+pub fn check_package(entities: &str) -> R<String> {
+    to(&paquete::check(from(entities)?))
+}
+
+/// CRC-32 que exige el formato ZIP. `seed` continúa una cuenta anterior.
+#[wasm_bindgen]
+pub fn crc32(seed: u32, bytes: &[u8]) -> u32 {
+    let mut h = crc32fast::Hasher::new_with_initial(seed);
+    h.update(bytes);
+    h.finalize()
 }
 
 /// Acumula entidades y fotos para exportar sin duplicar todo en memoria como JSON.

@@ -14,6 +14,7 @@ import { session, syncText } from '../sync';
 import type { Entity, Kind, Operation } from '../types';
 import { Choice, Delete, Field, Row, Select, Sheet, Text, Toggle } from './bits';
 import { KIND, subtitle } from './detail';
+import { pickImport } from './io';
 
 const open = (p: Panel) => () => { panel.value = p; };
 
@@ -50,7 +51,7 @@ export const Menu = () => (
       <Row icon="coordenadas" title="Coordenadas" onClick={open({ t: 'coords' })} />
       <Row icon="triangular" title="Triangular" onClick={open({ t: 'triangulate' })} />
       <Row icon="escala" title="Escalas" onClick={open({ t: 'scale' })} />
-      <Row icon="archivo" title="Exportar e importar" onClick={open({ t: 'io' })} />
+      <Row icon="archivo" title="Exportar e importar" sub="Y juntar operaciones sin señal" onClick={open({ t: 'io' })} />
       <Row icon="descarga" title="Mapas sin señal" onClick={open({ t: 'offline' })} />
       <Row icon="carta" title="Calibrar carta" onClick={open({ t: 'chart' })} />
       <Row icon="operacion" title="Operaciones" onClick={open({ t: 'ops' })} />
@@ -106,6 +107,7 @@ export function Ops() {
         <label class="campo"><span>Nueva operación</span><input value={name} maxLength={120} placeholder="Búsqueda cajón del Achibueno" onInput={(e) => setName(e.currentTarget.value)} /></label>
         <button class="principal" disabled={!name.trim()}>Crear operación</button>
       </form> : !operations.value.length && <p class="nota">El mando aún no crea la operación. Aparecerá aquí cuando sincronices.</p>}
+      <button type="button" onClick={pickImport}><Icon n="archivo" />Abrir archivo de operación</button>
       {operations.value.length > 0 && <h3>Existentes</h3>}
       {operations.value.map((o) => {
         const d = o.data as Operation;
