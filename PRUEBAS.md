@@ -94,7 +94,11 @@ En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o
 
 ## App de iPhone
 
-`ios/probar.sh` maneja la app en un iPhone simulado: permiso de ubicación, grabación con el teléfono bloqueado y con otra app abierta, archivos y zonas sin señal. En los Mac virtuales de GitHub con iOS 26 la página quedaba en blanco. El informe de caída muestra la causa: el controlador gráfico virtual (`AppleParavirtGPUMetalIOGPUFamily`, dentro de `SimMetalHost`) aborta al dibujar WebGL y WebKit cierra la página. Un iPhone real no usa ese controlador. Con iOS 18 pasó lo mismo. Por eso ahí la app se prueba sin mapa, y el mapa se intenta en un Mac Intel. La brújula no se puede probar en un simulador.
+`ios/probar.sh` maneja la app en un iPhone simulado: permiso de ubicación, grabación con el teléfono bloqueado y con otra app abierta, archivos y zonas sin señal. En los Mac virtuales de GitHub la página quedaba en blanco, con iOS 18 y 26 y con procesadores Apple e Intel. Los informes de caída muestran la causa: el simulador de Metal de Apple aborta cuando WebGL usa bloques de uniformes, y MapLibre los usa siempre. Un iPhone real no pasa por ese simulador, pero **falta comprobar el mapa en uno**.
+
+Solo para esta prueba, `ios/Pruebas/sin_bloques.js` reemplaza esos bloques por uniformes sueltos; la app instalable no lo lleva. En Chromium se comparó el mapa con y sin ese reemplazo, en dos acercamientos: 0 píxeles distintos.
+
+La brújula no se puede probar en un simulador.
 
 ## Clima
 

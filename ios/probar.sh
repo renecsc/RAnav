@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 R=/tmp/ranav-ios; rm -rf $R; mkdir -p $R; [ ! -d /tmp/dd ] || ln -s /tmp/dd $R/dd
-# IOS=18 elige la versión de iOS; si no, la más nueva. MAPA=no omite lo que necesita ver el mapa (la app se compila con SIN_MAPA).
+cp Pruebas/sin_bloques.js $R/guion.js # lo lee la app si se compiló con MAC_VIRTUAL
+# IOS=18 elige la versión de iOS; si no, la más nueva.
 RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;print([r for r in json.load(sys.stdin)["runtimes"] if r["platform"]=="iOS" and r["isAvailable"] and r["version"].startswith(sys.argv[1])][-1]["identifier"])' "${IOS:-}")
 D=$(xcrun simctl create RAnav "$1" "$RT")
 echo "$1 con $RT"
@@ -57,8 +58,7 @@ if [ -d "$A" ]; then
 else echo "✗ test2Archivo: falta la carpeta «En mi iPhone»"; fallas=$((fallas + 1)); fi
 for f in archivos juntar lista repetido; do mini $f; done
 
-if [ "${MAPA:-si}" = no ]; then echo "— sin comprobar en este equipo: el mapa y las zonas sin señal"
-elif prueba test3Zona; then
+if prueba test3Zona; then
   for h in s3.amazonaws.com tiles.openfreemap.org tiles.maps.eox.at tile.openstreetmap.org tile.opentopomap.org; do printf '127.0.0.1 %s # ranav\n::1 %s # ranav\n' $h $h; done | sudo tee -a /etc/hosts >/dev/null
   sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder
   for h in s3.amazonaws.com tiles.openfreemap.org; do ! curl -s -m 5 -o /dev/null "https://$h/" || { echo "✗ $h sigue disponible"; exit 1; }; done

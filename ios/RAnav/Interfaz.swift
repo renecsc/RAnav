@@ -23,9 +23,9 @@ final class Interfaz: UIViewController {
         c.setURLSchemeHandler(Incluidos(salida: salida), forURLScheme: Self.esquema)
         c.userContentController.addUserScript(WKUserScript(source: Self.puente, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         c.userContentController.add(self, name: "ranav")
-        #if SIN_MAPA
-        // Solo para probar en un Mac virtual: su controlador gráfico se cae al dibujar WebGL y arrastra a la página.
-        c.userContentController.addUserScript(WKUserScript(source: "HTMLCanvasElement.prototype.getContext = ((g) => function (t, ...a) { return /webgl/.test(t) ? null : g.call(this, t, ...a); })(HTMLCanvasElement.prototype.getContext);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        #if MAC_VIRTUAL
+        // Solo en las pruebas: adapta WebGL al simulador (ver ios/Pruebas/sin_bloques.js). El simulador lee el disco del Mac.
+        c.userContentController.addUserScript(WKUserScript(source: try! String(contentsOfFile: "/tmp/ranav-ios/guion.js", encoding: .utf8), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         #endif
         c.allowsInlineMediaPlayback = true
         web = WKWebView(frame: view.bounds, configuration: c)

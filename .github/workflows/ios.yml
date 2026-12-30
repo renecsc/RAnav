@@ -10,31 +10,31 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulador:
-    name: simulador (${{ matrix.equipo }}, mapa ${{ matrix.mapa }})
+    name: simulador (${{ matrix.equipo }}, ${{ matrix.mac }})
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # El controlador gráfico de los Mac virtuales con procesador Apple se cae al dibujar el mapa, con iOS 26 y con iOS 18:
-        # ahí se prueba todo lo demás. El mapa se intenta en un Mac Intel, que no usa ese controlador.
+        # El simulador se cae en los Mac virtuales cuando WebGL usa bloques de uniformes: por eso MAC_VIRTUAL.
         include:
-          - { mac: macos-26, equipo: iPhone 17, ios: "26", mapa: "no" }
-          - { mac: macos-15-intel, equipo: iPhone 16, ios: "18", mapa: "si" }
+          - { mac: macos-26, equipo: iPhone 17, ios: "26" }
+          - { mac: macos-15, equipo: iPhone 16, ios: "18" }
+          - { mac: macos-15-intel, equipo: iPhone 16, ios: "18" }
     steps:
       - uses: actions/checkout@v4
       - name: Compila la app y las pruebas
         working-directory: ios
         run: |
-          xcodebuild -version; xcrun simctl list runtimes | grep iOS
+          xcodebuild -version; xcrun simctl list runtimes | grep iOS; ls -d /Applications/Xcode*
           xcodebuild build-for-testing -project RAnav.xcodeproj -scheme RAnav -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=YES \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG ${{ matrix.mapa == 'no' && 'SIN_MAPA' || '' }}" > /tmp/compila.log 2>&1 \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG MAC_VIRTUAL" > /tmp/compila.log 2>&1 \
             || { grep -E "error|warning: " /tmp/compila.log | sort -u | head -40; tail -15 /tmp/compila.log; exit 1; }
       - run: ios/probar.sh "${{ matrix.equipo }}"
-        env: { IOS: "${{ matrix.ios }}", MAPA: "${{ matrix.mapa }}" }
+        env: { IOS: "${{ matrix.ios }}" }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "capturas-${{ matrix.equipo }}", path: /tmp/ranav-ios/*.png, if-no-files-found: ignore }
+        with: { name: "capturas-${{ matrix.equipo }}-${{ matrix.mac }}", path: /tmp/ranav-ios/*.png, if-no-files-found: ignore }
   # App para iPhone reales, sin firma: la firma quien la instala, con su cuenta de Apple.
   instalable:
     runs-on: macos-26
