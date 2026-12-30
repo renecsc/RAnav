@@ -906,11 +906,15 @@ const scenarios = {
     const s0 = await scale();
     await face(140);
     await p.evaluate(() => { window.__tap = []; addEventListener('touchend', (e) => __tap.push(e.timeStamp), true); });
-    await p.touchscreen.tap(200, 420); await p.waitForTimeout(80); await p.touchscreen.tap(200, 420);
-    await p.waitForFunction((s) => document.querySelector('.escala').textContent !== s, s0).catch(async (e) => {
-      const [a, b] = await p.evaluate(() => __tap);
-      throw new Error(`el doble toque no acercó; entre los dos toques pasaron ${Math.round(b - a)} ms`, { cause: e });
-    });
+    // Con el equipo cargado los dos toques pueden llegar con más de 500 ms de diferencia, y eso no es un doble toque: se repite el gesto.
+    let between = Infinity;
+    for (let i = 0; between >= 450; i++) {
+      assert.ok(i < 8, `no se logró un doble toque: ${Math.round(between)} ms`);
+      if (i) await p.waitForTimeout(700);
+      await p.touchscreen.tap(200, 420); await p.waitForTimeout(80); await p.touchscreen.tap(200, 420);
+      between = await p.evaluate(() => __tap.at(-1) - __tap.at(-2));
+    }
+    await p.waitForFunction((s) => document.querySelector('.escala').textContent !== s, s0).catch((e) => { throw new Error(`el doble toque no acercó, con ${Math.round(between)} ms entre toques`, { cause: e }); });
     // Al dibujar el mapa se queda quieto; al terminar vuelve a girar.
     await reaches(140 + D);
     await p.more('Medir');
