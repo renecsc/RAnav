@@ -48,8 +48,10 @@ fn act(order: &str) -> Result<u32> {
             say(if healthy(LOCAL) { "✓ Servidor funcionando" } else { "✗ Servidor detenido: ranav iniciar" });
             match public() {
                 None => say("✗ Sin publicar: ranav publicar"),
-                Some(u) if from_outside(&u) => say(&format!("✓ Los teléfonos llegan por {u}")),
-                Some(u) => say(&format!("✗ {u} no responde desde internet: revisa la conexión y Tailscale")),
+                Some(u) => match from_outside(&u) {
+                    Ok(()) => say(&format!("✓ Los teléfonos llegan por {u}")),
+                    Err(e) => say(&format!("✗ {u} no responde desde internet: revisa la conexión y Tailscale\n  Motivo: {e:#}")),
+                },
             }
         }
         "clave" => {
@@ -69,27 +71,29 @@ fn public() -> Option<String> {
     servicio::settings().remove("RANAV_PUBLICA").filter(|u| u.starts_with("https://"))
 }
 
-fn ask(url: &str, at: Option<(&str, IpAddr)>) -> Option<String> {
+fn ask(url: &str, at: Option<(&str, IpAddr)>) -> Result<String> {
     let mut c = reqwest::Client::builder().timeout(Duration::from_secs(10));
     if let Some((host, ip)) = at { c = c.no_proxy().resolve(host, SocketAddr::new(ip, 0)); }
-    let c = c.build().ok()?;
-    tokio::runtime::Runtime::new().ok()?.block_on(async { c.get(url).header("accept", "application/dns-json").send().await.ok()?.error_for_status().ok()?.text().await.ok() })
+    let c = c.build()?;
+    tokio::runtime::Runtime::new()?.block_on(async { Ok(c.get(url).header("accept", "application/dns-json").send().await?.error_for_status()?.text().await?) })
 }
 
-fn ok(body: Option<String>) -> bool { body.is_some_and(|b| b.contains("\"ok\":true")) }
-fn healthy(url: &str) -> bool { ok(ask(&format!("{url}/api/salud"), Some(("127.0.0.1", [127, 0, 0, 1].into())))) }
+/// Es un servidor de RAnav y funciona.
+fn check(url: &str, host: &str, ip: IpAddr) -> Result<()> {
+    ensure!(ask(&format!("{url}/api/salud"), Some((host, ip)))?.contains("\"ok\":true"), "responde otro sitio, no RAnav");
+    Ok(())
+}
+fn healthy(url: &str) -> bool { check(url, "127.0.0.1", [127, 0, 0, 1].into()).is_ok() }
 fn wait_local() -> bool { (0..30).any(|i| { if i > 0 { sleep(Duration::from_secs(1)); } healthy(LOCAL) }) }
 
 /// En este computador Tailscale resuelve la dirección por dentro. Para comprobarla de verdad se pregunta
 /// la dirección a un DNS de internet y se entra por ahí, igual que un teléfono.
-fn from_outside(url: &str) -> bool {
+fn from_outside(url: &str) -> Result<()> {
     let host = url.trim_start_matches("https://");
     let dns = std::env::var("RANAV_DNS").unwrap_or_else(|_| "https://cloudflare-dns.com/dns-query".into());
-    let ip = || -> Option<IpAddr> {
-        let v: Value = serde_json::from_str(&ask(&format!("{dns}?name={host}&type=A"), None)?).ok()?;
-        v["Answer"].as_array()?.iter().find(|a| a["type"] == 1)?["data"].as_str()?.parse().ok()
-    };
-    ip().is_some_and(|ip| ok(ask(&format!("{url}/api/salud"), Some((host, ip)))))
+    let v: Value = serde_json::from_str(&ask(&format!("{dns}?name={host}&type=A"), None).context("sin conexión con el DNS de internet")?)?;
+    let ip = v["Answer"].as_array().and_then(|l| l.iter().find(|a| a["type"] == 1)).and_then(|a| a["data"].as_str()).context("la dirección todavía no existe en internet")?;
+    check(url, host, ip.parse()?)
 }
 
 fn publish() -> Result<()> {
@@ -121,7 +125,7 @@ fn publish() -> Result<()> {
     say("Comprobando desde internet; la primera vez puede tardar unos 10 minutos…");
     let tries = std::env::var("RANAV_ESPERA").ok().and_then(|n| n.parse().ok()).unwrap_or(60);
     for _ in 0..tries {
-        if from_outside(&url) { say(&format!("✓ Dirección para el equipo: {url}")); return Ok(()); }
+        if from_outside(&url).is_ok() { say(&format!("✓ Dirección para el equipo: {url}")); return Ok(()); }
         sleep(Duration::from_secs(10));
     }
     bail!("{url} todavía no responde desde internet. Revisa la conexión y prueba después: ranav estado")

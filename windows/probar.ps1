@@ -107,7 +107,7 @@ foreach ($i in 1..30) { if (Test-Path $raiz) { break }; Start-Sleep 1 }; Start-S
 if ((& $R estado | Out-String) -notmatch '✗ https://puesto.prueba.ts.net') { no 'aceptó un certificado que no es de confianza' }
 Import-Certificate $raiz -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
 $dice = & $R estado | Out-String
-if ($dice -notmatch '✓ Los teléfonos llegan por https://puesto.prueba.ts.net') { Get-Content caddy.txt -Tail 5; no "no reconoce una dirección que sí responde: $dice" }
+if ($dice -notmatch '✓ Los teléfonos llegan por https://puesto.prueba.ts.net') { Get-Content caddy.txt -Tail 5; curl.exe -sv --ssl-no-revoke --resolve puesto.prueba.ts.net:443:127.0.0.1 https://puesto.prueba.ts.net/api/salud; no "no reconoce una dirección que sí responde: $dice" }
 Stop-Process $caddy, $dns
 Remove-Item env:RANAV_DNS, env:RANAV_ESPERA
 ok '«ranav estado» distingue lo que responde de lo que no, y exige un certificado válido'

@@ -71,10 +71,12 @@ jobs:
       - name: Servidor
         run: ./windows/probar.ps1 RAnav-Windows.exe
       - name: Ventana
+        if: ${{ !cancelled() }}
         run: |
           cd web; npm install --no-save --ignore-scripts --no-package-lock playwright-core@1 | Out-Null
           $env:CAPTURAS = "$PWD\..\capturas"; node e2e/windows.mjs; exit $LASTEXITCODE
       - name: Desinstalar
+        if: ${{ !cancelled() }}
         run: ./windows/quitar.ps1
       - uses: actions/upload-artifact@v4
         if: always()
