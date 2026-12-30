@@ -104,6 +104,9 @@ final class Ubicacion: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ m: CLLocationManager, didUpdateLocations ls: [CLLocation]) {
+        #if SONDA
+        Sonda.una.app(ls)
+        #endif
         for l in ls where l.horizontalAccuracy >= 0 {
             // La primera puede ser una posición antigua que iOS tenía guardada.
             if registro.abierto && l.timestamp >= desde.addingTimeInterval(-1) {

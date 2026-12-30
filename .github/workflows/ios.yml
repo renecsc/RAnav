@@ -35,6 +35,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "capturas-${{ matrix.equipo }}-${{ matrix.mac }}", path: /tmp/ranav-ios/*.png, if-no-files-found: ignore }
+  sonda:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: ios
+        run: |
+          xcodebuild build-for-testing -project RAnav.xcodeproj -scheme RAnav -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=YES \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG MAC_VIRTUAL SONDA" > /tmp/compila.log 2>&1 || { grep -E "error" /tmp/compila.log | sort -u | head -40; exit 1; }
+          bash sonda.sh "iPhone 16"
+        env: { IOS: "18" }
   # App para iPhone reales, sin firma: la firma quien la instala, con su cuenta de Apple.
   instalable:
     runs-on: macos-26

@@ -29,6 +29,14 @@ final class Pruebas: XCTestCase {
     private func fila(_ t: String) { toca(web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t)).firstMatch, t) }
     private func escribe(_ campo: XCUIElement, _ t: String) { toca(campo); campo.typeText(t) }
 
+    /// Abre la app y espera a que iOS exponga la página; en un Mac prestado puede tardar.
+    private func abreApp() {
+        let t = Date.now
+        app.launch()
+        espera(boton("Capas del mapa"), 120, "la página")
+        print("  la página tardó \(Int(Date.now.timeIntervalSince(t))) s en aparecer")
+    }
+
     private func ubica(_ lat: Double, _ lon: Double) {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(coordinate: .init(latitude: lat, longitude: lon), altitude: 1200, horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: .now))
     }
@@ -117,6 +125,20 @@ final class Pruebas: XCTestCase {
         paso("abre la hoja de iOS para compartir (AirDrop, mensajes, correo)")
     }
 
+    #if SONDA
+    func testSonda() {
+        ubica(-36.02, -71.2)
+        abreApp()
+        camina(8)
+        escribe(web.textFields.firstMatch, "Op Sonda")
+        toca(boton("Crear operación"))
+        toca(boton("Grabar"))
+        espera(dice("puedes apagar la pantalla"))
+        camina(8)
+        print("SONDA pantalla: \(dice("6011").label) · \(dice("6012").exists)")
+    }
+    #endif
+
     /// Entre la prueba anterior y esta, probar.sh dejó en Archivos una operación hecha por otro programa.
     func test2Archivo() {
         let archivos = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp")
@@ -159,7 +181,7 @@ final class Pruebas: XCTestCase {
 
     /// Guarda una zona y fotografía el mapa. La siguiente repite la foto sin acceso a los servidores de mapas.
     func test3Zona() {
-        app.launch()
+        abreApp()
         toca(boton("Más"))
         fila("Mapas sin señal")
         toca(boton("Elegir zona en el mapa"))
@@ -175,7 +197,7 @@ final class Pruebas: XCTestCase {
         verZona("con-red")
     }
     func test4SinRed() {
-        app.launch()
+        abreApp()
         toca(boton("Más"))
         fila("Mapas sin señal")
         espera(dice("MB ·"), 30, "la zona guardada")

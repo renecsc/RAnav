@@ -28,7 +28,7 @@ prueba() {
   local t=$1 ok=0 p
   xcodebuild test-without-building -project RAnav.xcodeproj -scheme RAnav -destination "id=$D" -derivedDataPath $R/dd \
     -parallel-testing-enabled NO -only-testing:"Pruebas/Pruebas/$t" > "$R/$t.log" 2>&1 || ok=1
-  grep "✓" "$R/$t.log" || true
+  grep "✓\|la página tardó" "$R/$t.log" || true
   xcrun simctl spawn "$D" log show --last 15m --style compact --predicate 'subsystem == "io.github.renecsc.ranav" OR (process == "ReportCrash" AND eventMessage CONTAINS "RAnav")' 2>/dev/null | tail -n +2 | tail -8 || true
   # Por qué murió la página o el proceso gráfico, según WebKit y los informes del Mac.
   xcrun simctl spawn "$D" log show --last 15m --style compact --predicate 'process == "RAnav" AND subsystem == "com.apple.WebKit" AND (eventMessage CONTAINS "erminat" OR eventMessage CONTAINS "GPUProcess" OR eventMessage CONTAINS "didClose" OR eventMessage CONTAINS "crash" OR eventMessage CONTAINS "nresponsive" OR eventMessage CONTAINS "emory")' 2>/dev/null | grep -v "ProcessThrottler\|Timestamp" | cut -c1-330 | awk '!x[substr($0,60)]++' | tail -30 || true
@@ -40,13 +40,17 @@ prueba() {
   p=$(ls $R | grep "^final-.*$t.png" | head -1); mini "${p%.png}"
   echo "✗ $t"; fallas=$((fallas + 1)); return 1
 }
-archivos() { echo "$HOME/Library/Developer/CoreSimulator/Devices/$D/data/Containers/Shared/AppGroup"/*/"File Provider Storage"; }
+# Carpeta del Mac donde iOS dejó lo guardado en «En mi iPhone»: es la que contiene la operación recién guardada.
+archivos() {
+  local f; f=$(find "$HOME/Library/Developer/CoreSimulator/Devices/$D/data" -name 'op-iphone-*.ranav' -path '*File Provider Storage*' 2>/dev/null | head -1)
+  [ -n "$f" ] && dirname "$f" || { find "$HOME/Library/Developer/CoreSimulator/Devices/$D/data" \( -name '*.ranav' -o -name 'File Provider Storage' \) 2>/dev/null | head -20 >&2; }
+}
 
 # Una falla no detiene las demás: cada corrida en un Mac prestado muestra todo lo que encuentre.
 revisa() { "$@" || { echo "✗ revisión: $2 $3"; fallas=$((fallas + 1)); }; }
 A=""
 if prueba test1Grabacion; then
-  A=$(archivos); [ -d "$A" ] || { echo "✗ no está la carpeta «En mi iPhone»"; exit 1; }
+  A=$(archivos)
   revisa python3 -I revisar.py recorrido "$A"/op-iphone-*.ranav $R/enviadas.json
 fi
 for f in permiso mapa tras-bloqueo recorrido selector compartir; do mini $f; done
