@@ -17,7 +17,7 @@ jobs:
       - name: Construye el paquete en Arch
         run: |
           docker run --rm -v "$PWD:/ranav" archlinux:base-devel bash -euc '
-            pacman -Syu --noconfirm --needed rust rust-wasm nodejs npm curl jq sqlite tailscale namcap webkit2gtk-4.1 gtk3 >/dev/null
+            pacman -Syu --noconfirm --needed rust rust-wasm nodejs npm curl jq sqlite tailscale namcap webkit2gtk-4.1 gtk3 polkit perl-file-mimeinfo >/dev/null
             useradd -m obrero && chown -R obrero /ranav
             cd /ranav/arch && runuser -u obrero -- makepkg --noconfirm
             namcap PKGBUILD *.pkg.tar.zst || true'
