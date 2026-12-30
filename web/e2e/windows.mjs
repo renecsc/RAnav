@@ -12,7 +12,7 @@ const VENTANA = join(DIR, 'ranav-escritorio.exe'), RANAV = join(DIR, 'ranav.exe'
 const DESCARGAS = join(homedir(), 'Downloads');
 const { CAPTURAS } = process.env;
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9333 --enable-unsafe-swiftshader' };
+const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --enable-unsafe-swiftshader' };
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const until = async (what, f, ms = 30_000) => {
   let last;
@@ -23,9 +23,12 @@ const ends = (p, ms = 15_000) => Promise.race([new Promise((ok) => p.on('exit', 
 const files = () => readdirSync(DESCARGAS).filter((f) => f.endsWith('.ranav')).sort();
 const ventanas = () => execFileSync('tasklist', ['/fi', 'imagename eq ranav-escritorio.exe', '/fo', 'csv', '/nh'], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('ranav-escritorio')).length;
 
+// WebView2 elige un puerto libre y lo anota aquí.
+const PUERTO = join(process.env.LOCALAPPDATA, 'RAnav', 'EBWebView', 'DevToolsActivePort');
 let p, b;
 async function attach() {
-  b = await until('la ventana responde', () => chromium.connectOverCDP('http://127.0.0.1:9333'), 60_000);
+  // noDefaults: sin esto Playwright se lleva las descargas a su carpeta, y no se probaría dónde las deja RAnav.
+  b = await until('la ventana responde', () => chromium.connectOverCDP(`http://127.0.0.1:${readFileSync(PUERTO, 'utf8').split('\n')[0].trim()}`, { noDefaults: true }), 60_000);
   p = await until('hay una página', () => b.contexts()[0]?.pages()[0]);
   p.setDefaultTimeout(30_000);
 }
@@ -34,7 +37,7 @@ const sees = (t) => p.getByText(t).first().waitFor();
 const shot = async (n) => { if (CAPTURAS) await p.screenshot({ path: join(CAPTURAS, `${n}.png`) }); };
 /** Doble clic: lo abre Windows según el tipo de archivo, no esta prueba. */
 const doubleClick = (f) => spawn('cmd.exe', ['/c', 'start', '', f], { env, stdio: 'ignore' });
-const close = async () => { execFileSync('taskkill', ['/im', 'ranav-escritorio.exe']); await until('se cierra', () => ventanas() === 0); await b.close().catch(() => {}); await pause(1500); };
+const close = async () => { execFileSync('taskkill', ['/im', 'ranav-escritorio.exe']); await until('se cierra', () => ventanas() === 0); await b.close().catch(() => {}); await pause(1500); rmSync(PUERTO, { force: true }); };
 
 try {
   mkdirSync(DESCARGAS, { recursive: true });
@@ -98,6 +101,10 @@ try {
   const falla = join(process.env.LOCALAPPDATA, 'RAnav', 'falla.txt');
   console.error('  ventanas:', ventanas(), 'WebView2:', execFileSync('tasklist', ['/fi', 'imagename eq msedgewebview2.exe', '/nh'], { encoding: 'utf8' }).split('\n').filter((l) => l.includes('msedge')).length, existsSync(falla) ? readFileSync(falla, 'utf8') : '');
   console.error('  pantalla:', await p?.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(-700)).catch(() => 'sin respuesta'), '\n  archivos:', files());
+  // Qué se ve en el escritorio y con qué argumentos corre WebView2.
+  const ps = (c) => { try { return execFileSync('powershell', ['-NoProfile', '-Command', c], { encoding: 'utf8', maxBuffer: 1 << 26 }); } catch (e2) { return e2.message; } };
+  console.error(ps("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe' OR Name='ranav-escritorio.exe'\" | ForEach-Object { 'PROCESO ' + $_.ProcessId + ' ' + $_.CommandLine }; Get-ChildItem \"$env:LOCALAPPDATA\\RAnav\", \"$env:LOCALAPPDATA\\RAnav\\EBWebView\" | ForEach-Object { 'PROCESO ' + $_.FullName }; netsh int ipv4 show excludedportrange tcp"));
+  console.error('ESCRITORIO', ps("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $r=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $r.Width,$r.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $m=New-Object IO.MemoryStream; $i.Save($m,[Drawing.Imaging.ImageFormat]::Jpeg); [Convert]::ToBase64String($m.ToArray())"));
   try { execFileSync('taskkill', ['/f', '/im', 'ranav-escritorio.exe']); } catch { /* ya estaba cerrada */ }
   process.exitCode = 1;
 }
