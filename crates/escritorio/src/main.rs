@@ -18,7 +18,7 @@ use tao::{
     dpi::LogicalSize,
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
-    window::WindowBuilder,
+    window::{UserAttentionType, WindowBuilder},
 };
 use wry::{NewWindowResponse, WebContext, WebViewBuilder};
 
@@ -175,7 +175,10 @@ fn run() -> anyhow::Result<()> {
                         });
                     }
                     "descargas" => external_dir(&downloads()),
-                    _ => {}
+                    m => if let Some(v) = m.strip_prefix("aviso:").and_then(|j| serde_json::from_str::<Value>(j).ok()) {
+                        window.request_user_attention(Some(if v["urgent"] == true { UserAttentionType::Critical } else { UserAttentionType::Informational }));
+                        sistema::notify(v["title"].as_str().unwrap_or("RAnav"), v["body"].as_str().unwrap_or_default(), v["urgent"] == true);
+                    }
                 },
             },
             _ => {}

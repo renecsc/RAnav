@@ -197,8 +197,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        visible = true
         // Tras un reinicio o un cierre del sistema, al abrir la app se sigue grabando.
         Registro.activo(this)?.let { if (tiene(ACCESS_FINE_LOCATION)) runCatching { GrabadorService.iniciar(this, it) } }
+    }
+
+    override fun onStop() { visible = false; super.onStop() }
+
+    /** Sin este permiso Android no muestra los avisos del puesto. Si hay otra pregunta en pantalla, se hará la próxima vez. */
+    fun permisoAvisos() {
+        if (Build.VERSION.SDK_INT >= 33 && trasPermiso == null && AvisosService.escucha(this) && !tiene(POST_NOTIFICATIONS)) permisos.launch(arrayOf(POST_NOTIFICATIONS))
     }
 
     private val brujula by lazy { Brujula(this) { r, c -> evento("ranav-rumbo", JSONObject().put("rumbo", Math.round(r * 10) / 10.0).put("calidad", c)) } }
@@ -349,11 +357,14 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("BatteryLife")
     fun pedirSinRestriccion() { runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } }
 
-    private companion object {
+    companion object {
+        /** A la vista de la persona: los avisos los muestra la interfaz. */
+        @Volatile var visible = false
+            private set
         /** Dominio reservado por Android para contenido local: nunca sale a internet. */
-        const val HOST = "appassets.androidplatform.net"
-        const val ENTRADA = "entrada/"
-        val TIPOS = mapOf(
+        private const val HOST = "appassets.androidplatform.net"
+        private const val ENTRADA = "entrada/"
+        private val TIPOS = mapOf(
             "html" to "text/html", "js" to "text/javascript", "css" to "text/css", "svg" to "image/svg+xml", "png" to "image/png",
             "wasm" to "application/wasm", "woff2" to "font/woff2", "webmanifest" to "application/manifest+json",
         )

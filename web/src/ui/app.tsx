@@ -13,6 +13,7 @@ import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Weather, WeatherBar } from './clima';
+import { AlertDialog, Alerts, AlertsButton, NewsCard } from './avisos';
 import { Detail, navigate } from './detail';
 import { ChartForm, ExportImport, openFiles } from './io';
 import { Receive } from './paquete';
@@ -94,7 +95,9 @@ export function App() {
       {!draw.value && !weather.value && !picking.value && <Tabs />}
       {/* La hoja sigue montada al dibujar: no se pierde lo escrito en el formulario. */}
       <div class="panel" hidden={!!draw.value || !panel.value}><PanelView /></div>
+      <NewsCard />
       <Toasts />
+      <AlertDialog />
     </div>
   );
 }
@@ -124,6 +127,7 @@ function PanelView() {
     case 'person': return <PersonForm key={p.id ?? 'nueva'} id={p.id} />;
     case 'cordada': return <CordadaForm key={p.id ?? 'nueva'} id={p.id} />;
     case 'roles': return <RolesForm />;
+    case 'alerts': return <Alerts />;
     case 'logs': return <Logs />;
     case 'weather': return <Weather />;
     case 'photo': return <PhotoForm key={p.files[0].name + p.files[0].size} files={p.files} waypoint={p.waypoint} at={p.at} heading={p.heading} />;
@@ -133,13 +137,21 @@ function PanelView() {
 /** Tarjeta superior: lo que se mira y se dicta por radio, sin tapar el mapa. */
 function TopBar() {
   const c = link.value;
+  const card = useRef<HTMLElement>(null);
+  // Lo que va debajo parte donde termina la tarjeta: su alto cambia con la letra, el formato de coordenadas y la grabación.
+  useEffect(() => {
+    const o = new ResizeObserver(() => card.current!.closest<HTMLElement>('.app')!.style.setProperty('--tarjeta', `${Math.ceil(card.current!.offsetHeight) + 16}px`));
+    o.observe(card.current!);
+    return () => o.disconnect();
+  }, []);
   return (
     <div class="superior">
-      <header class="barra">
+      <header class="barra" ref={card}>
         <div class={`lecturas${escritorio ? ' fija' : ''}`}>{!escritorio && <RecordButton />}{target.value ? <NavReadout /> : <PositionReadout />}</div>
         {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
         <div class="operacion-actual">
           <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
+          <AlertsButton />
           <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'team' } : { t: 'login' }; }}><i />{syncText()}</button>
         </div>
       </header>

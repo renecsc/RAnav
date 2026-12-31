@@ -19,11 +19,13 @@ export interface Settings {
   labels: boolean;
   /** Imagen satelital detrás de las curvas y las leyendas, y cuánto se nota. */
   sat: boolean; satOpacity: number;
+  /** Avisar en el mando lo que registra el equipo. */
+  news: boolean;
 }
 const DEFAULTS: Settings = {
   coord: 'utm', north: 'magnetico', mils: false, theme: 'dia', font: 'B612', base: 'relieve', contours: true,
   grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false, orient: 'rumbo',
-  labels: true, sat: false, satOpacity: 1,
+  labels: true, sat: false, satOpacity: 1, news: true,
 };
 export const settings = signal<Settings>(DEFAULTS);
 db.keep('ajustes', settings, (v) => {
@@ -133,7 +135,7 @@ export async function remove(id: string) {
 export type Panel =
   | { t: 'menu' } | { t: 'ops' } | { t: 'list' } | { t: 'detail'; id: string } | { t: 'search'; id?: string; pattern?: Pattern }
   | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'receive'; files: File[] } | { t: 'offline' } | { t: 'chart' }
-  | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'team' } | { t: 'person'; id?: string } | { t: 'cordada'; id?: string } | { t: 'roles' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
+  | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'team' } | { t: 'person'; id?: string } | { t: 'cordada'; id?: string } | { t: 'roles' } | { t: 'alerts' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
 export const panel = signal<Panel | null>(null);
 /** Capa del mapa del tiempo, si está abierto. */
 export const weather = signal<'lluvia' | 'viento' | 'nubes' | null>(null);

@@ -1,7 +1,7 @@
 # RAnav para el computador del puesto de mando: servidor y ventana. Desde esta carpeta: makepkg -si
 pkgbase=ranav
 pkgname=(ranav-servidor ranav-escritorio)
-pkgver=0.9.0
+pkgver=0.10.0
 pkgrel=1
 arch=(x86_64 aarch64)
 url="https://github.com/renecsc/RAnav"
@@ -43,7 +43,7 @@ package_ranav-servidor() {
 package_ranav-escritorio() {
   pkgdesc="RAnav en su propia ventana: crea operaciones y cordadas, y junta los archivos de los teléfonos"
   # perl-file-mimeinfo: sin él, en un escritorio sin GNOME ni KDE los .ranav se abren como ZIP.
-  depends=(ranav-servidor glibc gcc-libs gtk3 webkit2gtk-4.1 polkit perl-file-mimeinfo)
+  depends=(ranav-servidor glibc gcc-libs gtk3 webkit2gtk-4.1 polkit perl-file-mimeinfo libnotify gst-plugins-base gst-plugins-good)
   install -Dm755 "$srcdir/target/release/ranav-escritorio" "$pkgdir/usr/bin/ranav-escritorio"
   cd "$startdir"
   install -Dm644 ranav.desktop "$pkgdir/usr/share/applications/ranav.desktop"

@@ -1,7 +1,7 @@
 /** Cola de sincronización: envía lo pendiente y recibe lo que registró el equipo. */
 import { signal } from '@preact/signals';
 import * as db from './db';
-import { canEdit, roleName, roster, session, type Cordada, type Me, type Person, type Roster } from './equipo';
+import { canEdit, roleName, roster, session, signature, type Cordada, type Me, type Person, type Roster } from './equipo';
 import { describe, log } from './log';
 import { previas } from './paquete';
 import { SITE_SOURCES, SOLO } from './site';
@@ -13,7 +13,7 @@ export const link = signal<Link>('local');
 export { session };
 export const pendingPhotos = signal(0);
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
@@ -25,7 +25,7 @@ async function redeem(m: Me) {
   log('info', 'sesión', `Ingreso correcto: ${roleName(me.role)}`);
 }
 
-async function req(path: string, init: RequestInit & { ms?: number } = {}): Promise<Response> {
+export async function req(path: string, init: RequestInit & { ms?: number } = {}): Promise<Response> {
   if (session.value?.key && !/^https?:/.test(path)) await (redeeming ??= redeem(session.value).finally(() => { redeeming = undefined; }));
   const m = session.value;
   const headers = new Headers(init.headers);
@@ -40,7 +40,7 @@ async function req(path: string, init: RequestInit & { ms?: number } = {}): Prom
 
 const gzip = (s: string) => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
 
-const send = async <T>(path: string, body: unknown): Promise<T> => {
+export const send = async <T>(path: string, body: unknown): Promise<T> => {
   const r = await req(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return (r.status === 204 ? undefined : await r.json()) as T;
 };
@@ -124,6 +124,9 @@ const BATCH_BYTES = 8_000_000;
 /** Se dispara al recuperar el servidor, para volver a pedir teselas. */
 let onReconnect = () => {};
 export const setOnReconnect = (f: () => void) => { onReconnect = f; };
+/** Lo que otras personas registraron desde la última vez. */
+let arrived = (_: Entity[]) => {};
+export const setOnArrived = (f: typeof arrived) => { arrived = f; };
 let running = false;
 let again = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -171,6 +174,7 @@ async function syncOld() {
 
 async function syncEntities() {
   let more = true;
+  const first = !(await db.kvGet<number>('cursor')); // la primera carga no es novedad
   // Si cambió lo que puedo leer, el servidor manda todo de nuevo. Hasta tenerlo completo no se anota el avance:
   // un corte a la mitad dejaría en el teléfono lo que ya no me corresponde.
   let redo: { seen: Set<string>; scope: string; cursor: number } | null = null;
@@ -211,6 +215,7 @@ async function syncEntities() {
       if (cur?.dirty && cur.updated_at > remote.updated_at) continue;
       updates.set(remote.id, { ...remote, dirty: false });
     }
+    if (!redo && !first) arrived(res.changes.filter((e) => !e.deleted && !ents.value.has(e.id) && e.updated_by !== signature(res.me)));
     await merge([...updates.values()]);
     // Lo que tenga ediciones sin enviar se queda: el servidor las rechazará y la persona podrá verlas.
     await forget(res.gone.filter((id) => ents.value.has(id) && !ents.value.get(id)!.dirty));

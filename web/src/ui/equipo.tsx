@@ -194,6 +194,7 @@ export function CordadaForm({ id }: { id?: string }) {
 }
 
 const ORDER: Scope[] = ['nada', 'cordada', 'todo'];
+const writesMore = (p: { read: Scope; write: Scope }) => ORDER.indexOf(p.write) > ORDER.indexOf(p.read);
 const LEVELS: [Scope, string][] = [['todo', 'Todo'], ['cordada', 'Solo su cordada'], ['nada', 'Nada']];
 export function RolesForm() {
   const roles = roster.value?.roles;
@@ -202,8 +203,6 @@ export function RolesForm() {
   const save = async (role: Role, x: { read?: Scope; write?: Scope }) => {
     setErr('');
     const v = { ...roles[role], ...x };
-    // Nadie puede escribir lo que no lee: se ajusta el otro permiso.
-    if (ORDER.indexOf(v.write) > ORDER.indexOf(v.read)) { if (x.read) v.write = v.read; else v.read = v.write; }
     try { await saveRoles({ ...roles, [role]: v }); toast('Permisos guardados'); } catch (e) { setErr(offline(e)); }
   };
   return (
@@ -215,6 +214,7 @@ export function RolesForm() {
         return <fieldset key={role} class="posicion"><legend>{label}</legend>
           <Select label="Lee" value={roles[role].read} options={levels} onChange={(v) => void save(role, { read: v as Scope })} />
           <Select label="Escribe" value={roles[role].write} options={levels} onChange={(v) => void save(role, { write: v as Scope })} />
+          {writesMore(roles[role]) && <p class="nota">Escribe más de lo que lee: seguirá viendo lo que registre, pero no lo que registren otros.</p>}
         </fieldset>;
       })}
     </Sheet>

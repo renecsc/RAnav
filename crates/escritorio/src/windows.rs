@@ -99,3 +99,6 @@ pub fn open_url(url: &str) {
 pub fn external_dir(d: &Path) {
     let _ = open::that_detached(d);
 }
+
+/// En Windows avisan el sonido y el botón de la barra de tareas, que parpadea hasta abrir la ventana.
+pub fn notify(_: &str, _: &str, _: bool) {}

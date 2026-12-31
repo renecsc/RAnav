@@ -1,6 +1,6 @@
 /** Ventana de escritorio (Arch Linux o Windows). Su par es crates/escritorio/src/main.rs. */
 const ipc = (globalThis as { ranavEscritorio?: 'linux' | 'windows'; ipc?: { postMessage(m: string): void } });
-export const escritorio = ipc.ranavEscritorio && ipc.ipc ? (m: 'listo' | 'clave' | 'descargas') => ipc.ipc!.postMessage(m) : null;
+export const escritorio = ipc.ranavEscritorio && ipc.ipc ? (m: 'listo' | 'clave' | 'descargas' | `aviso:${string}`) => ipc.ipc!.postMessage(m) : null;
 
 const parts = new Map<string, Uint8Array<ArrayBuffer>[]>();
 /** Recibe por trozos los archivos que se abren con doble clic. */

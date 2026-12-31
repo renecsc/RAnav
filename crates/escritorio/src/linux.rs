@@ -75,6 +75,15 @@ pub fn open_url(url: &str) {
     let _ = gio::AppInfo::launch_default_for_uri(url, gio::AppLaunchContext::NONE);
 }
 
+/// Notificación del escritorio. Lo escrito por otra persona nunca se toma como opción ni como formato.
+pub fn notify(title: &str, body: &str, urgent: bool) {
+    let body = glib::markup_escape_text(body);
+    let r = Command::new("notify-send").args(["--app-name=RAnav", "--icon=ranav", if urgent { "--urgency=critical" } else { "--urgency=normal" }, "--", title, body.as_str()]).spawn();
+    if let Ok(mut p) = r {
+        thread::spawn(move || p.wait());
+    }
+}
+
 pub fn external_dir(d: &Path) {
     open_url(&gio::File::for_path(d).uri());
 }

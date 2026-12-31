@@ -50,6 +50,13 @@ pub async fn serve(stop: impl Future<Output = ()> + Send + 'static) -> Result<()
     })?;
     let listener = tokio::net::TcpListener::bind(&addr).await.with_context(|| format!("no se puede escuchar en {addr}"))?;
     tracing::info!("RAnav {} en http://{addr}", env!("CARGO_PKG_VERSION"));
-    axum::serve(listener, app).with_graceful_shutdown(stop).await?;
+    // Los teléfonos dejan pedidos abiertos esperando alertas: al apagar no se los espera hasta el final.
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let stop = async move { stop.await; let _ = tx.send(()); };
+    let limit = async move { if rx.await.is_err() { std::future::pending::<()>().await } tokio::time::sleep(std::time::Duration::from_secs(5)).await };
+    tokio::select! {
+        r = async { axum::serve(listener, app).with_graceful_shutdown(stop).await } => r?,
+        () = limit => {}
+    }
     Ok(())
 }

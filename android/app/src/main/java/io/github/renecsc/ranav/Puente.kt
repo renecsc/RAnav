@@ -28,6 +28,10 @@ class Puente(private val a: MainActivity) {
     @JavascriptInterface fun pantalla(encendida: Boolean) = a.runOnUiThread { a.pantalla(encendida) }
     /** Falso si el teléfono no tiene los sensores. Entrega el evento `ranav-rumbo` varias veces por segundo. */
     @JavascriptInterface fun brujula(): Boolean = a.brujula()
+    @JavascriptInterface fun avisosActivos(): Boolean = AvisosService.activos(a)
+    @JavascriptInterface fun recibirAvisos(si: Boolean) = a.runOnUiThread { AvisosService.activar(a, si); a.permisoAvisos() }
+    @JavascriptInterface fun sesionAvisos(servidor: String, clave: String) = a.runOnUiThread { AvisosService.sesion(a, servidor, clave); a.permisoAvisos() }
+    @JavascriptInterface fun avisoVisto(id: String) = AvisosService.visto(a, id)
     @JavascriptInterface fun minimizar() = a.runOnUiThread { a.moveTaskToBack(true) }
     @JavascriptInterface fun sinRestriccion(): Boolean = a.sinRestriccion()
     @JavascriptInterface fun pedirSinRestriccion() = a.runOnUiThread { a.pedirSinRestriccion() }

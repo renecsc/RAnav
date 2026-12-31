@@ -12,6 +12,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 | Satélite de fondo | Sentinel-2 de 2025, 10 m por píxel, detrás de las curvas y las leyendas, con intensidad regulable |
 | Mapas sin señal | Se elige un área en el mapa y se guarda en todos los acercamientos, con curvas, senderos y nombres. La app avisa si falta una parte o si estás fuera de lo guardado |
 | Colores y letra | Siete temas: día, noche, sol fuerte, cordillera, visión nocturna en rojo y dos para daltonismo. Cinco tipos de letra |
+| Avisos del puesto | El mando envía **alertas urgentes, instrucciones o información** a una cordada o a todas, con posición si hace falta, y ve a quién le llegó y quién confirmó. En Android llegan con la pantalla apagada. Además, el puesto recibe un aviso cada vez que alguien registra algo. Requiere el servidor del equipo |
 | Trabajo entre cordadas | Personas con rol, código y clave propios. Cada cordada ve y escribe lo suyo; el mando, todo. Administración ajusta los permisos. Requiere el servidor del equipo |
 | Clima | Pronóstico hora a hora a 5 días: viento, ráfagas, lluvia, nieve, tormentas, visibilidad e isoterma 0 °C, con avisos para terreno. La lluvia compara cinco modelos y muestra el rango entre el más seco y el más lluvioso |
 | Mapa del tiempo | Lluvia y viento animados (pronóstico a 48 h) y nubes reales del satélite GOES de las últimas 3 h. Se conserva lo último consultado para verlo sin señal |
@@ -183,13 +184,22 @@ Cuando quedan menos de 200 MB libres, el servidor deja de guardar copias de mapa
 | Jefatura y navegación de cordada | Todo | Todo |
 | Navegante o rescatista | Su cordada y lo marcado «Todas las cordadas» | Su cordada |
 
-Administración cambia esta tabla en **Permisos por rol**, y puede dar a otra persona la facultad de administrar.
+Leer y escribir se ajustan por separado: quien escribe más de lo que lee sigue viendo lo que registra, pero no lo que registren otros. Administración cambia esta tabla en **Permisos por rol**, y puede dar a otra persona la facultad de administrar.
 
 - Cada ficha es del mando, de una cordada o de todas. Lo que crea alguien de una cordada queda en ella; quien escribe todo puede reasignarlo en **Quién lo ve**.
 - El servidor hace cumplir los permisos: lo que alguien no puede leer nunca se envía a su teléfono. Si deja de corresponderle, se borra de él en la siguiente sincronización.
 - Todos ven el nombre de las operaciones; sus antecedentes, solo quienes leen todo.
 - Teléfono perdido: **Generar clave nueva**, o quitar **Con acceso**. Deja de sincronizar, pero lo que ya tenía guardado sigue en ese teléfono.
 - Sin señal se trabaja igual, con los permisos de la última sincronización. Un cambio que el servidor no acepta queda en el teléfono, señalado como rechazado.
+
+### Avisos
+
+- **Quién envía:** administración, líder y planificación, en **Más → Avisos** o en la campana de arriba. Hace falta conexión con el servidor; si no salió, la app lo dice.
+- **Quién recibe:** todas las personas a las que va dirigido, aunque su rol no lea nada. Lo urgente suena hasta que se confirma, dos minutos a lo más.
+- **Android:** recibe con la pantalla apagada, mientras muestra una notificación fija. Gasta algo más de batería y se apaga en **Avisos**. Después de reiniciar el teléfono hay que abrir RAnav una vez.
+- **Web y iPhone:** llegan mientras RAnav está abierto.
+- **Sin señal no llegan.** El puesto ve «Aún no le llega» y el aviso aparece al recuperar la conexión. No viajan en los archivos `.ranav`.
+- **Novedades en el puesto:** cada punto, foto, búsqueda, ruta o recorrido nuevo del equipo aparece con sonido y queda en la lista. Lo que se junta desde archivos no se avisa.
 
 ### Antes de cada salida
 

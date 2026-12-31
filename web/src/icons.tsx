@@ -20,6 +20,7 @@ export const P: Record<string, string> = {
   busqueda: 'M5 4v16M10 4v16M15 4v16M20 4v16M5 20h5M10 4h5M15 20h5',
   grabar: 'M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z',
   detener: 'M7 7h10v10H7z',
+  aviso: 'M6 16V11a6 6 0 0 1 12 0v5l2 2.500H4zM10 21h4M12 3v2',
   equipo: 'M9 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM3 20c0-4 2.500-6.500 6-6.500s6 2.500 6 6.500M16 5.300a3 3 0 0 1 0 5.400M17.500 14c2.300.8 3.500 3 3.500 6',
   menu: 'M4 7h16M4 12h16M4 17h16',
   capas: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5',
