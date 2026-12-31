@@ -87,6 +87,14 @@ El contraste de textos y rótulos se calcula en los siete temas, y se lee en pan
 
 En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
 
+## Avisos del puesto y novedades del equipo
+
+- **Servidor** (`cargo test -p ranav-server --test avisos`): quién puede enviar, a quién le llega aunque su rol no lea nada, acuses con la hora del teléfono, repetición sin duplicar, anulación, espera abierta que despierta y base restaurada.
+- **Web** (`node e2e/campo.mjs avisos`): una alerta aparece, suena, insiste y tapa la pantalla; un teléfono sin señal la recibe al volver; confirmar sin señal llega después; el puesto se entera de lo que registra el equipo y no de lo propio.
+- **Android** (`node e2e/android-avisos.mjs`): con el servidor real, llega con la app abierta, con la pantalla apagada en reposo profundo, después de un corte y con la app quitada de recientes.
+- **Ventana de Linux** (`node e2e/escritorio.mjs`): lo que registra el equipo sale como notificación, y lo escrito por otra persona nunca se toma como opción ni formato.
+- **Tarjeta de coordenadas** (`node e2e/campo.mjs puesto`): 6 tamaños de ventana por 5 formatos, y todas las letras, sin tapar ni cortar nada.
+
 ## Trabajar sin red y juntar archivos
 
 - **Escenario `sin_red`:** cinco equipos emulados. Tres teléfonos se preparan con su archivo de acceso y nunca tienen señal; un cuarto pertenece a alguien que nadie registró. Se pasan archivos entre ellos, el puesto los junta todos y se comprueba en el servidor quién hizo cada cosa, de qué cordada es, los parámetros de la búsqueda y la foto. Repetir los archivos no cambia nada, y uno cortado o con un bit alterado se avisa. Al volver la señal, los mismos registros llegan por el otro camino sin duplicarse.
@@ -213,6 +221,11 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Un archivo hecho por otro programa mostraba «undefined»** si no traía el estado de la búsqueda (encontrado antes de publicar la 0.9.0).
 - **Los créditos del mapa no se leían en los temas oscuros.** Ahora siguen los colores del tema.
 
+- **Avisos en navegadores internos antiguos:** Android 14 sin actualizar no conoce `AbortSignal.any` y no recibía ninguno. Lo encontró la prueba en el emulador.
+- **Conexión de avisos en Android:** cortaba su primera espera y tardaba hasta un minuto en mostrarse conectada.
+- **Permisos por rol:** cambiar uno movía el otro sin decirlo.
+- **Tarjeta de coordenadas en el computador:** la hoja de abajo tapaba el nombre de la operación.
+
 ## Valores de prueba que cambiaron, y por qué
 
 - **Punto PSAD56 de la jornada emulada:** se esperaba 299818 E y era un error de quien escribió la prueba. PROJ da 299815,3 E, 6009623,2 N.
@@ -228,6 +241,8 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **`sin_red` y `cordadas` se pisaban:** comparten servidor, y la segunda cambia por un rato los permisos del rol que la primera revisa. Ahora van por turnos.
 - **Compartir en Android:** la prueba apretaba «Atrás» antes de que el menú tuviera el foco. Ahora lo espera.
 - **Tipo de archivo en Arch:** se preguntaba fuera de una sesión, donde falta una ruta que Arch agrega al iniciarla. Ahora se pregunta como los administradores de archivos y desde una sesión.
+
+- **Permisos por rol:** una prueba del servidor exigía rechazar que un rol escribiera más de lo que lee. Esa regla se quitó a pedido del grupo; ahora se prueban las 9 combinaciones y qué ve cada una.
 
 ## Lo que no se ha probado
 

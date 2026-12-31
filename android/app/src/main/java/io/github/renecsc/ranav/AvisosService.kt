@@ -69,6 +69,7 @@ class AvisosService : Service() {
         }
         if (!activos(this) || datos(this).getString(CLAVE, "").isNullOrEmpty()) { stopSelf(); return START_NOT_STICKY }
         if (hilo == null) {
+            andando = true
             @Suppress("WakelockTimeout") // vive lo mismo que el servicio, y se puede apagar desde la app
             bloqueo = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ranav:avisos").apply { setReferenceCounted(false); acquire() }
             redes.registerDefaultNetworkCallback(red)
@@ -190,6 +191,7 @@ class AvisosService : Service() {
 
     override fun onDestroy() {
         vivo = false
+        andando = false
         if (hilo != null) redes.unregisterNetworkCallback(red)
         reintentar()
         principal.removeCallbacksAndMessages(null)
@@ -208,6 +210,7 @@ class AvisosService : Service() {
         private const val FIJO = 10
         private const val AVISO = 11
 
+        @Volatile private var andando = false
         private fun datos(c: Context) = c.getSharedPreferences("avisos", Context.MODE_PRIVATE)
         private fun abrir(c: Context) = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
@@ -232,8 +235,10 @@ class AvisosService : Service() {
         /** Con qué sesión escucha. La clave queda en la carpeta privada de la app. */
         fun sesion(c: Context, servidor: String, clave: String) {
             val p = datos(c)
-            if (p.getString(SERVIDOR, "") != servidor || p.getString(CLAVE, "") != clave) p.edit(commit = true) { putString(SERVIDOR, servidor); putString(CLAVE, clave); putLong(CURSOR, 0) }
-            ajustar(c)
+            val nueva = p.getString(SERVIDOR, "") != servidor || p.getString(CLAVE, "") != clave
+            if (nueva) p.edit(commit = true) { putString(SERVIDOR, servidor); putString(CLAVE, clave); putLong(CURSOR, 0) }
+            // La interfaz la repite cada vez que cambia algo de la persona: no hay que cortar la espera en curso.
+            if (nueva || !andando) ajustar(c)
         }
         fun escucha(c: Context) = activos(c) && !datos(c).getString(CLAVE, "").isNullOrEmpty()
         private fun cerrar(c: Context) { datos(c).edit(commit = true) { remove(CLAVE) }; ajustar(c) }

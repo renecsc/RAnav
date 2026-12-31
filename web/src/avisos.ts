@@ -159,11 +159,13 @@ export function startAlerts() {
     for (let fails = 0; ;) {
       if (!session.value) { await new Promise<void>((ok) => { const off = session.subscribe((m) => { if (m) { queueMicrotask(() => off()); ok(); } }); }); continue; }
       const me = who();
-      cut = new AbortController();
+      const mine = cut = new AbortController();
+      let late = false;
+      const limit = setTimeout(() => { late = true; mine.abort(); }, 70_000);
       try {
         await flush();
         const since = box.value.cursor;
-        const r = await req(`/api/avisos?desde=${since}&espera=50${commands.value ? `&datos=${box.value.data}` : ''}`, { signal: AbortSignal.any([cut.signal, AbortSignal.timeout(70_000)]) });
+        const r = await req(`/api/avisos?desde=${since}&espera=50${commands.value ? `&datos=${box.value.data}` : ''}`, { signal: mine.signal });
         const page = (await r.json()) as Page;
         unsupported.value = false;
         fails = 0;
@@ -172,12 +174,12 @@ export function startAlerts() {
         take(page, page.cursor < since);
         if (changed) await run();
       } catch (e) {
-        if (cut.signal.aborted) continue;
+        if (mine.signal.aborted && !late) continue;
         const old = e instanceof HttpError && e.status === 404;
         if (old && !unsupported.value) { unsupported.value = true; log('aviso', 'avisos', 'El servidor es anterior a las alertas'); }
         if (!fails++ && !old) log('aviso', 'avisos', `Sin espera de alertas: ${describe(e).split('\n')[0]}`);
         await wait(old ? 600_000 : Math.min(60_000, 2000 * 2 ** fails));
-      }
+      } finally { clearTimeout(limit); }
     }
   })();
 }

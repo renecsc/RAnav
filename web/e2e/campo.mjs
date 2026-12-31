@@ -1624,6 +1624,7 @@ const scenarios = {
       // Cuenta los tonos que de verdad se piden al parlante, y las vibraciones.
       await ctx.addInitScript(() => {
         window.__tonos = 0; window.__vibra = [];
+        delete AbortSignal.any; // los navegadores internos de Android 14 y anteriores sin actualizar no la tienen
         const start = OscillatorNode.prototype.start;
         OscillatorNode.prototype.start = function (...a) { window.__tonos++; return start.apply(this, a); };
         navigator.vibrate = (v) => { window.__vibra.push(v); return true; };
