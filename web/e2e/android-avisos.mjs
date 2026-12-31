@@ -90,7 +90,9 @@ try {
   const ms = await until('la alerta aparece con la pantalla apagada', () => has('Repliegue inmediato'));
   console.log(`  en reposo tardó ${ms} ms`);
   assert.equal(has('Repliegue inmediato').channel, 'urgentes');
-  assert.match(sh('dumpsys notification --noredact'), /INSISTENT/, 'suena hasta que la atiendan');
+  // Android 14 muestra las opciones como número (4 es «insistente») y Android 16 por su nombre.
+  const { flags } = has('Repliegue inmediato');
+  assert.ok(flags.startsWith('0x') ? Number(flags) & 4 : flags.split('|').includes('INSISTENT'), `suena hasta que la atiendan: ${flags}`);
   await until('el puesto ve que llegó', async () => (await receipt(two)).received);
   assert.equal((await receipt(two)).seen, null);
   console.log('✓ con la pantalla apagada y en reposo');
