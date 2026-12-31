@@ -245,6 +245,9 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 
 - **Permisos por rol:** una prueba del servidor exigía rechazar que un rol escribiera más de lo que lee. Esa regla se quitó a pedido del grupo; ahora se prueban las 9 combinaciones y qué ve cada una.
 
+- **Compartir un `.ranav` en Android 14:** la prueba fallaba igual con la 0.9.0 (3 de 8) que con la 0.10.0 (1 de 8). El menú sí se abría: el guion leía una copia antigua del informe de ventanas de Android, y tocaba el archivo antes de que la pantalla recibiera toques. También leía los conteos antes de que se dibujaran. Ahora espera cada cosa; lo que exige no cambió.
+- **Alerta insistente:** Android 14 informa las opciones de una notificación como número y Android 16 por su nombre; la prueba ahora lee ambos.
+
 ## Lo que no se ha probado
 
 - La app de iPhone en un teléfono real. No se distribuye todavía: falta la cuenta de desarrollador de Apple.

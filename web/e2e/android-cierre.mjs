@@ -35,7 +35,7 @@ export function vigilar(pkg) {
     const tryTo = (f) => { try { console.error(f()); } catch (e) { console.error(`  sin dato: ${e.message.slice(0, 200)}`); } };
     console.error('✗ la prueba lleva 8 minutos: se colgó después del último paso anotado');
     tryTo(() => { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { timeout: 30_000, maxBuffer: 5e7 })); return '  captura en falla.png'; });
-    tryTo(() => adb('shell', "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"));
+    tryTo(() => adb('shell', "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp'"));
     tryTo(() => `  procesos: ${adb('shell', `ps -A -o PID,S,%CPU,ARGS | grep -E '${pkg}|sandboxed' | grep -v grep || true`)}`);
     tryTo(() => adb('logcat', '-d', '-t', '60', 'RAnav:V', 'AndroidRuntime:E', 'chromium:V', 'cr_*:W', '*:S'));
     quienCerro(pkg);

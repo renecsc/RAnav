@@ -13,6 +13,12 @@ const sh = (c) => adb('shell', c);
 const py = (code, ...a) => execFileSync('python3', ['-I', '-c', code, ...a], { encoding: 'utf8' }).trim();
 const front = () => { try { return sh('dumpsys activity activities').split('\n').find((l) => /ResumedActivity/.test(l)) ?? ''; } catch (e) { return `sin respuesta: ${e.stderr || e.message}`; } };
 const reach = async (re, what, ms = 40_000) => { for (const t = Date.now(); !re.test(front()); await wait(500)) assert.ok(Date.now() - t < ms, `${what}: ${front()}`); };
+/** Espera a que la ventana pueda recibir toques y teclas: antes de eso Android los pierde, aunque ya esté al frente.
+ *  Con «displays»: el informe completo trae primero una copia de cuando algo dejó de responder. */
+const focused = async (re, what) => {
+  let f = '';
+  for (const t = Date.now(); !re.test(f = sh('dumpsys window displays').split('\n').find((l) => l.includes('mCurrentFocus')) ?? ''); await wait(500)) assert.ok(Date.now() - t < 40_000, `${what}: ${f}`);
+};
 let screen = '';
 /** Toca por texto o descripción en una pantalla de Android, fuera de la app. */
 async function tap(re, ms = 40_000) {
@@ -51,6 +57,7 @@ try {
   // La app está cerrada: Archivos la abre con el .ranav.
   sh('am start -W -a android.intent.action.VIEW_DOWNLOADS');
   await reach(/documentsui/i, 'no abrió Archivos');
+  await focused(/documentsui/i, 'no abrió Archivos');
   await tap(/^op recibida\.ranav$/);
   await wait(3000);
   // Si hay otra app capaz, Android pregunta con cuál.
@@ -75,6 +82,7 @@ try {
   await p.getByLabel('Tu nombre').press('Tab');
   await btn('Guardar archivo').click();
   await reach(/documentsui/i, 'no pidió dónde guardar');
+  await focused(/documentsui/i, 'no pidió dónde guardar');
   await tap(/^(save|guardar)$/i);
   await reach(new RegExp(PKG.replaceAll('.', '\\.')), 'no volvió a la app');
   let saved;
@@ -94,15 +102,14 @@ print(json.dumps({"n": sorted((e["data"]["name"], e["updated_by"]) for e in m["e
   await btn('Compartir operación').click();
   await reach(/ChooserActivity|ResolverActivity|intentresolver/i, 'no abrió el menú para compartir');
   console.log('✓ abre el menú de Android para compartir');
-  // La tecla se pierde si el menú aún no tiene el foco: se espera a que esté dibujado.
-  let focus = '';
-  for (const t = Date.now(); !/chooser|resolver/i.test(focus = sh('dumpsys window').split('\n').find((l) => l.includes('mCurrentFocus')) ?? ''); await wait(500)) assert.ok(Date.now() - t < 40_000, `el menú para compartir no terminó de abrirse: ${focus}`);
+  await focused(/chooser|resolver/i, 'el menú para compartir no terminó de abrirse');
   sh('input keyevent BACK');
   await reach(new RegExp(PKG.replaceAll('.', '\\.')), 'no volvió a la app');
 
   // Con la app ya abierta, el mismo archivo no duplica nada.
   sh('am start -W -a android.intent.action.VIEW_DOWNLOADS');
   await reach(/documentsui/i, 'no abrió Archivos');
+  await focused(/documentsui/i, 'no abrió Archivos');
   await tap(new RegExp(`^${saved.replaceAll('.', '\\.')}$`));
   await wait(3000);
   if (!front().includes(PKG)) { await tap(/^(RAnav|Abrir en RAnav)/).catch(() => {}); await wait(1500); if (!front().includes(PKG)) await tap(/^(just once|solo una vez|una vez)$/i, 8000); }
