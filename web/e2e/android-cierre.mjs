@@ -21,6 +21,9 @@ export function quienCerro(pkg) {
   tryTo(() => adb('shell', `logcat -b events -d | grep -E 'wm_(finish_activity|destroy_activity|set_resumed_activity|task_removed|task_moved|move_task)|am_(proc_died|kill|crash|proc_start)' | grep -E '${pkg}|documentsui|launcher|packageinstaller' | cut -c1-260 | tail -40 || true`));
   // «ANR in» trae la carga del equipo: distingue una app trabada de un emulador saturado.
   tryTo(() => adb('shell', `logcat -d | grep -A14 'ANR in ${pkg}' | tail -30 || true`));
+  tryTo(() => { writeFileSync('falla.png', execFileSync('adb', ['exec-out', 'screencap', '-p'], { timeout: 30_000, maxBuffer: 5e7 })); return '  captura en falla.png'; });
+  tryTo(() => `  foco:\n${adb('shell', "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp|mFocusedWindow' ; dumpsys input | grep -A3 -E 'FocusedApplications|FocusedWindows|FocusRequests'; logcat -b events -d | grep input_focus | tail -12")}`);
+  tryTo(() => `  hilos de la app:\n${adb('shell', `top -H -b -n 1 -m 8 -p $(pidof ${pkg}) | tail -9`)}`);
   tryTo(() => `  uso de CPU:\n${adb('shell', 'cat /proc/loadavg; top -b -n 1 -m 12 | tail -13')}`);
   tryTo(() => adb('shell', `logcat -d | grep -E 'Choreographer.*Skipped' | tail -8 || true`));
   tryTo(() => hiloPrincipal(pkg));

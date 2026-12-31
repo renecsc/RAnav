@@ -17,7 +17,6 @@ jobs:
       matrix:
         api: [34, 36]
         prueba: [grabacion, grabacion-2, actualizacion, actualizacion-2, independiente, importar, operacion, operacion-2, giro, avisos, avisos-2] # dos veces cada una: hay fallas que no aparecen siempre
-        include: [{ api: 34, prueba: operacion-3 }, { api: 34, prueba: operacion-4 }, { api: 34, prueba: operacion-5 }, { api: 34, prueba: operacion-6 }] # temporal: mide si volvió a ser estable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
