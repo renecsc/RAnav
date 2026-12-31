@@ -47,7 +47,9 @@ class AvisosService : Service() {
 
     // Al volver la señal, la espera anterior puede estar muerta sin saberlo.
     private val red = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(n: Network) = reintentar()
+        // Android llama también al registrarse, con la red que ya había: esa no es novedad.
+        private var primera = true
+        override fun onAvailable(n: Network) { if (primera) primera = false else reintentar() }
     }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -83,6 +85,7 @@ class AvisosService : Service() {
 
     private fun escuchar() {
         var fallas = 0
+        var conectado = false
         var estado = ""
         val decir = { t: String -> if (t != estado) { estado = t; avisos.notify(FIJO, fijo(t)) } }
         while (vivo) {
@@ -91,10 +94,11 @@ class AvisosService : Service() {
             if (clave.isEmpty()) { principal.post { stopSelf() }; return }
             val desde = p.getLong(CURSOR, 0)
             try {
-                val (codigo, texto) = pedir("/api/avisos?desde=$desde&espera=55", null)
+                val (codigo, texto) = pedir("/api/avisos?desde=$desde&espera=${if (conectado) 55 else 0}", null) // la primera responde enseguida: confirma la conexión
                 when (codigo) {
                     200 -> {
                         fallas = 0
+                        conectado = true
                         decir("Conectado con el puesto")
                         val o = JSONObject(texto)
                         // La sesión pudo cambiar durante la espera: lo que llegó ya no es de esta persona.
@@ -107,6 +111,7 @@ class AvisosService : Service() {
                 }
             } catch (e: Exception) {
                 if (!vivo) return
+                conectado = false
                 if (fallas++ == 0) Log.w("RAnav", "Avisos sin conexión: $e")
                 if (fallas == 3) decir("Sin conexión con el puesto desde las ${hora(System.currentTimeMillis())}")
                 esperar(minOf(60_000L, 1000L shl minOf(fallas, 6)))
