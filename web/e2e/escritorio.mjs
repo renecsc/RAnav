@@ -2,6 +2,7 @@
 // Uso: xvfb-run -s "-screen 0 1280x800x24" node e2e/escritorio.mjs
 // VENTANA, RANAV_BIN y RANAV_WEB cambian qué se prueba; CAPTURAS=carpeta guarda imágenes.
 // PKEXEC=real usa el pkexec del sistema y el servidor instalado en el puerto 8080; si no, un doble entrega la clave.
+import { revisarTarjeta } from './tarjeta.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -62,6 +63,7 @@ async function open(who, args = []) {
   const type = async (css, text) => { const e = await until(`aparece ${css}`, () => find(css)); await call('POST', `${s}/element/${Object.values(e)[0]}/value`, { text }); };
   return {
     js, click, type,
+    size: (width, height) => call('POST', `${s}/window/rect`, { width, height }),
     sees: (t) => until(`se lee «${t}»`, () => js('return document.body.innerText.includes(arguments[0])', t)),
     shot: async (n) => { if (CAPTURAS) writeFileSync(join(CAPTURAS, `${n}.png`), Buffer.from(await call('GET', `${s}/screenshot`), 'base64')); },
     close: async () => { await call('DELETE', s).catch(() => {}); driver.kill(); await pause(500); },
@@ -104,6 +106,15 @@ try {
   console.log('  WebGL:', await w.js(`const g = document.createElement('canvas').getContext('webgl2'); return g ? g.getParameter(g.VERSION) : null`), 'colores leídos:', await colors());
   await pause(6000);
   await w.shot('71-escritorio');
+  // En la ventana de verdad y con varios tamaños: nada tapa el nombre de la operación ni la coordenada.
+  const card = async (where) => assert.deepEqual(await w.js(`return (${revisarTarjeta})()`), [], `tarjeta ${where}`);
+  for (const [width, height] of [[1000, 700], [700, 600], [420, 560], [1280, 800]]) {
+    await w.size(width, height);
+    await until(`la ventana mide ${width}`, async () => await w.js('return innerWidth') === width);
+    await pause(400);
+    await card(`${width}×${height}`);
+  }
+  console.log('✓ la tarjeta se lee completa en cuatro tamaños de ventana');
   await w.click('button', 'Búsqueda');
   await w.click('[role=radio]', 'AbanicoUn sector barrido desde un punto').catch(() => w.click('[role=radio]', 'Abanico'));
   await w.click('button', 'Guardar búsqueda');
@@ -111,7 +122,7 @@ try {
   await w.click('.hoja button', 'Cerrar');
   await w.click('button', 'Más');
   await w.js(`[...document.querySelectorAll('.fila')].find((e) => e.textContent.includes('Exportar e importar')).click()`);
-  for (let i = 0; i < 2; i++) { await w.click('button', 'Guardar archivo'); await w.sees('Guardado en Descargas'); await pause(1500); }
+  for (let i = 0; i < 2; i++) { await w.click('button', 'Guardar archivo'); await w.sees('Guardado en Descargas'); await card('con un mensaje'); await pause(1500); }
   const files = readdirSync(join(ana.home, 'Descargas')).sort();
   assert.equal(files.length, 2, `guarda sin pisar el anterior: ${files}`);
   assert.match(files[1], /^op-escritorio-\d{4}-\d\d-\d\d( \(2\))?\.ranav$/);

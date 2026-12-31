@@ -4,6 +4,7 @@
 // CHROMIUM=/ruta/al/navegador si no se usa el de Playwright. CAPTURAS=carpeta guarda imágenes.
 // El escenario «sitio» prueba docs/ (npm run build:pages) y pide mapas reales por internet; usa HTTPS_PROXY si existe.
 // VIDEO=carpeta graba cada teléfono. EVIDENCIA=carpeta guarda lo que exporta la app para revisarlo con tools/verificar.py.
+import { revisarTarjeta } from './tarjeta.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -1746,26 +1747,22 @@ const scenarios = {
 
   // La ventana del computador: nada tapa la operación ni la coordenada, con cualquier letra, formato y tamaño.
   async puesto(log) {
-    const pc = await phone('Puesto', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false });
+    // Dos veces: como página web y como la ventana de Arch o Windows, que cambia la tarjeta.
+    for (const ventana of [false, true]) {
+    const pc = await phone(ventana ? 'Ventana' : 'Puesto', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false });
+    if (ventana) {
+      await pc.addInitScript(() => { window.ranavEscritorio = 'linux'; window.ipc = { postMessage() {} }; });
+      await pc.reload();
+      assert.equal(await pc.locator('.grabar').count(), 0, 'la ventana del computador no graba');
+    }
     const name = 'Búsqueda Cajón del Achibueno sector alto';
-    await operate(pc, name);
+    if (ventana) { // sin GPS: no hay precisión que esperar
+      await pc.getByPlaceholder(/^Búsqueda/).fill(name);
+      await pc.btn('Crear operación').click();
+      await pc.getByText(name).first().waitFor();
+    } else await operate(pc, name);
     const bad = [];
-    const check = async (where) => {
-      const l = await pc.evaluate(() => {
-        const out = [], at = (e) => e.getBoundingClientRect();
-        const card = at(document.querySelector('.barra')), sheet = document.querySelector('.panel .hoja');
-        if (sheet && at(sheet).top < card.bottom && at(sheet).left < card.right) out.push(`la hoja tapa ${Math.round(card.bottom - at(sheet).top)} px de la tarjeta`);
-        for (const b of document.querySelectorAll('.operacion-actual button, .lecturas > *, .coordenada > span')) {
-          const r = at(b), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          if (!r.width || !(b.contains(hit) || hit?.contains(b) && hit.closest('.barra'))) out.push(`tapado: ${b.textContent}`);
-          if (r.left < card.left - 0.5 || r.right > card.right + 0.5 || r.bottom > card.bottom + 0.5) out.push(`se sale de la tarjeta: ${b.textContent}`);
-        }
-        const parts = [...document.querySelectorAll('.lectura-pos')].map(at);
-        for (const x of document.querySelectorAll('.coordenada > span')) { const g = document.createRange(); g.selectNodeContents(x); const w = at(g); if (w.left < parts[0].left - 0.5 || w.right > parts[0].right + 0.5) out.push(`no cabe: ${x.textContent}`); }
-        return out;
-      });
-      bad.push(...l.map((x) => `${where}: ${x}`));
-    };
+    const check = async (where) => bad.push(...(await pc.evaluate(revisarTarjeta)).map((x) => `${ventana ? 'ventana' : 'web'} ${where}: ${x}`));
     await pc.btn('Más').click();
     for (const [width, height] of [[1280, 800], [1024, 680], [900, 600], [899, 600], [600, 700], [400, 500]]) {
       await pc.setViewportSize({ width, height });
@@ -1782,8 +1779,9 @@ const scenarios = {
     const n = await fonts.count();
     assert.ok(n >= 4, `letras encontradas: ${n}`);
     for (let k = 0; k < n; k++) { await fonts.nth(k).click(); await pc.waitForTimeout(400); await check(`letra ${await fonts.nth(k).textContent()}`); }
-    await pc.shot('73-puesto');
+    await pc.shot(ventana ? '73-puesto-ventana' : '73-puesto');
     assert.deepEqual(bad, []);
+    }
   },
 };
 
