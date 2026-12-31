@@ -1623,7 +1623,8 @@ const scenarios = {
       const ctx = await browser.newContext(profile(name));
       // Cuenta los tonos que de verdad se piden al parlante, y las vibraciones.
       await ctx.addInitScript(() => {
-        window.__tonos = 0; window.__vibra = [];
+        window.__tonos = 0; window.__vibra = []; window.__audio = [];
+        window.AudioContext = class extends AudioContext { constructor(...a) { super(...a); window.__audio.push(this); } };
         delete AbortSignal.any; // los navegadores internos de Android 14 y anteriores sin actualizar no la tienen
         const start = OscillatorNode.prototype.start;
         OscillatorNode.prototype.start = function (...a) { window.__tonos++; return start.apply(this, a); };
@@ -1640,6 +1641,7 @@ const scenarios = {
     await operate(pc, 'Op Avisos');
     const ester = await enter('Ester', este);
     const omar = await enter('Omar', oeste);
+    await ester.waitForFunction(() => window.__audio.length === 1 && window.__audio[0].state === 'suspended', null, { timeout: 5000 }); // el sonido no queda encendido sin nada que sonar
     await pc.more('Avisos');
     const write = async (kind, to, text) => {
       await pc.getByLabel('Tipo').selectOption({ label: kind });
@@ -1656,6 +1658,7 @@ const scenarios = {
     await write('Alerta urgente', 'Avisos Este', 'Repliegue inmediato: crecida del estero');
     await dialog(ester).getByText('Repliegue inmediato: crecida del estero').waitFor({ timeout: 5000 });
     console.log(`  la alerta tardó ${Date.now() - t} ms en verse en el teléfono`);
+    assert.equal(await ester.evaluate(() => window.__audio[0].state), 'running', 'el sonido se enciende para la alerta');
     assert.ok(await ester.evaluate(() => window.__tonos) >= 6 && (await ester.evaluate(() => window.__vibra.length)) >= 1, 'suena y vibra');
     await ester.shot('70-alerta');
     const row = (name) => pc.locator('.acuses li', { hasText: name });

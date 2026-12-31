@@ -223,6 +223,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 
 - **Avisos en navegadores internos antiguos:** Android 14 sin actualizar no conoce `AbortSignal.any` y no recibía ninguno. Lo encontró la prueba en el emulador.
 - **Conexión de avisos en Android:** cortaba su primera espera y tardaba hasta un minuto en mostrarse conectada.
+- **Sonido de los avisos:** quedaba encendido desde el primer toque, aunque no sonara nada, y gastaba batería. Ahora se apaga solo, y la prueba lo exige.
 - **Permisos por rol:** cambiar uno movía el otro sin decirlo.
 - **Tarjeta de coordenadas en el computador:** la hoja de abajo tapaba el nombre de la operación.
 

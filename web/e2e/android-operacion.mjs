@@ -61,6 +61,7 @@ try {
   const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
   await p.getByRole('heading', { name: 'Juntar operación' }).waitFor();
   await p.getByText('De C1-R1 Rosa').waitFor();
+  await p.locator('.datos').first().waitFor(); // los conteos se dibujan después del nombre
   assert.deepEqual(await p.locator('.datos').first().locator('dd').allTextContents(), ['3', '0', '0', '1']);
   await btn('Juntar').click();
   await p.getByText('op recibida.ranav: 3 elementos nuevos, 1 foto.').waitFor();

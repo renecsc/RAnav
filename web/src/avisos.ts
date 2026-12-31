@@ -46,12 +46,19 @@ const wait = (ms: number) => new Promise<void>((ok) => {
 
 let audio: AudioContext | undefined;
 // Los navegadores solo dejan sonar después de un toque: sirve cualquiera.
-addEventListener('pointerdown', () => { audio ??= new AudioContext(); void audio.resume(); }, { passive: true });
+addEventListener('pointerdown', () => { if (!audio) { audio = new AudioContext(); sound(100); } }, { passive: true });
+/** Enciende el sonido solo mientras hace falta: abierto gasta batería aunque no suene nada. */
+let mute: ReturnType<typeof setTimeout> | undefined;
+function sound(ms: number) {
+  clearTimeout(mute);
+  void audio!.resume();
+  mute = setTimeout(() => void audio!.suspend(), ms);
+}
 
 export function ring(l: Level) {
   navigator.vibrate?.(l === 'urgente' ? [600, 200, 600, 200, 600] : [200, 100, 200]);
   audio ??= new AudioContext();
-  void audio.resume();
+  sound(3000);
   const tones = l === 'urgente' ? [880, 660, 880, 660, 880, 660] : l === 'instruccion' ? [660, 880] : [660];
   tones.forEach((f, i) => {
     const o = audio!.createOscillator(), g = audio!.createGain(), t = audio!.currentTime + i * 0.28;
