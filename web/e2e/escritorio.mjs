@@ -32,6 +32,9 @@ if (!real) {
   writeFileSync(join(tmp, 'bin/pkexec'), `#!/bin/sh\necho "$*" >> ${tmp}/pkexec.txt\n[ "$*" = "/usr/bin/ranav clave" ] && printf 'Clave de administración:\\n${KEY}\\n'\n`);
   chmodSync(join(tmp, 'bin/pkexec'), 0o755);
 }
+// Anota lo que la ventana le manda al escritorio, un argumento por línea.
+writeFileSync(join(tmp, 'bin/notify-send'), `#!/bin/sh\nprintf '%s\\n' "$@" >> ${tmp}/avisos.txt\n`);
+chmodSync(join(tmp, 'bin/notify-send'), 0o755);
 /** Cada persona tiene su carpeta: datos, Descargas y conector propios. */
 const person = (name) => {
   const home = join(tmp, name);
@@ -122,6 +125,23 @@ try {
   await w.sees('Juntar operación');
   await w.sees('Ya los tenías');
   console.log('✓ una sola ventana: el archivo abierto con doble clic llega a la que ya estaba');
+  // Alguien del equipo registra algo con la ventana sin foco: sale en el escritorio, y lo escrito por esa persona va como texto.
+  if (!real) {
+    await w.click('.hoja button', 'Cerrar');
+    await w.js('document.hasFocus = () => false');
+    const post = async (p, b, t) => { const r = await fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(t && { authorization: `Bearer ${t}` }) }, body: JSON.stringify(b) }); return r.json(); };
+    const { token } = await post('/api/entrar', { name: '--Otra oficina', key: KEY, token: true });
+    const op = (await saved(KEY)).find((e) => e.data.kind === 'operation').id;
+    const now = Date.now();
+    const r = await post('/api/sync', { cursor: 0, changes: [{ id: crypto.randomUUID(), op_id: op, updated_at: now, updated_by: '--Otra oficina', deleted: false, data: { kind: 'waypoint', name: '<b>Huella</b> & bastón', pos: { lat: -36, lon: -71.2 }, category: 'indicio', notes: '', created_at: now } }] }, token);
+    assert.deepEqual(r.rejected, []);
+    await until('avisa en el escritorio', () => readFileSync(join(tmp, 'avisos.txt'), 'utf8').includes('Huella'), 10_000);
+    assert.deepEqual(readFileSync(join(tmp, 'avisos.txt'), 'utf8').trim().split('\n'), ['--app-name=RAnav', '--icon=ranav', '--urgency=normal', '--', '--Otra oficina registró', '&lt;b&gt;Huella&lt;/b&gt; &amp; bastón']);
+    await w.sees('Huella');
+    assert.equal(await w.js('return new AudioContext().state !== undefined'), true, 'puede sonar');
+    await w.shot('74-novedad-escritorio');
+    console.log('✓ lo que registra el equipo se avisa en el escritorio');
+  }
   // Una vez, al salir tan pronto, la segunda se cayó: se repite muchas veces.
   const ends = [];
   for (let i = 0; i < 30; i++) ends.push(await again([]));

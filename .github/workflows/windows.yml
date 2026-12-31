@@ -1,0 +1,102 @@
+name: Windows
+on:
+  push:
+    paths: ["windows/**", "crates/**", "web/e2e/windows.mjs", "Cargo.lock", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+    inputs:
+      publicar: { type: boolean, default: false, description: Publicar el instalador en Releases si pasan las pruebas }
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Sin esto, el computador necesitaría instalar aparte las bibliotecas de Visual C++.
+  RUSTFLAGS: -C target-feature=+crt-static
+defaults:
+  run: { shell: pwsh }
+jobs:
+  pruebas:
+    name: Cálculos y servidor en Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "win-test-${{ hashFiles('Cargo.lock') }}" }
+      - run: cargo test --locked -p ranav-core -p ranav-server -p ranav-escritorio
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\ntarget", key: "win-rel-${{ hashFiles('Cargo.lock') }}" }
+      - name: Compila
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          rustup target add wasm32-unknown-unknown
+          cargo build --release --locked -p ranav-windows -p ranav-escritorio
+          $env:RUSTFLAGS = ''
+          cargo build --locked -p ranav-wasm --profile wasm --target wasm32-unknown-unknown
+          $v = ((Select-String '^wasm-bindgen = "=?([\d.]+)"' crates/wasm/Cargo.toml).Matches[0].Groups[1].Value)
+          Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$v/wasm-bindgen-$v-x86_64-pc-windows-msvc.tar.gz" -OutFile wb.tgz
+          tar xf wb.tgz
+          & "./wasm-bindgen-$v-x86_64-pc-windows-msvc/wasm-bindgen.exe" target/wasm32-unknown-unknown/wasm/ranav_wasm.wasm --out-dir web/src/wasm --target web
+          cd web; npm ci; npm run check; npx vite build --outDir ../salida/web --emptyOutDir
+      - name: Arma el instalador
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          Copy-Item target/release/ranav.exe, target/release/ranav-escritorio.exe, LICENSE salida
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile salida/MicrosoftEdgeWebview2Setup.exe
+          $f = Get-AuthenticodeSignature salida/MicrosoftEdgeWebview2Setup.exe
+          if ($f.Status -ne 'Valid' -or $f.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'WebView2 sin la firma de Microsoft' }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = (Select-String '^version = "([\d.]+)"' Cargo.toml).Matches[0].Groups[1].Value
+          & $iscc /Q "/DVersion=$v" "/DOrigen=$PWD\salida" "/O$PWD" windows\ranav.iss
+          Get-Item RAnav-Windows.exe; (Get-FileHash RAnav-Windows.exe).Hash
+      - uses: actions/upload-artifact@v4
+        with: { name: ranav-windows, path: RAnav-Windows.exe, if-no-files-found: error }
+  instalado:
+    name: Instalado en ${{ matrix.so }}
+    needs: instalador
+    strategy:
+      fail-fast: false
+      matrix: { so: [windows-2022, windows-2025] }
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ranav-windows }
+      - name: Servidor
+        run: ./windows/probar.ps1 RAnav-Windows.exe
+      - name: Ventana
+        if: ${{ !cancelled() }}
+        run: |
+          cd web; npm install --no-save --ignore-scripts --no-package-lock playwright-core@1 | Out-Null
+          $env:CAPTURAS = "$PWD\..\capturas"; node e2e/windows.mjs; exit $LASTEXITCODE
+      - name: Desinstalar
+        if: ${{ !cancelled() }}
+        run: ./windows/quitar.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "capturas-${{ matrix.so }}", path: capturas, if-no-files-found: ignore }
+  publicar:
+    name: Publicar en Releases
+    if: ${{ inputs.publicar && github.ref == 'refs/heads/main' }}
+    needs: [pruebas, instalador, instalado]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ranav-windows }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(grep -m1 -oP '^version = "\K[\d.]+' Cargo.toml)
+          sha256sum RAnav-Windows.exe | tee RAnav-Windows.exe.sha256
+          gh release create "v$v" RAnav-Windows.exe RAnav-Windows.exe.sha256 --target "$GITHUB_SHA" --title "RAnav $v" --notes-file windows/publicacion.md

@@ -12,6 +12,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 | Satélite de fondo | Sentinel-2 de 2025, 10 m por píxel, detrás de las curvas y las leyendas, con intensidad regulable |
 | Mapas sin señal | Se elige un área en el mapa y se guarda en todos los acercamientos, con curvas, senderos y nombres. La app avisa si falta una parte o si estás fuera de lo guardado |
 | Colores y letra | Siete temas: día, noche, sol fuerte, cordillera, visión nocturna en rojo y dos para daltonismo. Cinco tipos de letra |
+| Avisos del puesto | El mando envía **alertas urgentes, instrucciones o información** a una cordada o a todas, con posición si hace falta, y ve a quién le llegó y quién confirmó. En Android llegan con la pantalla apagada. Además, el puesto recibe un aviso cada vez que alguien registra algo. Requiere el servidor del equipo |
 | Trabajo entre cordadas | Personas con rol, código y clave propios. Cada cordada ve y escribe lo suyo; el mando, todo. Administración ajusta los permisos. Requiere el servidor del equipo |
 | Clima | Pronóstico hora a hora a 5 días: viento, ráfagas, lluvia, nieve, tormentas, visibilidad e isoterma 0 °C, con avisos para terreno. La lluvia compara cinco modelos y muestra el rango entre el más seco y el más lluvioso |
 | Mapa del tiempo | Lluvia y viento animados (pronóstico a 48 h) y nubes reales del satélite GOES de las últimas 3 h. Se conserva lo último consultado para verlo sin señal |
@@ -30,7 +31,7 @@ Es una aplicación web instalable: se abre en el teléfono, se agrega a la panta
 
 | | Sitio de GitHub | En un computador | Servidor del equipo |
 |---|---|---|---|
-| Qué se necesita | El repositorio | Docker | Un computador con Arch Linux, una cuenta en Fly.io o un servidor con dominio |
+| Qué se necesita | El repositorio | Docker | Un computador con Windows o Arch Linux, una cuenta en Fly.io o un servidor con dominio |
 | Teléfonos | Sí | No, solo ese computador | Sí |
 | Mapas, brújula, búsquedas, fotos, registros y exportación | Sí | Sí | Sí |
 | Funciona sin señal | Sí | Sí | Sí |
@@ -105,7 +106,7 @@ Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los t
 
 ### Servidor del equipo
 
-Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay tres formas de tenerlo.
+Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay cuatro formas de tenerlo. Elijan **un solo** computador como servidor: dos no se sincronizan entre sí, solo se pasan archivos `.ranav`.
 
 #### En un computador del puesto de mando (Arch Linux)
 
@@ -129,6 +130,20 @@ Los datos quedan en el computador del grupo. Sirve cualquier conexión, también
 - **La app de escritorio** funciona sin internet, porque el servidor está en el mismo equipo. Abre con doble clic los archivos `.ranav`, también varios a la vez, y guarda en Descargas.
 - **Una cordada sin señal no sincroniza en terreno.** Lo hace al recuperar señal, al volver al alcance del wifi del puesto o al entregar su archivo `.ranav`.
 - El plan Personal de Tailscale es gratuito, para uso no comercial y hasta 6 cuentas. Basta una para el servidor: los rescatistas no necesitan cuenta. Funnel está en fase beta y tiene un límite de velocidad que no se publica.
+
+#### En un computador del puesto de mando (Windows)
+
+Windows 10 (versión 1809 o posterior) u 11, de 64 bits. Hace lo mismo que en Arch Linux: servidor, app de escritorio, archivos `.ranav` y publicación con Tailscale.
+
+1. Descarga `RAnav-Windows.exe` de [Releases](https://github.com/renecsc/RAnav/releases/latest) y ejecútalo. Falta probarlo en un computador real: ensáyalo antes de una búsqueda. No lleva una firma digital pagada, así que Windows puede decir que protegió el equipo: **Más información → Ejecutar de todas formas**. Al terminar, el servidor queda encendido y parte solo con el computador.
+2. Abre **RAnav** y toca **Administrar desde este computador**. Windows pide permiso y RAnav entra con la clave de administración.
+3. Para que lleguen los teléfonos, instala [Tailscale](https://tailscale.com/download/windows) y elige **Publicar para los teléfonos** en el menú Inicio. **Estado del servidor** dice si pueden llegar y, si no, por qué.
+4. En el panel de Tailscale, elige **Disable key expiry** para el computador, igual que en Arch Linux.
+
+- **Notebook:** RAnav impide que se suspenda solo, pero no al cerrar la tapa. Déjala abierta o cambia esa opción en Windows.
+- **Datos:** quedan en `C:\ProgramData\RAnav\datos`, con una copia de la base de datos cada hora en `respaldos`. Esa copia está en el mismo disco y no incluye las fotos: respalda la carpeta completa en otro disco.
+- **Actualizar:** ejecuta el instalador nuevo encima. Desinstalar conserva los datos.
+- La orden `ranav.exe`, en `C:\Program Files\RAnav`, acepta `iniciar`, `publicar`, `estado`, `clave`, `respaldar` y `detener`.
 
 #### En Fly.io, sin computador
 
@@ -169,13 +184,22 @@ Cuando quedan menos de 200 MB libres, el servidor deja de guardar copias de mapa
 | Jefatura y navegación de cordada | Todo | Todo |
 | Navegante o rescatista | Su cordada y lo marcado «Todas las cordadas» | Su cordada |
 
-Administración cambia esta tabla en **Permisos por rol**, y puede dar a otra persona la facultad de administrar.
+Leer y escribir se ajustan por separado: quien escribe más de lo que lee sigue viendo lo que registra, pero no lo que registren otros. Administración cambia esta tabla en **Permisos por rol**, y puede dar a otra persona la facultad de administrar.
 
 - Cada ficha es del mando, de una cordada o de todas. Lo que crea alguien de una cordada queda en ella; quien escribe todo puede reasignarlo en **Quién lo ve**.
 - El servidor hace cumplir los permisos: lo que alguien no puede leer nunca se envía a su teléfono. Si deja de corresponderle, se borra de él en la siguiente sincronización.
 - Todos ven el nombre de las operaciones; sus antecedentes, solo quienes leen todo.
 - Teléfono perdido: **Generar clave nueva**, o quitar **Con acceso**. Deja de sincronizar, pero lo que ya tenía guardado sigue en ese teléfono.
 - Sin señal se trabaja igual, con los permisos de la última sincronización. Un cambio que el servidor no acepta queda en el teléfono, señalado como rechazado.
+
+### Avisos
+
+- **Quién envía:** administración, líder y planificación, en **Más → Avisos** o en la campana de arriba. Hace falta conexión con el servidor; si no salió, la app lo dice.
+- **Quién recibe:** todas las personas a las que va dirigido, aunque su rol no lea nada. Lo urgente suena hasta que se confirma, dos minutos a lo más.
+- **Android:** recibe con la pantalla apagada, mientras muestra una notificación fija. Gasta algo más de batería y se apaga en **Avisos**. Después de reiniciar el teléfono hay que abrir RAnav una vez.
+- **Web y iPhone:** llegan mientras RAnav está abierto.
+- **Sin señal no llegan.** El puesto ve «Aún no le llega» y el aviso aparece al recuperar la conexión. No viajan en los archivos `.ranav`.
+- **Novedades en el puesto:** cada punto, foto, búsqueda, ruta o recorrido nuevo del equipo aparece con sonido y queda en la lista. Lo que se junta desde archivos no se avisa.
 
 ### Antes de cada salida
 
@@ -232,8 +256,9 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 - `crates/core`: geodesia, coordenadas, declinación, patrones de búsqueda, importación y exportación. Sin entrada ni salida.
 - `crates/wasm`: el mismo núcleo para el teléfono. Así el cálculo es idéntico con y sin señal.
 - `crates/server`: axum y SQLite. Sincronización, fotos, exportación y caché de mapas.
-- `crates/escritorio`: ventana para Arch Linux (WebKitGTK). Abre archivos `.ranav`, guarda en Descargas y enciende el servidor.
+- `crates/escritorio`: ventana para Arch Linux (WebKitGTK) y Windows (WebView2). Abre archivos `.ranav`, guarda en Descargas y enciende el servidor.
 - `arch`: paquetes de Arch Linux, servicio y orden `ranav`.
+- `crates/windows` y `windows`: servicio y orden `ranav` para Windows, instalador y sus pruebas.
 - `web`: Preact y MapLibre.
 - `android`: app de Android. El servicio de grabación y lo que el navegador no puede hacer.
 - `ios`: app de iPhone en Swift. `ios/probar.sh` la prueba en un simulador.

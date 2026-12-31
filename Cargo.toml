@@ -1,15 +1,16 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/escritorio", "crates/server", "crates/wasm"]
-# La ventana de escritorio necesita GTK: se compila solo al pedirla.
+members = ["crates/core", "crates/escritorio", "crates/server", "crates/wasm", "crates/windows"]
+# La ventana de escritorio necesita GTK y el servicio de Windows es solo de allá: se compilan al pedirlos.
 default-members = ["crates/core", "crates/server", "crates/wasm"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
+ranav-server = { path = "crates/server" }
 ranav-core = { path = "crates/core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

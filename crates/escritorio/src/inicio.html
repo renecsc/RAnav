@@ -19,6 +19,8 @@
 </main>
 <script>
   const b = document.getElementById('b'), e = document.getElementById('e');
-  b.onclick = () => { b.disabled = true; e.textContent = 'Encendiendo… Puede pedir la contraseña de este computador.'; window.ipc.postMessage('encender'); };
-  addEventListener('ranav-falla', () => { b.disabled = false; e.innerHTML = 'No se pudo encender desde aquí. Escribe en una terminal: <code>sudo ranav iniciar</code>. Esta ventana seguirá sola.'; });
+  b.onclick = () => { b.disabled = true; e.textContent = 'Encendiendo… El sistema puede pedir permiso.'; window.ipc.postMessage('encender'); };
+  addEventListener('ranav-falla', () => { b.disabled = false; e.innerHTML = window.ranavEscritorio === 'windows'
+    ? 'No se pudo encender. Prueba otra vez y acepta el permiso que pide Windows.'
+    : 'No se pudo encender desde aquí. Escribe en una terminal: <code>sudo ranav iniciar</code>. Esta ventana seguirá sola.'; });
 </script>

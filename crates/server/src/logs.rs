@@ -68,7 +68,7 @@ pub async fn requests(r: Request, next: Next) -> Response {
         tracing::error!("{method} {path} {status} en {ms} ms");
     } else if status >= 400 && !path.starts_with("/teselas/") {
         tracing::warn!("{method} {path} {status} en {ms} ms");
-    } else if ms > 3000 {
+    } else if ms > 3000 && path != "/api/avisos" {
         tracing::warn!("{method} {path} {status} lento: {ms} ms");
     }
     res

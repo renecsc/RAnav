@@ -1230,6 +1230,22 @@ const scenarios = {
     };
     await level('todo');
     await sees(sur, ['Hipótesis', 'Huella norte'], []);
+    // Cambiar «Lee» no movió «Escribe», y al revés.
+    await team(admin);
+    await admin.btn('Permisos por rol').click();
+    const role = admin.locator('fieldset', { hasText: 'Navegante o rescatista' });
+    const both = async () => [await role.getByLabel('Lee').inputValue(), await role.getByLabel('Escribe').inputValue()];
+    assert.deepEqual(await both(), ['todo', 'cordada']);
+    for (const [label, value, want] of [['Escribe', 'nada', ['todo', 'nada']], ['Lee', 'nada', ['nada', 'nada']], ['Escribe', 'todo', ['nada', 'todo']], ['Lee', 'cordada', ['cordada', 'todo']], ['Escribe', 'cordada', ['cordada', 'cordada']], ['Lee', 'todo', ['todo', 'cordada']]]) {
+      const saved = admin.waitForResponse((r) => r.url().endsWith('/api/equipo') && r.ok());
+      await role.getByLabel(label).selectOption(value);
+      await saved;
+      await admin.waitForFunction((w) => [...document.querySelectorAll('fieldset')].find((f) => f.textContent.includes('Navegante o rescatista')).querySelectorAll('select')[w[0] === 'Lee' ? 0 : 1].value === w[1], [label, value]);
+      assert.deepEqual(await both(), want);
+    }
+    await admin.waitForFunction(() => !document.querySelector('.tostadas')?.textContent.includes('Permisos guardados'));
+    await admin.shut();
+    await sees(sur, ['Hipótesis', 'Huella norte'], []);
     await level('cordada');
     await cell(sur, 'Hipótesis').waitFor({ state: 'detached', timeout: 40_000 });
     assert.ok(!/Hipótesis|Huella norte/.test(await stored(sur)));
@@ -1595,6 +1611,180 @@ const scenarios = {
     await p.waitForTimeout(2500);
     await p.shot('18-mando-noche');
   },
+
+  // El puesto envía, los teléfonos suenan y el puesto ve quién confirmó. También con el teléfono sin señal.
+  async avisos(log) {
+    const api = async (path, body, token) => { const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) }); return r.status === 204 ? null : r.json(); };
+    const { token } = await api('/api/entrar', { name: 'Puesto', key: KEY, token: true });
+    const cordada = async (name) => (await api('/api/equipo/cordadas', { name }, token)).id;
+    const [este, oeste] = [await cordada('Avisos Este'), await cordada('Avisos Oeste')];
+    const enter = async (name, c) => {
+      const { person, key } = await api('/api/equipo/personas', { name, role: 'rescatista', cordada: c }, token);
+      const ctx = await browser.newContext(profile(name));
+      // Cuenta los tonos que de verdad se piden al parlante, y las vibraciones.
+      await ctx.addInitScript(() => {
+        window.__tonos = 0; window.__vibra = []; window.__audio = [];
+        window.AudioContext = class extends AudioContext { constructor(...a) { super(...a); window.__audio.push(this); } };
+        delete AbortSignal.any; // los navegadores internos de Android 14 y anteriores sin actualizar no la tienen
+        const start = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function (...a) { window.__tonos++; return start.apply(this, a); };
+        navigator.vibrate = (v) => { window.__vibra.push(v); return true; };
+      });
+      const p = await page(ctx, name, log);
+      await p.goto(`${BASE}/#codigo=${encodeURIComponent(person.code)}&clave=${key}`);
+      await p.btn('Ingresar').click();
+      await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+      return Object.assign(p, { code: person.code });
+    };
+    const pc = await phone('Puesto', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false });
+    await pc.evaluate(() => { window.__tonos = 0; const start = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__tonos++; return start.apply(this, a); }; });
+    await operate(pc, 'Op Avisos');
+    const ester = await enter('Ester', este);
+    const omar = await enter('Omar', oeste);
+    await ester.waitForFunction(() => window.__audio.length === 1 && window.__audio[0].state === 'suspended', null, { timeout: 5000 }); // el sonido no queda encendido sin nada que sonar
+    await pc.more('Avisos');
+    const write = async (kind, to, text) => {
+      await pc.getByLabel('Tipo').selectOption({ label: kind });
+      const sel = pc.locator('.campo', { hasText: /^Para/ }).locator('select');
+      await sel.selectOption({ label: (await sel.locator('option').allTextContents()).find((t) => t.endsWith(to)) });
+      await pc.getByLabel('Mensaje').fill(text);
+      await pc.btn('Enviar aviso').click();
+    };
+    const dialog = (p) => p.getByRole('alertdialog');
+
+    // Urgente a una sola cordada, con posición: llega en segundos, suena, y a la otra no le aparece.
+    await pc.getByRole('switch', { name: /Adjuntar el centro/ }).click();
+    const t = Date.now();
+    await write('Alerta urgente', 'Avisos Este', 'Repliegue inmediato: crecida del estero');
+    await dialog(ester).getByText('Repliegue inmediato: crecida del estero').waitFor({ timeout: 5000 });
+    console.log(`  la alerta tardó ${Date.now() - t} ms en verse en el teléfono`);
+    assert.equal(await ester.evaluate(() => window.__audio[0].state), 'running', 'el sonido se enciende para la alerta');
+    assert.ok(await ester.evaluate(() => window.__tonos) >= 6 && (await ester.evaluate(() => window.__vibra.length)) >= 1, 'suena y vibra');
+    await ester.shot('70-alerta');
+    const row = (name) => pc.locator('.acuses li', { hasText: name });
+    await row('Ester').getByText('Le llegó, sin confirmar').waitFor();
+    assert.equal(await row('Omar').count(), 0, 'la otra cordada no es destinataria');
+    // Insiste hasta que alguien la confirme.
+    const before = await ester.evaluate(() => window.__tonos);
+    await ester.waitForFunction((n) => window.__tonos > n, before, { timeout: 8000 });
+    // Tapa lo demás: no se puede seguir usando la app sin responder.
+    assert.equal(await ester.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight - 30).closest('.alerta-fondo')), true);
+    await dialog(ester).getByRole('button', { name: 'Enterado y ver en el mapa' }).click();
+    await dialog(ester).waitFor({ state: 'detached' });
+    await ester.locator('.consulta').waitFor();
+    await row('Ester').getByText(/^Enterado/).waitFor();
+    await pc.getByText('Confirmaron 1 de 1').waitFor();
+    await pc.shot('71-acuses');
+    assert.equal(await dialog(omar).count(), 0);
+
+    // Playwright sin conexión no corta los pedidos ya abiertos: al volver a la app, la espera vieja se descarta y la nueva ya no sale.
+    const cut = async (p) => { await p.context().setOffline(true); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(500); };
+    // Sin señal: queda en el puesto como «aún no le llega», y aparece sola al volver. Se confirma sin red y el puesto se entera después.
+    await cut(omar);
+    await write('Instrucción', 'Todas las cordadas', 'Reunión en el puente a las 18:00');
+    await dialog(ester).getByText('Reunión en el puente').waitFor({ timeout: 5000 });
+    await row('Omar').getByText('Aún no le llega').waitFor();
+    assert.equal(await dialog(omar).count(), 0);
+    await omar.context().setOffline(false);
+    await dialog(omar).getByText('Reunión en el puente').waitFor({ timeout: 20_000 });
+    await row('Omar').getByText('Le llegó, sin confirmar').waitFor();
+    await cut(omar);
+    await dialog(omar).getByRole('button', { name: 'Enterado', exact: true }).click();
+    await omar.waitForTimeout(1000);
+    // Cerrar y abrir no la repite ni pierde la confirmación.
+    await omar.context().setOffline(false);
+    await omar.reload();
+    await row('Omar').getByText(/^Enterado/).waitFor({ timeout: 20_000 });
+    assert.equal(await dialog(omar).count(), 0);
+
+    // Anulada antes de leerla: desaparece de la pantalla y queda marcada en la lista.
+    await write('Alerta urgente', 'Avisos Oeste', 'Enviada por error');
+    await dialog(omar).getByText('Enviada por error').waitFor({ timeout: 5000 });
+    await pc.btn('Anular aviso').click();
+    await dialog(omar).waitFor({ state: 'detached', timeout: 5000 });
+    await omar.more('Avisos');
+    await omar.getByText(/ANULADO/).waitFor();
+    // Quien no es del mando lee, pero no envía.
+    assert.equal(await omar.btn('Enviar aviso').count(), 0);
+    await omar.shot('72-lista');
+    // El equipo registra algo: el puesto se entera en segundos, sin tocar nada, y puede abrirlo.
+    await pc.shut();
+    await omar.shut();
+    await omar.locator('.operacion-actual button').first().click();
+    await omar.locator('.fila', { hasText: 'Op Avisos' }).click();
+    const mark = async (p, name) => { await p.walk(HOME.latitude + 0.001, HOME.longitude, 200); await p.btn('Marcar').click(); await p.type_('Nombre', name); await p.shut(); };
+    const tones = await pc.evaluate(() => window.__tonos);
+    const t2 = Date.now();
+    await mark(omar, 'Mochila azul');
+    const card = pc.locator('.novedad');
+    await card.getByText('Mochila azul').waitFor({ timeout: 10_000 });
+    console.log(`  el registro tardó ${Date.now() - t2} ms en avisarse en el puesto`);
+    assert.ok(await pc.evaluate(() => window.__tonos) > tones, 'suena en el puesto');
+    assert.match(await card.textContent(), new RegExp(`${omar.code} Omar registró: punto`));
+    await pc.shot('74-novedad');
+    await pc.getByRole('button', { name: 'Avisos: 1 sin ver' }).waitFor();
+    assert.equal(await ester.locator('.novedad').count(), 0, 'solo avisa en el mando');
+    await card.getByRole('button').first().click();
+    assert.equal(await pc.getByLabel('Nombre').inputValue(), 'Mochila azul');
+    await pc.btn('Avisos').waitFor();
+    // Lo que registra el propio puesto no se avisa, y con el interruptor apagado tampoco lo de los demás.
+    await pc.shut();
+    await mark(pc, 'Del puesto');
+    await pc.waitForTimeout(3000);
+    assert.equal(await card.count(), 0);
+    await pc.btn('Avisos').click();
+    await pc.getByRole('switch', { name: 'Avisar cuando registren algo' }).click();
+    await mark(omar, 'Guante');
+    await pc.waitForTimeout(4000);
+    assert.equal(await card.count(), 0);
+    // Sin servidor no finge que salió.
+    await cut(pc);
+    await write('Instrucción', 'Todas las cordadas', 'No debe salir');
+    await pc.getByText(/^No se envió: sin conexión/).waitFor();
+    assert.equal(await pc.getByLabel('Mensaje').inputValue(), 'No debe salir', 'conserva lo escrito');
+  },
+
+  // La ventana del computador: nada tapa la operación ni la coordenada, con cualquier letra, formato y tamaño.
+  async puesto(log) {
+    const pc = await phone('Puesto', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1920, height: 1080 }, deviceScaleFactor: 1, isMobile: false });
+    const name = 'Búsqueda Cajón del Achibueno sector alto';
+    await operate(pc, name);
+    const bad = [];
+    const check = async (where) => {
+      const l = await pc.evaluate(() => {
+        const out = [], at = (e) => e.getBoundingClientRect();
+        const card = at(document.querySelector('.barra')), sheet = document.querySelector('.panel .hoja');
+        if (sheet && at(sheet).top < card.bottom && at(sheet).left < card.right) out.push(`la hoja tapa ${Math.round(card.bottom - at(sheet).top)} px de la tarjeta`);
+        for (const b of document.querySelectorAll('.operacion-actual button, .lecturas > *, .coordenada > span')) {
+          const r = at(b), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          if (!r.width || !(b.contains(hit) || hit?.contains(b) && hit.closest('.barra'))) out.push(`tapado: ${b.textContent}`);
+          if (r.left < card.left - 0.5 || r.right > card.right + 0.5 || r.bottom > card.bottom + 0.5) out.push(`se sale de la tarjeta: ${b.textContent}`);
+        }
+        const parts = [...document.querySelectorAll('.lectura-pos')].map(at);
+        for (const x of document.querySelectorAll('.coordenada > span')) { const g = document.createRange(); g.selectNodeContents(x); const w = at(g); if (w.left < parts[0].left - 0.5 || w.right > parts[0].right + 0.5) out.push(`no cabe: ${x.textContent}`); }
+        return out;
+      });
+      bad.push(...l.map((x) => `${where}: ${x}`));
+    };
+    await pc.btn('Más').click();
+    for (const [width, height] of [[1280, 800], [1024, 680], [900, 600], [899, 600], [600, 700], [400, 500]]) {
+      await pc.setViewportSize({ width, height });
+      for (let i = 0; i < 5; i++) { // los cinco formatos
+        await pc.waitForTimeout(150);
+        await check(`${width}×${height}, ${await pc.locator('.coordenada').textContent()}`);
+        await pc.locator('.lectura-pos').click();
+      }
+    }
+    await pc.setViewportSize({ width: 1024, height: 680 });
+    await pc.locator('.fila', { hasText: 'Ajustes' }).click();
+    await pc.getByText('Colores y letra').first().click();
+    const fonts = pc.getByRole('radiogroup', { name: 'Letra' }).getByRole('radio');
+    const n = await fonts.count();
+    assert.ok(n >= 4, `letras encontradas: ${n}`);
+    for (let k = 0; k < n; k++) { await fonts.nth(k).click(); await pc.waitForTimeout(400); await check(`letra ${await fonts.nth(k).textContent()}`); }
+    await pc.shot('73-puesto');
+    assert.deepEqual(bad, []);
+  },
 };
 
 const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'info' }, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -1618,7 +1808,7 @@ try {
   const worker = async () => {
     for (let job; (job = queue.shift());) {
       const name = job[0];
-      const run = ['cordadas', 'sin_red'].includes(name) ? inTurn(job[1]) : job[1];
+      const run = ['cordadas', 'sin_red', 'avisos'].includes(name) ? inTurn(job[1]) : job[1];
       const log = { pages: [], problems: [] };
       const t = Date.now();
       try {

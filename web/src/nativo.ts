@@ -24,6 +24,12 @@ interface Puente {
   /** Solo Android: en iPhone actualiza la App Store o quien instaló la app. */
   buscarActualizacion?(): void;
   actualizar?(): void;
+  /** Avisos del mando con la app cerrada o la pantalla apagada. Solo Android. */
+  avisosActivos?(): boolean;
+  recibirAvisos?(activos: boolean): void;
+  /** Con qué sesión escucha. Vacío al salir. */
+  sesionAvisos?(servidor: string, clave: string): void;
+  avisoVisto?(id: string): void;
   version(): string;
 }
 export const nativo = (globalThis as { RanavNativo?: Puente }).RanavNativo;

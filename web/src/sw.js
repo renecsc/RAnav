@@ -52,3 +52,9 @@ self.addEventListener('fetch', (e) => {
   const key = e.request.mode === 'navigate' ? HOME : e.request;
   e.respondWith(caches.open(SHELL).then((c) => c.match(key)).then((r) => r || fetch(e.request)));
 });
+
+// Tocar un aviso del mando abre RAnav donde ya estaba.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => (l[0] ? l[0].focus() : self.clients.openWindow(HOME))));
+});

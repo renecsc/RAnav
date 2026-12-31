@@ -1,8 +1,11 @@
 //! Servidor de RAnav: sincroniza los teléfonos del equipo y sirve mapas.
 
+pub mod arranque;
+pub mod avisos;
 pub mod db;
 pub mod equipo;
 pub mod logs;
+pub mod respaldo;
 pub mod tiles;
 
 use anyhow::Context;
@@ -47,6 +50,10 @@ pub struct App {
     key_hash: String,
     tiles: tiles::Tiles,
     login_slots: tokio::sync::Semaphore,
+    /// Número de la última alerta: despierta a los teléfonos que esperan.
+    alerts: tokio::sync::watch::Sender<i64>,
+    /// Última revisión de los registros: despierta al mando.
+    data_rev: tokio::sync::watch::Sender<i64>,
 }
 
 type Shared = Arc<App>;
@@ -97,8 +104,11 @@ impl App {
 
 pub fn router(cfg: Config) -> anyhow::Result<Router> {
     std::fs::create_dir_all(cfg.data.join("archivos")).context("no se puede crear la carpeta de datos")?;
+    let db = db::open(&cfg.data.join("ranav.db"))?;
     let app = Arc::new(App {
-        db: Mutex::new(db::open(&cfg.data.join("ranav.db"))?),
+        alerts: tokio::sync::watch::Sender::new(avisos::last(&db)?),
+        data_rev: tokio::sync::watch::Sender::new(db::last_rev(&db)?),
+        db: Mutex::new(db),
         tiles: tiles::Tiles::new(&cfg.data, &cfg.user_agent)?,
         key_hash: hash(&cfg.team_key),
         data: cfg.data,
@@ -117,6 +127,10 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/equipo/personas/{id}/clave", post(renew_key))
         .route("/api/equipo/roles", post(save_roles))
         .route("/api/sync", post(sync).layer(DefaultBodyLimit::max(48 << 20)))
+        .route("/api/avisos", get(alerts).post(send_alert))
+        .route("/api/avisos/acuse", post(ack_alerts))
+        .route("/api/avisos/{id}/acuses", get(receipts))
+        .route("/api/avisos/{id}/anular", post(cancel_alert))
         .route("/api/archivos/{id}", get(get_blob).put(put_blob).layer(DefaultBodyLimit::max(64 << 20)))
         .route("/api/operaciones/{id}/exportar/{format}", get(export_op))
         .route("/api/mapas", get(list_maps).post(upload_map).layer(DefaultBodyLimit::disable()))
@@ -269,6 +283,85 @@ async fn save_roles(State(app): State<Shared>, _: Admin, Json(r): Json<Roles>) -
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ---------- Alertas ----------
+
+/// Bajo los plazos habituales de los intermediarios, para que no corten la espera.
+const WAIT_MAX: u64 = 110;
+
+#[derive(Deserialize)]
+struct Since {
+    #[serde(default)]
+    desde: i64,
+    /// Segundos que puede esperar la respuesta si aún no hay nada nuevo.
+    #[serde(default)]
+    espera: u64,
+    /// Revisión de registros que ya conoce quien pregunta.
+    datos: Option<i64>,
+}
+
+async fn alerts(State(app): State<Shared>, User(a): User, Query(q): Query<Since>) -> Res<Json<avisos::Page>> {
+    let mut new = app.alerts.subscribe();
+    let mut data = app.data_rev.subscribe();
+    let known = q.datos.filter(|_| avisos::commands(&a));
+    let end = tokio::time::Instant::now() + Duration::from_secs(q.espera.min(WAIT_MAX));
+    let mut cursor = q.desde;
+    loop {
+        new.borrow_and_update();
+        let rev = *data.borrow_and_update();
+        let who = a.clone();
+        let mut page = app.db(move |c| avisos::since(c, &who, cursor)).await?;
+        // Una base restaurada parte de más atrás: el teléfono debe volver a empezar.
+        if cursor > *new.borrow() {
+            let who = a.clone();
+            page = app.db(move |c| avisos::since(c, &who, 0)).await?;
+        }
+        page.data = known.map(|_| rev);
+        if !page.alerts.is_empty() || (page.cursor < q.desde && !page.more) || known.is_some_and(|k| k != rev) {
+            return Ok(Json(page));
+        }
+        cursor = page.cursor;
+        if !page.more {
+            tokio::select! {
+                r = new.changed() => if r.is_err() { return Ok(Json(page)) },
+                r = data.changed(), if known.is_some() => if r.is_err() { return Ok(Json(page)) },
+                () = tokio::time::sleep_until(end) => return Ok(Json(page)),
+            }
+        }
+    }
+}
+
+fn command(a: &Access) -> Res<()> {
+    if avisos::commands(a) { Ok(()) } else { Err(ApiError::new(StatusCode::FORBIDDEN, "Solo el mando envía alertas")) }
+}
+
+async fn send_alert(State(app): State<Shared>, User(a): User, Json(n): Json<avisos::NewAlert>) -> Res<StatusCode> {
+    command(&a)?;
+    let last = app.db(move |c| {
+        let r = avisos::send(c, &a, &n, now())?;
+        Ok(match r { Ok(()) => Ok(avisos::last(c)?), Err(e) => Err(e) })
+    }).await?;
+    app.alerts.send_replace(checked(last)?);
+    tracing::info!("alerta enviada");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn cancel_alert(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<StatusCode> {
+    command(&a)?;
+    let last = app.db(move |c| { avisos::cancel(c, &id)?; avisos::last(c) }).await?;
+    app.alerts.send_replace(last);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn ack_alerts(State(app): State<Shared>, User(a): User, Json(l): Json<Vec<avisos::Ack>>) -> Res<StatusCode> {
+    app.db(move |c| avisos::ack(c, &a, &l, now())).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn receipts(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<Json<Vec<avisos::Receipt>>> {
+    command(&a)?;
+    Ok(Json(app.db(move |c| avisos::receipts(c, &id)).await?))
+}
+
 // ---------- Sincronización ----------
 
 #[derive(Deserialize)]
@@ -286,7 +379,11 @@ struct SyncReq {
 async fn sync(State(app): State<Shared>, User(a): User, Json(r): Json<SyncReq>) -> Res<Json<db::SyncResult>> {
     let sent = r.changes.len();
     let team = app.key_hash.clone();
-    let res = app.db(move |c| db::sync(c, &a, &team, r.server_id.as_deref(), r.scope.as_deref(), r.cursor, r.changes, now())).await?;
+    let (res, rev) = app.db(move |c| {
+        let r = db::sync(c, &a, &team, r.server_id.as_deref(), r.scope.as_deref(), r.cursor, r.changes, now())?;
+        Ok((r, db::last_rev(c)?))
+    }).await?;
+    app.data_rev.send_if_modified(|v| { let new = *v != rev; *v = rev; new });
     if sent > 0 || !res.changes.is_empty() {
         tracing::info!("sincronización: {sent} recibidos, {} entregados, {} rechazados", res.changes.len(), res.rejected.len());
     }

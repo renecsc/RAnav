@@ -9,6 +9,17 @@ description = "Ventana de RAnav para el computador del puesto de mando"
 serde_json.workspace = true
 anyhow = "1"
 base64 = "0.22"
-gtk = "0.19"
 tao = "0.38"
 wry = "0.58"
+
+[target.'cfg(not(windows))'.dependencies]
+gtk = "0.19"
+
+[target.'cfg(windows)'.dependencies]
+dirs = "7"
+open = { version = "5", features = ["shellexecute-on-windows"] }
+rand = "0.10"
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

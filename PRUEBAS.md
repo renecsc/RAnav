@@ -9,6 +9,7 @@
 | Jornada completa en teléfonos emulados | 16 de 16 escenarios (el del giro, repetido aparte) |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
+| Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
 | App de Android, en Android 14 y 16 emulados | 16 de 16 corridas |
 | App de iPhone, iPhone 17 simulado con iOS 26 | **Pendiente.** Pasan la grabación (80 de 80 posiciones, también bloqueado), guardar, compartir y la zona sin red. Un `.ranav` se abre desde Archivos y se junta, pero faltan los últimos pasos de esa prueba y una corrida completa sin fallas |
 | App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | **Pendiente.** Abre, pide la ubicación y dibuja el mapa; falta el resto. El simulador entrega una sola posición a cualquier app, así que ahí no se puede probar la grabación |
@@ -85,6 +86,14 @@ El contraste de textos y rótulos se calcula en los siete temas, y se lee en pan
 ## Cordadas y permisos
 
 En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
+
+## Avisos del puesto y novedades del equipo
+
+- **Servidor** (`cargo test -p ranav-server --test avisos`): quién puede enviar, a quién le llega aunque su rol no lea nada, acuses con la hora del teléfono, repetición sin duplicar, anulación, espera abierta que despierta y base restaurada.
+- **Web** (`node e2e/campo.mjs avisos`): una alerta aparece, suena, insiste y tapa la pantalla; un teléfono sin señal la recibe al volver; confirmar sin señal llega después; el puesto se entera de lo que registra el equipo y no de lo propio.
+- **Android** (`node e2e/android-avisos.mjs`): con el servidor real, llega con la app abierta, con la pantalla apagada en reposo profundo, después de un corte y con la app quitada de recientes.
+- **Ventana de Linux** (`node e2e/escritorio.mjs`): lo que registra el equipo sale como notificación, y lo escrito por otra persona nunca se toma como opción ni formato.
+- **Tarjeta de coordenadas** (`node e2e/campo.mjs puesto`): 6 tamaños de ventana por 5 formatos, y todas las letras, sin tapar ni cortar nada.
 
 ## Trabajar sin red y juntar archivos
 
@@ -173,6 +182,14 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
   - actualizar el paquete conserva los datos y la configuración.
 
   Tailscale se reemplaza por un doble, porque el real exige una cuenta. **La publicación por Tailscale y Starlink todavía no se ha probado.**
+- **Windows:** `windows/probar.ps1`, `web/e2e/windows.mjs` y `windows/quitar.ps1` usan el instalador real en Windows Server 2022 y 2025 (corrida 52845155330). Comprueban lo mismo que en Arch Linux y además:
+  - otra cuenta real del computador no lee la clave ni cambia la configuración;
+  - el puerto no queda abierto a la red del lugar;
+  - el doble clic en un `.ranav` lo abre Windows, con RAnav abierto y cerrado;
+  - el Tailscale verdadero acepta las opciones que se usan;
+  - actualizar y desinstalar conservan los datos.
+
+  **No se ha probado:** Windows 10 u 11 en un computador real, el aviso de permiso de administración (en GitHub la cuenta ya lo tiene), reiniciar el equipo (solo se comprobó la partida automática), ni publicar con una cuenta de Tailscale.
 - **Preparación para Fly.io:** la imagen de la 0.8.0 se construyó desde cero y se probó como la usa ese servicio: disco a nombre de root, 256 MB de memoria y poco espacio. Arrancó sin privilegios, siguió guardando datos del equipo cuando dejó de guardar mapas y los conservó tras un reinicio. **No se ha instalado todavía en Fly.io.**
 
 ## ¿Detectan errores estas pruebas?
@@ -199,8 +216,16 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **La imagen del servidor no se construía** en los primeros cambios de la 0.8.0: faltaba copiar el listado de capas. Se encontró antes de publicarla.
 - **La segunda ventana de Arch podía caerse** al entregar un archivo a la que ya estaba abierta (encontrado antes de publicar la 0.9.0). Partía el entorno gráfico y se cerraba enseguida. Ahora entrega el archivo antes de partirlo, y la prueba lo repite 30 veces.
 - **Un lector de pantalla no podía leer la coordenada, el rumbo ni la escala:** solo decía para qué servía el botón. Lo mostró la prueba de iPhone (encontrado antes de publicar la 0.9.0). Ahora el escenario `herramientas` lo exige en los cinco formatos de coordenadas.
+- **La ventana de Windows quedaba en blanco con el servidor apagado** (encontrado antes de publicarla). RAnav bloqueaba su propia pantalla de inicio.
+- **La prueba de certificados de Windows pasaba sin comprobar nada:** el sitio falso no había partido, y cualquier falla contaba como rechazo. Ahora exige que el motivo sea el certificado.
 - **Un archivo hecho por otro programa mostraba «undefined»** si no traía el estado de la búsqueda (encontrado antes de publicar la 0.9.0).
 - **Los créditos del mapa no se leían en los temas oscuros.** Ahora siguen los colores del tema.
+
+- **Avisos en navegadores internos antiguos:** Android 14 sin actualizar no conoce `AbortSignal.any` y no recibía ninguno. Lo encontró la prueba en el emulador.
+- **Conexión de avisos en Android:** cortaba su primera espera y tardaba hasta un minuto en mostrarse conectada.
+- **Sonido de los avisos:** quedaba encendido desde el primer toque, aunque no sonara nada, y gastaba batería. Ahora se apaga solo, y la prueba lo exige.
+- **Permisos por rol:** cambiar uno movía el otro sin decirlo.
+- **Tarjeta de coordenadas en el computador:** la hoja de abajo tapaba el nombre de la operación.
 
 ## Valores de prueba que cambiaron, y por qué
 
@@ -217,6 +242,11 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **`sin_red` y `cordadas` se pisaban:** comparten servidor, y la segunda cambia por un rato los permisos del rol que la primera revisa. Ahora van por turnos.
 - **Compartir en Android:** la prueba apretaba «Atrás» antes de que el menú tuviera el foco. Ahora lo espera.
 - **Tipo de archivo en Arch:** se preguntaba fuera de una sesión, donde falta una ruta que Arch agrega al iniciarla. Ahora se pregunta como los administradores de archivos y desde una sesión.
+
+- **Permisos por rol:** una prueba del servidor exigía rechazar que un rol escribiera más de lo que lee. Esa regla se quitó a pedido del grupo; ahora se prueban las 9 combinaciones y qué ve cada una.
+
+- **Compartir un `.ranav` en Android 14:** la prueba fallaba igual con la 0.9.0 (3 de 8) que con la 0.10.0 (1 de 8). El menú sí se abría: el guion leía una copia antigua del informe de ventanas de Android, y tocaba el archivo antes de que la pantalla recibiera toques. También leía los conteos antes de que se dibujaran. Ahora espera cada cosa; lo que exige no cambió.
+- **Alerta insistente:** Android 14 informa las opciones de una notificación como número y Android 16 por su nombre; la prueba ahora lee ambos.
 
 ## Lo que no se ha probado
 

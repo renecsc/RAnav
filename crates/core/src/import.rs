@@ -85,7 +85,7 @@ fn text(b: &[u8]) -> String {
 fn unzip_kml(bytes: &[u8]) -> Result<String> {
     let bad = |_| Error::new("KMZ dañado");
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(bad)?;
-    let name = z.file_names().find(|n| n.to_lowercase().ends_with(".kml")).map(String::from);
+    let name = z.file_names().flatten().find(|n| n.to_lowercase().ends_with(".kml")).map(String::from);
     let name = name.ok_or_else(|| Error::new("El KMZ no contiene un KML"))?;
     let mut raw = vec![];
     let n = z.by_name(&name).map_err(bad)?.take(MAX_XML).read_to_end(&mut raw).map_err(|_| Error::new("KMZ dañado"))?;

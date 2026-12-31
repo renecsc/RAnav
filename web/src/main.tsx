@@ -9,6 +9,7 @@ import { resumeRecording } from './sensors';
 import { loadLocal, msg, toast } from './state';
 import { save } from './files';
 import { startUpdates } from './actualizar';
+import { startAlerts } from './avisos';
 import { startSync } from './sync';
 import { App } from './ui/app';
 
@@ -28,6 +29,7 @@ async function start() {
   }
   render(<App />, root);
   startSync();
+  startAlerts();
   startUpdates();
   void resumeRecording().catch((e) => toast(msg(e), 'error'));
 

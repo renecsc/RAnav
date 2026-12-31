@@ -43,6 +43,7 @@ pub fn open(path: &Path) -> Result<Connection> {
         }
     }
     c.execute_batch(equipo::SCHEMA)?;
+    c.execute_batch(crate::avisos::SCHEMA)?;
     c.execute("INSERT OR IGNORE INTO meta VALUES ('server_id', ?1)", [uuid::Uuid::new_v4().to_string()])?;
     Ok(c)
 }
@@ -73,6 +74,11 @@ pub struct SyncResult {
     pub rejected: Vec<Rejected>,
 }
 
+/// Número del último cambio guardado.
+pub fn last_rev(c: &Connection) -> rusqlite::Result<i64> {
+    c.query_row("SELECT COALESCE(MAX(rev), 0) FROM entities", [], |r| r.get(0))
+}
+
 const COLS: &str = "id, op_id, data, updated_at, updated_by, deleted, rev, cordada, kind";
 
 fn to_json(r: &Row, a: &Access) -> rusqlite::Result<(Value, usize)> {
@@ -92,7 +98,7 @@ fn to_json(r: &Row, a: &Access) -> rusqlite::Result<(Value, usize)> {
 }
 
 fn readable(r: &Row, a: &Access) -> rusqlite::Result<bool> {
-    Ok(a.reads(&r.get::<_, String>(8)?, &r.get::<_, String>(7)?))
+    Ok(a.reads(&r.get::<_, String>(8)?, &r.get::<_, String>(7)?) || a.wrote(&r.get::<_, String>(4)?))
 }
 
 /// La ficha fue alguna vez de su cordada, o de todas.
@@ -279,13 +285,13 @@ pub fn operation(c: &Connection, a: &Access, op: &str) -> Result<Vec<Entity>> {
 
 /// Si puede leer y si puede enviar la imagen de una foto o carta.
 pub fn blob_access(c: &Connection, a: &Access, id: &str) -> Result<(bool, bool)> {
-    let found: Option<(String, String)> = c
-        .query_row("SELECT kind, cordada FROM entities WHERE id = ?1 AND kind IN ('photo','overlay')", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+    let found: Option<(String, String, String)> = c
+        .query_row("SELECT kind, cordada, updated_by FROM entities WHERE id = ?1 AND kind IN ('photo','overlay')", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()?;
-    let Some((kind, cordada)) = found else { return Ok((false, false)) };
+    let Some((kind, cordada, by)) = found else { return Ok((false, false)) };
     // Si la foto cambió de cordada antes de que llegara la imagen, quien la tomó todavía puede enviarla.
     let late = a.write != Scope::Nada && was_readable(c, a, id)?;
-    Ok((a.reads(&kind, &cordada), a.writes(&kind, &cordada) || late))
+    Ok((a.reads(&kind, &cordada) || a.wrote(&by), a.writes(&kind, &cordada) || late))
 }
 
 /// Sin `person` es la clave de administración.

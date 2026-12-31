@@ -207,7 +207,7 @@ async fn solo_administracion_cambia_el_equipo() {
         let (s, r) = b.post("/api/equipo/personas", &b.admin, v).await;
         assert_eq!((s, r["error"].as_str()), (400, Some(e)));
     }
-    assert_eq!(b.post("/api/equipo/roles", &b.admin, json!({"jefe": {"read": "cordada", "write": "todo"}})).await.0, 400);
+    assert_eq!(b.post("/api/equipo/roles", &b.admin, json!({"jefe": {"read": "mucho", "write": "todo"}})).await.0, 422);
     assert_eq!(b.post("/api/equipo/cordadas", &b.admin, json!({"id": c1, "code": "C1", "name": "Uno", "active": false})).await.0, 400, "tiene integrantes");
 
     // Entrar: con código o nombre, sin importar mayúsculas ni guiones; nunca con la clave de otra persona.
@@ -390,4 +390,40 @@ async fn a_igual_hora_no_se_pisa_y_nada_cambia_de_operacion() {
     let all = b.sync(&b.admin, None, json!([w])).await;
     let e = all["changes"].as_array().unwrap().iter().find(|e| e["id"] == w["id"]).unwrap().clone();
     assert_eq!((&e["data"]["name"], &e["op_id"]), (&json!("P2"), &json!(o)));
+}
+
+/// Cada permiso rige por su cuenta: cambiar uno no mueve el otro, y se puede escribir sin leer.
+#[tokio::test]
+async fn leer_y_escribir_son_independientes() {
+    let b = Bench::new().await;
+    let (c1, c2) = (b.cordada().await, b.cordada().await);
+    let (r1, ..) = b.person("Rosa", "rescatista", Some(&c1)).await;
+    let (o, w1, w2) = (id(), id(), id());
+    b.sync(&b.admin, None, json!([op(&o), wpt(&w1, &o, "De C1", 1, Some(&c1)), wpt(&w2, &o, "De C2", 1, Some(&c2))])).await;
+    let level = async |read: &str, write: &str| assert_eq!(b.post("/api/equipo/roles", &b.admin, json!({"rescatista": {"read": read, "write": write}})).await.0, 204);
+    for read in ["nada", "cordada", "todo"] {
+        for write in ["nada", "cordada", "todo"] {
+            level(read, write).await;
+            let v: Value = serde_json::from_slice(&b.raw("GET", "/api/equipo", &b.admin, "").await.1).unwrap();
+            assert_eq!(v["roles"]["rescatista"], json!({"read": read, "write": write}));
+            assert_eq!(v["roles"]["jefe"], json!({"read": "todo", "write": "todo"}), "cambió otro rol");
+        }
+    }
+    // Lee su cordada y escribe en todas: envía a C2 y sigue viendo lo suyo, pero no lo ajeno.
+    level("cordada", "todo").await;
+    let mine = id();
+    let s = b.sync(&r1, None, json!([wpt(&mine, &o, "Para C2", 5, Some(&c2))])).await;
+    assert_eq!((names(&s), errors(&s)), (vec!["Achibueno", "De C1", "Para C2"], vec![]));
+    let v: Value = serde_json::from_slice(&b.raw("GET", "/api/equipo", &r1, "").await.1).unwrap();
+    assert_eq!((v["cordadas"].as_array().unwrap().len(), v["people"].as_array().unwrap().len()), (2, 1), "elige entre todas, pero ve solo a su gente");
+    // Solo escribe: ve las operaciones, para elegir dónde, y lo suyo. Nada más, ni las notas del mando.
+    level("nada", "cordada").await;
+    let own = id();
+    let s = b.sync(&r1, Some(&s), json!([wpt(&own, &o, "Mío", 6, None)])).await;
+    assert_eq!((s["reset"].as_bool(), names(&s), errors(&s)), (Some(true), vec!["Achibueno", "Mío", "Para C2"], vec![]));
+    assert_eq!(s["changes"].as_array().unwrap().iter().find(|e| e["id"] == o.as_str()).unwrap()["data"]["notes"], "");
+    // Solo lee: su cordada completa, sin poder cambiarla.
+    level("cordada", "nada").await;
+    let s = b.sync(&r1, Some(&s), json!([wpt(&own, &o, "Otro", 9, None)])).await;
+    assert_eq!((names(&s), errors(&s)), (vec!["Achibueno", "De C1", "Mío"], vec!["Tu rol solo permite leer"]));
 }

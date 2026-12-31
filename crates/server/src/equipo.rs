@@ -133,6 +133,8 @@ impl Access {
         match (self.read, &self.cordada) {
             (Scope::Todo, _) => "todo".into(),
             (Scope::Cordada, Some(c)) => format!("cordada:{c}"),
+            // Para registrar necesita al menos la lista de operaciones.
+            _ if self.write != Scope::Nada => "solo_escribe".into(),
             _ => "nada".into(),
         }
     }
@@ -146,8 +148,13 @@ impl Access {
         match self.read {
             Scope::Todo => true,
             Scope::Cordada => kind == "operation" || cordada == ALL || self.mine(cordada),
-            Scope::Nada => false,
+            Scope::Nada => kind == "operation" && self.write != Scope::Nada,
         }
+    }
+
+    /// Quien escribe más de lo que lee sigue viendo lo que registró: si no, se le borraría del teléfono.
+    pub fn wrote(&self, by: &str) -> bool {
+        self.write > self.read && !self.id.is_empty() && by == self.signature()
     }
 
     pub fn writes(&self, kind: &str, cordada: &str) -> bool {
@@ -238,7 +245,8 @@ pub fn roster(c: &Connection, a: &Access) -> Result<Roster> {
         .collect::<rusqlite::Result<Roles>>()?;
     Ok(Roster {
         rev: rev(c)?,
-        cordadas: cordadas.into_iter().filter(|x| sees(Some(&x.id))).collect(),
+        // Quien escribe en todas necesita sus nombres para elegir, aunque no lea lo que registran.
+        cordadas: cordadas.into_iter().filter(|x| a.write == Scope::Todo || sees(Some(&x.id))).collect(),
         people: people.into_iter().filter(|p| sees(p.cordada.as_deref())).collect(),
         roles,
     })
@@ -393,9 +401,6 @@ pub fn renew_key(c: &Connection, id: &str) -> Checked<String> {
 }
 
 pub fn save_roles(c: &mut Connection, roles: &Roles) -> Checked<()> {
-    if roles.values().any(|p| p.write > p.read) {
-        return Ok(Err("Un rol no puede escribir lo que no puede leer"));
-    }
     let tx = c.transaction()?;
     for (r, p) in roles {
         tx.execute("UPDATE roles SET read = ?2, write = ?3 WHERE role = ?1", [r.text(), p.read.text(), p.write.text()])?;
