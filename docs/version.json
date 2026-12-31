@@ -1,7 +1,7 @@
 {
-  "codigo": 9,
-  "nombre": "0.9.0",
-  "novedades": "Trabajo sin red: guarda, comparte y junta operaciones completas en un archivo .ranav, con archivo de acceso para cada persona. La coordenada, el rumbo y la escala se leen con lector de pantalla.",
-  "bytes": 3038110,
-  "sha256": "94ee0af666d41ac362e2e0c31289853f1aa659724efbc43fc284b035bcd17c32"
+  "codigo": 10,
+  "nombre": "0.10.0",
+  "novedades": "Avisos desde el puesto de mando, con confirmación de quien los recibe. Permite las notificaciones y quita la restricción de batería para recibirlos con la pantalla apagada. Los permisos de leer y escribir ahora son independientes.",
+  "bytes": 3061242,
+  "sha256": "06579b86ef5a6ecb608ca8ad51919dd0be4500e69c27fa9d106707ecc7298ea6"
 }

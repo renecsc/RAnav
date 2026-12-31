@@ -3,6 +3,8 @@ on:
   push:
     paths: ["windows/**", "crates/**", "web/e2e/windows.mjs", "Cargo.lock", ".github/workflows/windows.yml"]
   workflow_dispatch:
+    inputs:
+      publicar: { type: boolean, default: false, description: Publicar el instalador en Releases si pasan las pruebas }
 permissions:
   contents: read
 concurrency:
@@ -81,3 +83,20 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "capturas-${{ matrix.so }}", path: capturas, if-no-files-found: ignore }
+  publicar:
+    name: Publicar en Releases
+    if: ${{ inputs.publicar && github.ref == 'refs/heads/main' }}
+    needs: [pruebas, instalador, instalado]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ranav-windows }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(grep -m1 -oP '^version = "\K[\d.]+' Cargo.toml)
+          sha256sum RAnav-Windows.exe | tee RAnav-Windows.exe.sha256
+          gh release create "v$v" RAnav-Windows.exe RAnav-Windows.exe.sha256 --target "$GITHUB_SHA" --title "RAnav $v" --notes-file windows/publicacion.md

@@ -135,7 +135,7 @@ Los datos quedan en el computador del grupo. Sirve cualquier conexión, también
 
 Windows 10 (versión 1809 o posterior) u 11, de 64 bits. Hace lo mismo que en Arch Linux: servidor, app de escritorio, archivos `.ranav` y publicación con Tailscale.
 
-1. Ejecuta `RAnav-Windows.exe`. No lleva una firma digital pagada, así que Windows puede decir que protegió el equipo: **Más información → Ejecutar de todas formas**. Al terminar, el servidor queda encendido y parte solo con el computador.
+1. Descarga `RAnav-Windows.exe` de [Releases](https://github.com/renecsc/RAnav/releases/latest) y ejecútalo. Falta probarlo en un computador real: ensáyalo antes de una búsqueda. No lleva una firma digital pagada, así que Windows puede decir que protegió el equipo: **Más información → Ejecutar de todas formas**. Al terminar, el servidor queda encendido y parte solo con el computador.
 2. Abre **RAnav** y toca **Administrar desde este computador**. Windows pide permiso y RAnav entra con la clave de administración.
 3. Para que lleguen los teléfonos, instala [Tailscale](https://tailscale.com/download/windows) y elige **Publicar para los teléfonos** en el menú Inicio. **Estado del servidor** dice si pueden llegar y, si no, por qué.
 4. En el panel de Tailscale, elige **Disable key expiry** para el computador, igual que en Arch Linux.
