@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
             // El puente solo queda al alcance de la interfaz incluida: lo demás se abre fuera.
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 if (r.url.host == HOST) return false
-                if (r.url.scheme == "https") runCatching { startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
+                if (r.url.scheme in setOf("https", "tel", "mailto")) runCatching { startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
                 return true
             }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {

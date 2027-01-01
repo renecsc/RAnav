@@ -394,3 +394,41 @@ progress { width: 100%; height: 14px; accent-color: var(--acento); }
 .temas button span { display: grid; }
 /* Todo pasa por un filtro rojo, también las fotos y las imágenes del mapa. */
 :root[data-theme='rojo'] body::after { content: ''; position: fixed; inset: 0; z-index: 99; pointer-events: none; background: #ff3a1e; mix-blend-mode: multiply; }
+
+/* Perfil, fichas y asistencia */
+.boton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1.5px solid var(--linea); border-radius: 12px; color: inherit; text-decoration: none; cursor: pointer; }
+.boton:has(input) { position: relative; }
+.boton input { position: absolute; inset: 0; min-height: 0; opacity: 0; cursor: pointer; }
+.boton:focus-within { outline: 3px solid var(--agua); outline-offset: 2px; }
+.dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 12px; align-items: start; }
+.cuerpo > .dos > *, .tarjeta > .dos > * { min-width: 0; }
+input:disabled, select:disabled, textarea:disabled { opacity: 1; border-color: var(--linea); background: var(--suave); }
+.datos dd { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.tarjeta { display: grid; gap: 14px; padding: 14px; border: 1.5px solid var(--linea); border-radius: 14px; }
+.citacion { display: grid; gap: 6px; padding: 12px; border-radius: 14px; background: var(--suave); }
+.cuerpo .citacion h3 { margin: 0; padding: 0; border: 0; }
+.citacion .botones { margin-top: 6px; }
+.documentos, .lista-asistencia, .contactos { display: grid; }
+:is(.documentos, .lista-asistencia, .contactos) > li { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--linea); }
+:is(.documentos, .lista-asistencia, .contactos, .historial, .organigrama) p { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.documentos .aviso, .organigrama .aviso { color: var(--error); font-weight: 700; }
+.totales { font-size: 15px; }
+.totales b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.marcas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.marcas button { min-width: 0; padding: 0 4px; font-size: 14.5px; }
+.marcas [aria-pressed='true'] { font-weight: 700; color: var(--panel); background: var(--tinta); border-color: var(--tinta); }
+.marcas .presente[aria-pressed='true'] { background: var(--bien); border-color: var(--bien); }
+.marcas .ausente[aria-pressed='true'] { background: var(--error); border-color: var(--error); }
+.marca { font-weight: 700; }
+.marca.presente { color: var(--bien); }
+.marca.ausente { color: var(--error); }
+.cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.cifras p { display: grid; align-content: start; }
+.cifras b { font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.historial li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--linea); }
+.historial li > :last-child { flex: none; text-align: right; }
+.contactos .emergencia { gap: 6px; }
+.organigrama ul ul { margin-left: 11px; padding-left: 15px; border-left: 1.5px solid var(--linea); }
+.organigrama :is(p, li > button) { display: grid; justify-items: start; justify-content: stretch; gap: 0; width: 100%; min-height: 48px; align-content: center; padding: 6px 8px; text-align: left; }
+.organigrama li > button { border-color: transparent; background: none; border-radius: 10px; }
+.organigrama li > button[aria-pressed='true'] { background: var(--suave); border-color: var(--tinta2); }

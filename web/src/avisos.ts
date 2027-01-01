@@ -33,7 +33,7 @@ export const alerts = computed(() => (session.value ? [...box.value.list].sort((
 export const waiting = computed(() => alerts.value.filter((a) => a.mine && !a.seen && !a.cancelled).sort((a, b) => RANK[a.level] - RANK[b.level] || a.at - b.at));
 /** El servidor es anterior a las alertas. */
 export const unsupported = signal(false);
-export const commands = computed(() => { const m = session.value; return !!m && (m.admin || m.role === 'lider' || m.role === 'planificacion'); });
+export const commands = computed(() => { const m = session.value; return !!m && (m.permisos ? m.permisos.alertas?.write === 'todo' : m.admin || m.role === 'lider' || m.role === 'planificacion'); });
 
 const wait = (ms: number) => new Promise<void>((ok) => {
   const end = () => { clearTimeout(t); removeEventListener('online', end); document.removeEventListener('visibilitychange', end); ok(); };

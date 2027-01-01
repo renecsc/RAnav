@@ -155,7 +155,7 @@ export function PersonForm({ id }: { id?: string }) {
   return (
     <Sheet title={old ? `${old.code} · ${old.name}` : 'Agregar persona'} back={back}>
       <Field label="Nombre"><input value={p.name} maxLength={60} onInput={(e) => set({ name: e.currentTarget.value })} /></Field>
-      <Select label="Rol" value={p.role} options={ROLES} onChange={(role) => set({ role: role as Role })} />
+      <Select label="Rol" value={p.role} options={ROLES.filter(([r]) => !roster.value || roster.value.roles[r])} onChange={(role) => set({ role: role as Role })} />
       {needs && <Select label="Cordada" value={p.cordada ?? ''} options={[['', 'Elegir…'], ...cordadas.value.map((c) => [c.id, `${c.code} · ${c.name}`] as const)]} onChange={(c) => set({ cordada: c || null })} />}
       {needs && !cordadas.value.length && <p class="nota">Primero agrega una cordada.</p>}
       <Field label="Código" hint="Déjalo vacío para que se asigne según el rol, por ejemplo C1-N1"><input value={p.code} maxLength={16} autocapitalize="characters" onInput={(e) => set({ code: e.currentTarget.value })} /></Field>
@@ -209,7 +209,7 @@ export function RolesForm() {
     <Sheet title="Permisos por rol" back={{ t: 'team' }}>
       <p class="nota">Rige para todas las personas de cada rol en su próxima sincronización. Si alguien deja de leer algo, se borra de su teléfono.</p>
       {err && <p class="error" role="alert">{err}</p>}
-      {ROLES.map(([role, label]) => {
+      {ROLES.filter(([r]) => roles[r]).map(([role, label]) => {
         const levels = inCordada(role) ? LEVELS : LEVELS.filter((l) => l[0] !== 'cordada');
         return <fieldset key={role} class="posicion"><legend>{label}</legend>
           <Select label="Lee" value={roles[role].read} options={levels} onChange={(v) => void save(role, { read: v as Scope })} />

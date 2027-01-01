@@ -10,6 +10,7 @@ import { loadLocal, msg, toast } from './state';
 import { save } from './files';
 import { startUpdates } from './actualizar';
 import { startAlerts } from './avisos';
+import { startGestion } from './gestion';
 import { startSync } from './sync';
 import { App } from './ui/app';
 
@@ -28,6 +29,7 @@ async function start() {
     return;
   }
   render(<App />, root);
+  startGestion();
   startSync();
   startAlerts();
   startUpdates();

@@ -46,11 +46,14 @@ export const send = async <T>(path: string, body: unknown): Promise<T> => {
 };
 
 /** `server` solo cuando la app no viene del servidor: entonces guarda ella el identificador de sesión. */
-export async function login(name: string, key: string, server = '') {
+export async function enter(name: string, key: string, server = '') {
   const me = await send<Me>(`${server}/api/entrar`, { name, key, token: !!server });
   session.value = server ? { ...me, server } : me;
   log('info', 'sesión', `Ingreso correcto: ${roleName(me.role)}`);
   setting({ name: me.name, local: false });
+}
+export async function login(name: string, key: string, server = '') {
+  await enter(name, key, server);
   await refreshMaps();
   void run();
 }
@@ -92,7 +95,7 @@ export const renewKey = (id: string) => send<{ key: string; me: Me }>(`/api/equi
 export async function saveRoles(roles: Roster['roles']) { await send('/api/equipo/roles', roles); await refreshRoster(); }
 
 /** El servidor dice en cada sincronización quién soy: administración pudo cambiarlo. */
-async function update(me: Me, rev: number) {
+export async function update(me: Me, rev: number) {
   const old = session.value;
   if (!old) return;
   const now = { ...me, server: old.server, token: old.token };
@@ -127,6 +130,11 @@ export const setOnReconnect = (f: () => void) => { onReconnect = f; };
 /** Lo que otras personas registraron desde la última vez. */
 let arrived = (_: Entity[]) => {};
 export const setOnArrived = (f: typeof arrived) => { arrived = f; };
+/** Perfil y asistencia van con la misma sincronización. Sin número, el servidor es anterior a ellos. */
+let onGestion = async (_: number | undefined) => {};
+export const setOnGestion = (f: typeof onGestion) => { onGestion = f; };
+/** Marcas de asistencia y respuestas por enviar. */
+export const pendingMarks = signal(0);
 let running = false;
 let again = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -140,8 +148,9 @@ export async function run(): Promise<void> {
   link.value = 'sincronizando';
   try {
     await syncOld();
-    await syncEntities();
+    const rev = await syncEntities();
     if (wasOff) { log('info', 'enlace', 'Conectado al servidor'); onReconnect(); }
+    await onGestion(rev);
     await syncPhotos();
     link.value = [...ents.value.values()].some((e) => e.error && e.dirty) ? 'error' : 'al_dia';
   } catch (e) {
@@ -172,8 +181,9 @@ async function syncOld() {
   log('info', 'enlace', `Versiones anteriores enviadas: ${old.length}`);
 }
 
-async function syncEntities() {
+async function syncEntities(): Promise<number | undefined> {
   let more = true;
+  let gestion: number | undefined;
   const first = !(await db.kvGet<number>('cursor')); // la primera carga no es novedad
   // Si cambió lo que puedo leer, el servidor manda todo de nuevo. Hasta tenerlo completo no se anota el avance:
   // un corte a la mitad dejaría en el teléfono lo que ya no me corresponde.
@@ -198,9 +208,10 @@ async function syncEntities() {
     const r = await req('/api/sync', {
       method: 'POST', body, ms: 90_000, headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
     });
-    const res = (await r.json()) as { server_id: string; cursor: number; more: boolean; reset: boolean; scope: string; gone: string[]; me: Me; team_rev: number; changes: Entity[]; rejected: { id: string; error: string }[] };
+    const res = (await r.json()) as { server_id: string; cursor: number; more: boolean; reset: boolean; scope: string; gone: string[]; me: Me; team_rev: number; gestion_rev?: number; changes: Entity[]; rejected: { id: string; error: string }[] };
 
     await update(res.me, res.team_rev);
+    gestion = res.gestion_rev;
     if (res.reset) redo = { seen: new Set(), scope: res.scope, cursor: 0 };
     const known = await db.kvGet<string>('server_id');
     const rejected = new Map(res.rejected.map((x) => [x.id, x.error]));
@@ -242,6 +253,7 @@ async function syncEntities() {
     more = res.more || left;
   }
   if (!opId.value) opId.value = operations.value.find((o) => o.data.kind === 'operation' && !o.data.closed)?.id ?? null;
+  return gestion;
 }
 
 async function syncPhotos() {
@@ -294,7 +306,7 @@ export async function serverLog(): Promise<string | undefined> {
 }
 
 export const syncText = () => {
-  const n = pending.value + pendingPhotos.value;
+  const n = pending.value + pendingPhotos.value + pendingMarks.value;
   const q = n ? ` · ${n} por enviar` : '';
   return { local: `Solo en este teléfono`, sin_senal: `Sin señal${q}`, sincronizando: 'Sincronizando…', al_dia: n ? `${n} por enviar` : 'Al día', error: `Con errores${q}` }[link.value];
 };

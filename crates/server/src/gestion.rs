@@ -1,6 +1,6 @@
 //! Direcciones de la gestión del grupo: cargos, perfiles y asistencia.
 
-use crate::{asistencia, cargos, perfiles, tiles, Admin, ApiError, Res, Shared, User, now, checked, image_mime};
+use crate::{asistencia, cargos, equipo, perfiles, tiles, Admin, ApiError, Res, Shared, User, now, checked, image_mime};
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Path, State},
@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 pub fn routes() -> Router<Shared> {
     Router::new()
+        .route("/api/gestion", get(pulse))
         .route("/api/gestion/cargos", get(chart).post(save_cargo))
         .route("/api/gestion/personas", get(summary))
         .route("/api/gestion/personas/{id}/cargos", post(assign))
@@ -29,6 +30,12 @@ const MAX_FILE: usize = 15 << 20;
 
 fn paso<T>(r: std::result::Result<T, (u16, &'static str)>) -> Res<T> {
     r.map_err(|(s, m)| ApiError::new(StatusCode::from_u16(s).unwrap_or(StatusCode::BAD_REQUEST), m))
+}
+
+/// Lo mínimo para saber si hay algo nuevo.
+async fn pulse(State(app): State<Shared>, User(a): User) -> Res<Json<Value>> {
+    let (rev, team) = app.db(|c| Ok((cargos::rev(c)?, equipo::rev(c)?))).await?;
+    Ok(Json(json!({ "rev": rev, "team_rev": team, "me": a })))
 }
 
 async fn chart(State(app): State<Shared>, _: User) -> Res<Json<cargos::Organigrama>> {
