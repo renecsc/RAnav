@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { can, cordadaName, roster, session } from '../equipo';
 import {
-  actos, APTITUD, cita, cuando, cuenta, falla, fila, guardarActo, miCargo, mio, nombreDe, porResponder, puedeListar, refrescar, responder, sinGestion, TIPOS, vence,
+  actos, ANTERIOR, APTITUD, cita, cuando, cuenta, falla, fila, guardarActo, miCargo, mio, nombreDe, porResponder, puedeListar, refrescar, responder, sinGestion, TIPOS, vence,
   type Acto, type Resumen,
 } from '../gestion';
 import { alerta, articulos, miHoja } from '../material';
@@ -35,7 +35,7 @@ export function Profile() {
   const m = session.value;
   useEffect(() => { refrescar().catch(() => {}); }, []);
   if (!m) return <Sheet title="Mi perfil"><p>Para ver tu ficha, tus citaciones y tu asistencia, ingresa al servidor del grupo.</p><button type="button" class="acento" onClick={go({ t: 'login' })}>Ingresar al servidor del equipo</button></Sheet>;
-  if (sinGestion.value) return <Sheet title="Mi perfil"><p class="nota">El servidor del grupo es de una versión anterior y todavía no tiene perfiles ni asistencia. Hay que actualizarlo.</p></Sheet>;
+  if (sinGestion.value) return <Sheet title="Mi perfil"><p class="nota">{ANTERIOR}</p></Sheet>;
   const c = m.id ? cuenta(m.id) : null;
   const med = mio.value.salud?.datos;
   const v = med && vence(med.vence);
@@ -83,7 +83,7 @@ export function Rolls() {
     <Sheet title={can('asistencia').read !== 'nada' ? 'Citaciones y listas' : 'Citaciones'} tall>
       {porResponder.value.map((a) => <section key={a.id} class="citacion"><h3>{a.titulo}</h3><p class="nota">{cuando(a.inicio)}{a.lugar ? `, ${a.lugar}` : ''}</p>{a.equipo && <p class="nota">Llevar: {a.equipo}</p>}<Responder a={a} /></section>)}
       {can('asistencia').write !== 'nada' && <button type="button" class="acento" onClick={go({ t: 'act' })}>Citar a una actividad</button>}
-      {!l.length && <p class="nota">Aún no hay actividades.</p>}
+      {!l.length && <p class="nota">{sinGestion.value ? ANTERIOR : 'Aún no hay actividades.'}</p>}
       {next.length > 0 && <section><h3>Abiertas</h3>{next.map(row)}</section>}
       {old.length > 0 && <section><h3>Anteriores</h3>{old.map(row)}</section>}
     </Sheet>

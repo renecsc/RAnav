@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { stats } from '../core';
 import { cordadaName, session } from '../equipo';
-import { cuando, mio, porResponder, refrescar } from '../gestion';
+import { ANTERIOR, cuando, mio, porResponder, refrescar, sinGestion } from '../gestion';
 import { Icon } from '../icons';
 import { goTo, view } from '../map';
 import { miHoja } from '../material';
@@ -66,7 +66,7 @@ export function Mobs() {
   };
   return <Sheet title="Movilizaciones" tall>
     {llevaFases() && <button type="button" class="acento" onClick={go({ t: 'mob_form' })}>Nueva activación</button>}
-    {!session.value ? <p class="nota">Para ver las activaciones, ingresa al servidor del grupo en Perfil.</p> : mio.value.rev < 0 ? <p class="nota">Aún no se descargan: aparecerán la primera vez que haya señal.</p>
+    {!session.value ? <p class="nota">Para ver las activaciones, ingresa al servidor del grupo en Perfil.</p> : sinGestion.value ? <p class="nota">{ANTERIOR}</p> : mio.value.rev < 0 ? <p class="nota">Aún no se descargan: aparecerán la primera vez que haya señal.</p>
       : !abiertas.value.length && <p class="nota">No hay ninguna activación en curso.</p>}
     {abiertas.value.length > 0 && <section><h3>En curso</h3>{abiertas.value.map(row)}</section>}
     {old.length > 0 && <section><h3>Anteriores</h3>{old.map(row)}</section>}

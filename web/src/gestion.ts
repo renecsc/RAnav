@@ -66,6 +66,7 @@ function poner(c: Cola, k = who()) { colas.value = { ...colas.value, [k]: c }; }
 
 /** El servidor es anterior a la gestión del grupo. */
 export const sinGestion = signal(false);
+export const ANTERIOR = 'El servidor del grupo es de una versión anterior: todavía no tiene perfiles, citaciones ni movilizaciones. Hay que actualizarlo.';
 /** Por qué no se pudo actualizar, si falló. */
 export const falla = signal('');
 
