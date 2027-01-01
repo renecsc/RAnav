@@ -5,6 +5,7 @@ import { session } from './equipo';
 import { describe, log } from './log';
 import { nativo } from './nativo';
 import { escritorio } from './escritorio';
+import { refrescar } from './gestion';
 import { opId, settings } from './state';
 import { HttpError, req, run, send, setOnArrived } from './sync';
 import type { Entity, Kind, Pos } from './types';
@@ -16,6 +17,8 @@ export interface Alert {
   rev: number; id: string; level: Level; text: string; cordada: string; pos: Pos | null; at: number; by: string; cancelled: boolean;
   /** Dirigida a esta persona: suena y pide confirmar. */
   mine: boolean; seen: number | null;
+  /** Activación que cambió de fase. */
+  activacion?: string;
 }
 export interface Receipt { code: string; name: string; received: number | null; seen: number | null }
 interface Ack { id: string; seen: boolean; at: number }
@@ -128,6 +131,8 @@ function take(page: Page, reset: boolean) {
     outside(levelName(a.level), a.text, a.id, a.level === 'urgente');
   }
   box.value = { ...box.value, cursor: page.cursor, data: page.data ?? -1, list: [...old.values()].sort((a, b) => a.rev - b.rev).slice(-200), acks };
+  // La fase nueva y la pregunta de si puede ir aparecen junto con el aviso, no en la próxima sincronización.
+  if (page.alerts.some((a) => a.activacion && !known.has(a.id))) refrescar().catch(() => {});
 }
 
 let sending = false;

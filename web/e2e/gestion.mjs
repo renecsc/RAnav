@@ -1,6 +1,6 @@
 // Gestión del grupo de punta a punta, con datos inventados: la ventana del computador y los teléfonos de planificación, una jefatura de cordada y dos rescatistas.
-// Son dos escenarios independientes, cada uno con su servidor, que corren a la vez.
-// Uso: npm run build && cargo build && node e2e/gestion.mjs [personas|material]   (CHROMIUM, CAPTURAS y RANAV_BIN como en campo.mjs)
+// Son tres escenarios independientes, cada uno con su servidor, que corren a la vez.
+// Uso: npm run build && cargo build && node e2e/gestion.mjs [personas|material|movilizacion]   (CHROMIUM, CAPTURAS y RANAV_BIN como en campo.mjs)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -32,7 +32,7 @@ async function scene(title, PORT, run) {
     p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
     p.shot = async (n) => { if (process.env.CAPTURAS) { await p.waitForTimeout(250); await p.screenshot({ path: join(process.env.CAPTURAS, `${n}.png`) }); } };
     p.btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
-    p.row = (n) => p.locator('.fila', { hasText: n }).first();
+    p.row = (n) => p.locator('.fila:visible', { hasText: n }).first();
     p.has = (t) => p.getByText(t).first().waitFor();
     // Por el rótulo del campo, tenga o no una indicación debajo.
     p.field = (n) => p.getByLabel(n, { exact: true }).or(p.locator('label').filter({ has: p.locator('span').getByText(n, { exact: true }) }).locator('input, select, textarea')).first();
@@ -45,20 +45,23 @@ async function scene(title, PORT, run) {
     await p.goto(w.link);
     await p.btn('Ingresar').click();
     await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
-    p.profile = async () => { await p.btn('Más').click(); await p.row('Mi perfil').click(); await p.getByRole('heading', { name: new RegExp(`^${name}`) }).waitFor(); };
-    p.back = () => p.locator('.hoja').getByRole('button', { name: 'Volver', exact: true }).click();
+    // El grupo tiene su vista aparte del mapa: se entra por el botón de la tarjeta y se cambia de sección abajo.
+    p.group = async () => { if (!(await p.locator('.vista-grupo').isVisible())) await p.getByRole('button', { name: /^Grupo/ }).click(); await p.locator('.vista-grupo').waitFor(); };
+    p.tab = async (n) => { await p.group(); await p.locator('.vista-grupo nav button', { hasText: n }).click(); };
+    p.profile = async () => { await p.tab('Perfil'); await p.getByRole('heading', { name: new RegExp(`^${name}`) }).waitFor(); };
+    p.back = () => p.locator('.hoja:visible').getByRole('button', { name: 'Volver', exact: true }).click();
     return p;
   }
   const ask = async (w, path, init = {}) => {
     const { token } = await (await fetch(`${BASE}/api/entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: w.code, key: w.key, token: true }) })).json();
     return fetch(`${BASE}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.body && { 'content-type': 'application/json' }) } });
   };
-  const step = (t) => console.log(`  · ${title}: ${t}`);
+  const t = Date.now();
+  const step = (x) => console.log(`  · ${title}: ${x} (${((Date.now() - t) / 1000).toFixed(0)} s)`);
 
 
   const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'warn' }, stdio: ['ignore', 'ignore', 'inherit'] });
   let ok = true;
-  const t = Date.now();
   try {
     for (let i = 0; !(await fetch(`${BASE}/api/salud`).then((r) => r.ok).catch(() => false)); i++) {
       if (i > 50) throw new Error('el servidor no respondió');
@@ -212,14 +215,14 @@ async function personas({ office, phone, ask, step, BASE, data }) {
   await pc.btn('Crear citación').click();
   await pc.getByRole('heading', { name: 'Entrenamiento de cuerdas' }).waitFor();
   const cited = async (p) => { await p.locator('.citacion', { hasText: 'Entrenamiento de cuerdas' }).waitFor({ timeout: 45_000 }); };
-  await rosa.profile();
-  await pablo.profile();
+  await Promise.all([rosa, raul, javier, pablo].map((p) => p.tab('Citaciones')));
   await Promise.all([rosa, raul, javier, pablo].map(cited));
   await rosa.shot('87-citacion');
   await rosa.context().setOffline(true);
   await rosa.btn('No podré ir').click();
   await rosa.field('Motivo').fill('Turno de noche');
   await rosa.btn('Avisar que no asisto').click();
+  await rosa.tab('Perfil');
   await rosa.has('1 cambio por enviar.');
   await rosa.context().setOffline(false);
   await raul.btn('Asistiré').click();
@@ -227,15 +230,13 @@ async function personas({ office, phone, ask, step, BASE, data }) {
   await pc.has('Avisó que asiste');
 
   // La jefatura de cordada ve la citación, pero no cita ni pasa lista: eso lo lleva el mando.
-  await javier.row('Citaciones').click();
   assert.equal(await javier.btn('Citar a una actividad').count(), 0);
   await javier.row('Entrenamiento de cuerdas').click();
   await javier.btn('Asistiré').waitFor();
   assert.equal(await javier.locator('.lista-asistencia, .marcas').count(), 0);
-  await javier.back(); await javier.back();
+  await javier.back();
   // Planificación la pasa desde su teléfono, sin señal.
   await pablo.context().setOffline(true);
-  await pablo.row('Citaciones y listas').click();
   await pablo.row('Entrenamiento de cuerdas').click();
   const people = pablo.locator('.lista-asistencia > li');
   await people.first().waitFor();
@@ -271,11 +272,12 @@ async function personas({ office, phone, ask, step, BASE, data }) {
   await pc.locator('.tarjeta').getByText(/Rosa Vidal/).first().waitFor();
   await pc.shot('90-cargos');
   await rosa.getByText(/Encargo de bitácora/).first().waitFor({ timeout: 45_000 });
-  await rosa.row('Citaciones y listas').click();
+  await rosa.tab('Citaciones');
   await rosa.row('Entrenamiento de cuerdas').click();
   assert.equal(await rosa.locator('.lista-asistencia > li').count(), 6, 've la lista completa');
   assert.equal(await rosa.locator('.marcas').count(), 0, 'pero no la cambia');
-  await rosa.back(); await rosa.back();
+  await rosa.back();
+  await rosa.tab('Perfil');
   await pc.btn('Quitar').click();
   await pc.has('Sin asignar.');
   step('un cargo nuevo da y quita permisos');
@@ -311,8 +313,8 @@ async function personas({ office, phone, ask, step, BASE, data }) {
   await raul.has('Alergia-inventada-penicilina');
   await raul.context().setOffline(false);
   for (const p of [rosa, javier]) assert.doesNotMatch(await store(p), /Alergia-inventada|5555 0101|Marta Pino/, 'la ficha de otra persona no queda en el teléfono');
-  await raul.back(); await raul.back();
-  await raul.row('Equipo').click();
+  await raul.back();
+  await raul.locator('.vista-grupo > header .enlace').click();
   await raul.btn('Cerrar sesión').click();
   await raul.waitForTimeout(800);
   assert.doesNotMatch(await store(raul), /Alergia-inventada|5555 0101|Marta Pino/, 'al cerrar sesión su ficha no queda en el teléfono');
@@ -373,15 +375,15 @@ async function material({ office, phone, ask, step, BASE }) {
   await olga.row('Cuerda estática').waitFor({ timeout: 45_000 });
   await olga.context().setOffline(true);
   await olga.field('Buscar').fill('cuerda estat');
-  assert.equal(await olga.locator('.hoja .fila').count(), 1, 'la búsqueda no distingue tildes');
+  assert.equal(await olga.locator('.hoja .fila:visible').count(), 1, 'la búsqueda no distingue tildes');
   await olga.row('Cuerda estática').click();
   await olga.btn('Anotar uso').click();
   await olga.field('Tiempo de uso (horas)').fill('3.5');
   await olga.getByRole('switch', { name: /Hubo un incidente/ }).click();
-  assert.ok(await olga.locator('.principal').isDisabled(), 'un incidente se describe');
+  assert.ok(await olga.locator('.hoja:visible .principal').isDisabled(), 'un incidente se describe');
   await olga.field('Qué pasó y a cuál unidad').fill('Roce en un filo, unidad 2');
   await olga.shot('95-anotar-uso');
-  await olga.locator('.principal').click();
+  await olga.locator('.hoja:visible .principal').click();
   await olga.has('En revisión: no usar');
   await olga.has('Guardada aquí: se enviará cuando haya señal.');
   await olga.has('1 vez, 3,5 h');
@@ -391,7 +393,7 @@ async function material({ office, phone, ask, step, BASE }) {
   await olga.btn('Anotar uso de varios').click();
   for (const n of ['Arnés inventado', 'Mosquetón inventado']) await olga.getByLabel(new RegExp(n)).check();
   await olga.btn('Anotar uso de 2').click();
-  await olga.locator('.principal').click();
+  await olga.locator('.hoja:visible .principal').click();
   await olga.row('Arnés inventado').waitFor();
   await olga.waitForTimeout(600);
   await olga.reload();
@@ -484,7 +486,170 @@ async function material({ office, phone, ask, step, BASE }) {
   step('hoja de cargo entregada, confirmada sin señal y devuelta en parte');
 }
 
-const scenes = { personas: [8095, personas], material: [8096, material] };
+async function movilizacion({ office, phone, ask, step, BASE }) {
+  const admin = { code: 'Oficina', key: KEY };
+  const post = async (path, body) => { const r = await ask(admin, path, { method: 'POST', body: JSON.stringify(body) }); assert.equal(r.status, 200, `${path}: ${await r.clone().text()}`); return r.json(); };
+  const norte = (await post('/api/equipo/cordadas', { name: 'Cordada Norte', active: true })).id, sur = (await post('/api/equipo/cordadas', { name: 'Cordada Sur', active: true })).id;
+  const add = async (name, role, cordada = null) => { const r = await post('/api/equipo/personas', { name, role, cordada, active: true }); return { id: r.person.id, code: r.person.code, key: r.key, link: `${BASE}/#codigo=${encodeURIComponent(r.person.code)}&clave=${r.key}` }; };
+  const who = { laura: await add('Laura Soto', 'lider'), pablo: await add('Pablo Rivas', 'planificacion'), raul: await add('Raúl Pino', 'rescatista', norte), rosa: await add('Rosa Vidal', 'rescatista', sur) };
+  const pablo = await phone('Pablo Rivas', who.pablo);
+  await pablo.field('Nueva operación').fill('Entrenamiento inventado');
+  await pablo.btn('Crear operación').click();
+  await pablo.locator('.operacion-actual', { hasText: 'Al día' }).waitFor();
+  const [pc, raul, rosa] = await Promise.all([office('Oficina'), phone('Raúl Pino', who.raul), phone('Rosa Vidal', who.rosa)]);
+  await pc.login(who.laura.code, who.laura.key);
+  const NAME = 'Búsqueda inventada en el cajón';
+
+  // ---- El mapa y el grupo son dos vistas: ninguna pierde lo que tenía a medias
+  await rosa.btn('Más').click();
+  await rosa.row('Coordenadas').click();
+  const typing = rosa.locator('.panel .hoja input').first();
+  await typing.fill('19H 3017');
+  await rosa.group();
+  assert.ok(!(await rosa.locator('.acciones', { hasText: 'Más' }).isVisible()), 'la barra del mapa no aparece en la vista del grupo');
+  await rosa.row('Ficha personal').click();
+  await rosa.field('Teléfono').fill('+56 9 5555 0199');
+  await rosa.shot('100-vista-grupo');
+  await rosa.tab('Mapa');
+  assert.ok(!(await rosa.locator('.vista-grupo').isVisible()));
+  assert.ok(await typing.isVisible());
+  assert.equal(await typing.inputValue(), '19H 3017', 'el mapa quedó como estaba');
+  await rosa.getByRole('button', { name: /^Grupo/ }).click();
+  assert.equal(await rosa.field('Teléfono').inputValue(), '+56 9 5555 0199', 'el grupo también');
+  // El botón Atrás de Android vuelve dentro del grupo y después al mapa.
+  const atras = () => rosa.evaluate(() => window.dispatchEvent(new Event('ranav-atras')));
+  await atras();
+  await rosa.getByRole('heading', { name: 'Rosa Vidal' }).waitFor();
+  await atras();
+  await rosa.locator('.vista-grupo').waitFor({ state: 'hidden' });
+  // La grabación sigue mientras se mira el grupo.
+  await raul.row('Entrenamiento inventado').click({ timeout: 45_000 });
+  await raul.btn('Grabar').click();
+  await raul.btn('Detener').waitFor();
+  await raul.group();
+  await raul.locator('.vista-grupo .grabando').waitFor();
+  for (const lat of [-36.021, -36.022, -36.023]) { await raul.context().setGeolocation({ latitude: lat, longitude: -71.2, accuracy: 5 }); await raul.waitForTimeout(1100); }
+  await raul.locator('.vista-grupo .grabando', { hasText: /[23]\d\d m/ }).waitFor();
+  step('mapa y grupo por separado, sin perder lo que estaba abierto ni la grabación');
+
+  // ---- En monitoreo solo la conoce el mando
+  await pc.btn('Movilizaciones').click();
+  await pc.has('Todavía no hay activaciones.');
+  await pc.btn('Nueva activación').click();
+  await pc.field('Qué pasó').fill(NAME);
+  await pc.field('Lugar').fill('Cajón inventado');
+  await pc.field('Coordenadas').fill('en el estero');
+  await pc.btn('Crear activación').click();
+  await pc.has(/No se entienden las coordenadas/);
+  await pc.field('Coordenadas').fill('19H 301754 6011594');
+  await pc.field('Antecedentes').fill('Dos personas sin contacto desde ayer');
+  await pc.btn('Crear activación').click();
+  await pc.getByRole('heading', { name: NAME }).waitFor();
+  assert.equal(await pc.locator('.fases [aria-current=step] b').innerText(), 'Monitoreo');
+  await pablo.tab('Movilizaciones');
+  await pablo.row(NAME).waitFor({ timeout: 45_000 });
+  await raul.tab('Movilizaciones');
+  await raul.has('No hay ninguna activación en curso.');
+  assert.deepEqual(await (await ask(who.raul, '/api/gestion/movilizaciones')).json(), [], 'el servidor no la entrega al grupo');
+  assert.equal(await raul.btn('Nueva activación').count(), 0);
+  step('una activación en monitoreo solo la ve el mando');
+
+  // ---- Alerta: el aviso suena en todos y se responde ahí mismo
+  await raul.tab('Mapa');
+  await pc.btn('Cambiar fase').click();
+  assert.equal(await pc.field('Fase').inputValue(), 'alerta');
+  await pc.field('Mensaje').fill('Presentarse a las 07:00 en el cuartel');
+  await pc.shot('101-cambiar-fase');
+  await pc.btn('Pasar a Alerta').click();
+  await raul.getByRole('alertdialog').waitFor({ timeout: 45_000 });
+  await raul.has(/Presentarse a las 07:00/);
+  await raul.btn('Enterado, puedo ir').waitFor({ timeout: 20_000 });
+  await raul.shot('102-alerta');
+  await raul.btn('Enterado, puedo ir').click();
+  await raul.getByRole('alertdialog').waitFor({ state: 'detached' });
+  await pc.getByRole('button', { name: 'Pueden 1' }).waitFor({ timeout: 45_000 });
+  assert.equal(await pc.field('Disponibilidad de Raúl Pino').inputValue(), 'si');
+  // Rosa lo deja para después, queda pendiente y responde sin señal.
+  await rosa.btn('Enterado, respondo después').click({ timeout: 45_000 });
+  await rosa.getByRole('button', { name: 'Grupo: 1 por responder' }).waitFor();
+  await rosa.context().setOffline(true);
+  await rosa.tab('Movilizaciones');
+  await rosa.row('responde si puedes ir').click();
+  await rosa.has('¿Puedes ir?');
+  await rosa.shot('103-puedes-ir');
+  await rosa.btn('No puedo ir').click();
+  await rosa.btn('Agregar comentario').click();
+  await rosa.field('Comentario para el mando').fill('De turno hasta el lunes');
+  await rosa.btn('Enviar comentario').click();
+  await rosa.waitForTimeout(600);
+  await rosa.reload();
+  await rosa.tab('Movilizaciones');
+  await rosa.row('no puedes ir').waitFor();
+  await rosa.context().setOffline(false);
+  await pc.getByRole('button', { name: 'No pueden 1' }).waitFor({ timeout: 45_000 });
+  await pc.has(/De turno hasta el lunes/);
+  // Quien avisa por teléfono lo anota el mando.
+  await pc.field('Disponibilidad de Pablo Rivas').selectOption('si');
+  await pc.getByRole('button', { name: 'Pueden 2' }).waitFor();
+  step('alerta respondida desde el aviso, sin señal y por teléfono');
+
+  // ---- Nómina y movilización: la operación queda en el mapa
+  for (const n of ['Raúl Pino', 'Rosa Vidal']) await pc.getByLabel(`${n} va`).check();
+  await pc.has('Está en la nómina, pero avisó que no puede');
+  await pc.shot('104-nomina');
+  await pc.getByLabel('Rosa Vidal va').uncheck();
+  await pc.getByRole('button', { name: 'En la nómina 1' }).waitFor();
+  // El mando ya anotó la respuesta de Pablo: su aviso solo pide confirmarlo.
+  await pablo.btn('Enterado').click({ timeout: 45_000 });
+  // La oficina escribe un cambio mientras Pablo confirma otro: se entera y no pierde lo escrito.
+  await pc.btn('Cambiar fase').click();
+  await pc.field('Mensaje').fill('Borrador de la oficina');
+  await pablo.row(NAME).click();
+  await pablo.btn('Cambiar fase').click();
+  await pablo.has(/Se creará la operación en el mapa/);
+  await pablo.field('Mensaje').fill('Salida a las 08:00');
+  await pablo.shot('105-cambiar-fase-telefono');
+  await pablo.btn('Pasar a Movilización').click();
+  await pablo.btn('Abrir en el mapa').waitFor();
+  await pablo.shot('106-activacion-mando');
+  await pc.has(/Pablo Rivas la pasó a Movilización/);
+  assert.equal(await pc.field('Mensaje').inputValue(), 'Borrador de la oficina');
+  assert.equal(await pc.field('Fase').inputValue(), 'operaciones');
+  await pc.btn('Cancelar').click();
+  await raul.btn('Enterado').click({ timeout: 45_000 });
+  await raul.tab('Movilizaciones');
+  await raul.row('estás en la nómina').click();
+  await raul.has('Estás en la nómina.');
+  await raul.shot('107-activacion');
+  assert.equal(await raul.btn('Cambiar fase').count(), 0);
+  assert.equal(await raul.getByText('De turno hasta el lunes').count(), 0, 'las respuestas de otros son del mando');
+  await raul.btn('Abrir en el mapa').click();
+  await raul.locator('.vista-grupo').waitFor({ state: 'hidden' });
+  await raul.locator('.operacion-actual', { hasText: NAME }).waitFor();
+  await raul.waitForTimeout(900);
+  await raul.shot('108-en-el-mapa');
+  await raul.btn('Detener').waitFor();
+  step('nómina armada y operación abierta en el mapa');
+
+  // ---- Hasta el cierre
+  for (const [n, level] of [['Operaciones', ''], ['Desmovilización', ''], ['Post misión', ''], ['Cerrada', '']]) {
+    await pc.btn('Cambiar fase').click({ timeout: 45_000 });
+    await pc.field('Fase').selectOption({ label: n });
+    await pc.field('Aviso').selectOption(level);
+    await pc.btn(n === 'Cerrada' ? 'Cerrar activación' : `Pasar a ${n}`).click();
+    await pc.locator('.fases [aria-current=step]', { hasText: n }).waitFor();
+  }
+  await pc.shot('109-cerrada');
+  await raul.tab('Movilizaciones');
+  await raul.getByRole('heading', { name: 'Anteriores' }).waitFor({ timeout: 45_000 });
+  await raul.shot('110-movilizaciones');
+  await raul.row(NAME).click();
+  await raul.has('La activación terminó.');
+  assert.equal(await raul.btn('No puedo ir').count(), 0);
+  step('recorre las fases hasta el cierre');
+}
+
+const scenes = { personas: [8095, personas], material: [8096, material], movilizacion: [8094, movilizacion] };
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(scenes);
 browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const ok = await Promise.all(wanted.map((n) => scene(n, ...scenes[n])));

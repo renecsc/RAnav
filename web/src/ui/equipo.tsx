@@ -6,7 +6,7 @@ import {
 import { escritorio, localKey } from '../escritorio';
 import { nativo } from '../nativo';
 import { SOLO } from '../site';
-import { msg, operation, panel, setting, settings, toast } from '../state';
+import { enGrupo, msg, operation, panel, setting, settings, toast } from '../state';
 import { login, logout, refreshRoster, renewKey, saveCordada, savePerson, saveRoles, serverOrigin, syncText } from '../sync';
 import { PreparePhone } from './paquete';
 import { copy, Field, Row, Select, Sheet, Toggle } from './bits';
@@ -41,7 +41,7 @@ export function Login() {
     try {
       if (local) await login(name.trim() || 'Puesto de mando', await localKey());
       else await login(name, key, SOLO ? origin(server) : '');
-      panel.value = operation.value ? null : { t: 'ops' };
+      panel.value = enGrupo.value ? { t: 'profile' } : operation.value ? null : { t: 'ops' };
     } catch (x) {
       setErr(!navigator.onLine ? 'No hay señal para llegar al servidor' : x instanceof TypeError ? 'No se pudo llegar a ese servidor: revisa la dirección' : msg(x));
     }

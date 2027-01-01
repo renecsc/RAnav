@@ -5,7 +5,8 @@ import { Icon } from '../icons';
 
 export type Vista =
   | { v: 'personal'; id?: string; tab?: string } | { v: 'nueva' } | { v: 'cordadas' } | { v: 'cargos'; id?: string } | { v: 'asistencia'; tab?: 'libro' } | { v: 'acto'; id: string } | { v: 'citar'; id?: string }
-  | { v: 'inventario'; tab?: 'bitacoras' | 'hojas' | 'categorias' } | { v: 'articulo'; id: string } | { v: 'articulo_form'; id?: string } | { v: 'anotar'; ids: string[] } | { v: 'revisar'; id: string } | { v: 'importar' };
+  | { v: 'inventario'; tab?: 'bitacoras' | 'hojas' | 'categorias' } | { v: 'articulo'; id: string } | { v: 'articulo_form'; id?: string } | { v: 'anotar'; ids: string[] } | { v: 'revisar'; id: string } | { v: 'importar' }
+  | { v: 'movilizaciones' } | { v: 'activacion'; id: string } | { v: 'activar'; id?: string };
 export const vista = signal<Vista>({ v: 'personal' });
 export const ir = (v: Vista) => () => { vista.value = v; };
 export const Volver = ({ a, texto }: { a: Vista; texto: string }) => <button type="button" class="volver" onClick={ir(a)}><Icon n="volver" />{texto}</button>;

@@ -4,7 +4,8 @@ import * as db from './db';
 import { can, reaches, roster, session, type Me, type Permiso, type Person, type Scope } from './equipo';
 import { log } from './log';
 import type { Entrada, Material } from './material';
-import { msg, toast } from './state';
+import type { Activacion, Disponible } from './movilizacion';
+import { aparte, msg, toast } from './state';
 import { HttpError, pendingMarks, req, schedule, send, setOnGestion } from './sync';
 
 export type Tipo = 'academia' | 'entrenamiento' | 'reunion' | 'emergencia' | 'servicio' | 'otro';
@@ -45,15 +46,15 @@ export const nombreDe = <T extends string>(l: readonly (readonly [T, string])[],
 
 // ---------- Lo que guarda el teléfono ----------
 
-interface Mio { who: string; rev: number; libro: Libro | null; cargos: Organigrama | null; ficha: Ficha<Personal> | null; salud: Ficha<Medica> | null; faltaLlave: string; docs: Documento[]; material: Material | null }
-const EMPTY: Mio = { who: '', rev: -1, libro: null, cargos: null, ficha: null, salud: null, faltaLlave: '', docs: [], material: null };
+interface Mio { who: string; rev: number; libro: Libro | null; cargos: Organigrama | null; ficha: Ficha<Personal> | null; salud: Ficha<Medica> | null; faltaLlave: string; docs: Documento[]; material: Material | null; movilizaciones: Activacion[] }
+const EMPTY: Mio = { who: '', rev: -1, libro: null, cargos: null, ficha: null, salud: null, faltaLlave: '', docs: [], material: null, movilizaciones: [] };
 export const mio = signal<Mio>(EMPTY);
 db.keep('gestion', mio, (v) => ({ ...EMPTY, ...(v as Partial<Mio> | undefined) }));
 
 interface Marcado { acto: string; persona: string; estado: Marca | null; motivo: string; at: number }
 interface Respuesta { acto: string; asiste: boolean; motivo: string; at: number }
-interface Cola { actos: Acto[]; marcas: Marcado[]; respuestas: Respuesta[]; entradas: Entrada[]; recibidas: { hoja: string; at: number }[] }
-const VACIA: Cola = { actos: [], marcas: [], respuestas: [], entradas: [], recibidas: [] };
+interface Cola { actos: Acto[]; marcas: Marcado[]; respuestas: Respuesta[]; entradas: Entrada[]; recibidas: { hoja: string; at: number }[]; disponibles: Disponible[] }
+const VACIA: Cola = { actos: [], marcas: [], respuestas: [], entradas: [], recibidas: [], disponibles: [] };
 /** Por persona y servidor: si otra ingresa en este teléfono, lo de la anterior espera a que vuelva. */
 const colas = signal<Record<string, Cola>>({});
 db.keep('gestion_cola', colas, (v) => Object.fromEntries(Object.entries((v ?? {}) as Record<string, Partial<Cola>>).map(([k, c]) => [k, { ...VACIA, ...c }])));
@@ -94,6 +95,11 @@ async function flush() {
       if (who() === k) mio.value = { ...mio.value, material: r.material };
       sent(c, ['entradas', 'recibidas'], r.rechazos, 'material');
     }
+    if (c.disponibles.length) {
+      const r = await send<{ rechazos: { error: string }[]; movilizaciones: Activacion[] }>('/api/gestion/movilizaciones/respuestas', c.disponibles);
+      if (who() === k) mio.value = { ...mio.value, movilizaciones: r.movilizaciones };
+      sent(c, ['disponibles'], r.rechazos, 'disponibilidad');
+    }
   }
 }
 
@@ -107,14 +113,14 @@ export async function refrescar(rev?: number) {
   const libro = await get<Libro>('/api/gestion/asistencia');
   const own = async <T>(que: 'ficha' | 'salud' | 'documentos') => (m.id ? get<T>(urlDe(m.id, que)) : null);
   let faltaLlave = '';
-  const [cargos, material, ficha, salud, docs] = await Promise.all([
-    get<Organigrama>('/api/gestion/cargos'), get<Material>('/api/gestion/material'), own<Ficha<Personal>>('ficha'), own<Ficha<Medica>>('salud').catch((e) => { if (e instanceof HttpError && e.status === 503) { faltaLlave = e.message; return null; } throw e; }),
+  const [cargos, material, movilizaciones, ficha, salud, docs] = await Promise.all([
+    get<Organigrama>('/api/gestion/cargos'), get<Material>('/api/gestion/material'), get<Activacion[]>('/api/gestion/movilizaciones'), own<Ficha<Personal>>('ficha'), own<Ficha<Medica>>('salud').catch((e) => { if (e instanceof HttpError && e.status === 503) { faltaLlave = e.message; return null; } throw e; }),
     own<Documento[]>('documentos'),
   ]);
   if (who() !== k) return;
   const first = mio.value.rev < 0;
   const sheet = mio.value.material?.hoja?.id;
-  mio.value = { who: k, rev: libro.rev, libro, cargos, ficha, salud, faltaLlave, docs: docs ?? [], material };
+  mio.value = { who: k, rev: libro.rev, libro, cargos, ficha, salud, faltaLlave, docs: docs ?? [], material, movilizaciones };
   if (!first && material.hoja && !material.hoja.recibida && material.hoja.id !== sheet) toast('Tienes una hoja de cargo por confirmar');
   const news = first ? [] : porResponder.value.filter((a) => !before.has(a.id));
   if (news.length) toast(news.length === 1 ? `Nueva citación: ${news[0].titulo}` : `${news.length} citaciones nuevas`);
@@ -139,7 +145,7 @@ let push = () => schedule(600);
 export function startGestion(f?: () => void) {
   if (f) push = f;
   // Otra persona en este teléfono, u otro servidor: nada de lo anterior es suyo. Al salir, su ficha no queda aquí.
-  session.subscribe(() => { if (mio.value.who !== who()) mio.value = { ...EMPTY, who: who() }; });
+  session.subscribe(() => { if (mio.value.who !== who()) { mio.value = { ...EMPTY, who: who() }; queueMicrotask(() => { aparte.value = null; }); } });
   porEnviar.subscribe((n) => { pendingMarks.value = n; });
   setOnGestion(sincronizar);
 }
@@ -185,6 +191,12 @@ export const porResponder = computed(() => {
 export function encolar(x: Partial<Pick<Cola, 'entradas' | 'recibidas'>>) {
   const c = cola.value;
   poner({ ...c, entradas: [...c.entradas, ...(x.entradas ?? [])], recibidas: [...c.recibidas, ...(x.recibidas ?? [])] });
+  push();
+}
+
+export function responderActivacion(d: Disponible) {
+  const c = cola.value;
+  poner({ ...c, disponibles: [...c.disponibles.filter((x) => x.activacion !== d.activacion), d] });
   push();
 }
 

@@ -6,6 +6,7 @@ import {
 import { cordadas, ownerName, session } from '../equipo';
 import { Icon } from '../icons';
 import { goTo, view } from '../map';
+import { responder, sinResponder } from '../movilizacion';
 import { nativo } from '../nativo';
 import { ents, fmtCoord, msg, panel, probe, setting, settings, toast, when } from '../state';
 import { KIND } from './detail';
@@ -26,14 +27,22 @@ export function AlertDialog() {
     return () => clearInterval(t);
   }, [a?.id]);
   if (!a) return null;
+  // Si pregunta por una activación, se responde aquí mismo.
+  const ask = a.activacion ? sinResponder.value.find((x) => x.id === a.activacion) : undefined;
+  const verMapa = a.pos && <button type="button" onClick={() => { confirm(a.id); show(a); }}>Enterado y ver en el mapa</button>;
   return (
     <div class={`alerta-fondo ${a.level}`}>
       <section class={`alerta ${a.level}`} role="alertdialog" aria-modal={a.level === 'urgente'} aria-label={levelName(a.level)} tabIndex={-1}>
         <h2><Icon n="aviso" />{levelName(a.level)}</h2>
         <p class="texto">{a.text}</p>
         <p class="nota">{a.by} · {when(a.at)} · {ownerName(a.cordada)}</p>
-        {a.pos && <button type="button" onClick={() => { confirm(a.id); show(a); }}>Enterado y ver en el mapa</button>}
-        <button type="button" class="principal" onClick={() => confirm(a.id)}>Enterado</button>
+        {!ask && verMapa}
+        {ask ? <>
+          <button type="button" class="principal" onClick={() => { confirm(a.id); responder(ask.id, true); }}>Enterado, puedo ir</button>
+          <button type="button" onClick={() => { confirm(a.id); responder(ask.id, false); }}>Enterado, no puedo ir</button>
+          <button type="button" onClick={() => confirm(a.id)}>Enterado, respondo después</button>
+        </> : <button type="button" class="principal" onClick={() => confirm(a.id)}>Enterado</button>}
+        {ask && verMapa}
         {waiting.value.length > 1 && <p class="nota">Quedan {waiting.value.length - 1} más</p>}
       </section>
     </div>

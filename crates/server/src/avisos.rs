@@ -62,6 +62,9 @@ pub struct NewAlert {
     pub cordada: String,
     #[serde(default)]
     pub pos: Option<Point>,
+    /// La pone el cambio de fase, no quien envía.
+    #[serde(skip)]
+    pub activacion: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -75,6 +78,9 @@ pub struct Alert {
     pub at: i64,
     pub by: String,
     pub cancelled: bool,
+    /// Activación de la que habla: el teléfono pregunta ahí mismo si la persona puede ir.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activacion: Option<String>,
     /// Va dirigida a esta persona: su teléfono suena y pide confirmar.
     pub mine: bool,
     /// Cuándo la confirmó esta persona.
@@ -145,8 +151,8 @@ pub fn send(c: &Connection, a: &Access, n: &NewAlert, now: i64) -> equipo::Check
         return Ok(Err("La cordada no existe en el servidor"));
     }
     c.execute(
-        "INSERT INTO alerts (id, level, text, cordada, lat, lon, at, sender, sender_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(id) DO NOTHING",
-        params![n.id, n.level.text(), text, n.cordada, n.pos.map(|p| p.lat), n.pos.map(|p| p.lon), now, a.signature(), a.id],
+        "INSERT INTO alerts (id, level, text, cordada, lat, lon, at, sender, sender_id, activacion) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(id) DO NOTHING",
+        params![n.id, n.level.text(), text, n.cordada, n.pos.map(|p| p.lat), n.pos.map(|p| p.lon), now, a.signature(), a.id, n.activacion],
     )?;
     Ok(Ok(()))
 }
@@ -159,7 +165,7 @@ pub fn cancel(c: &Connection, id: &str) -> Result<bool> {
 
 pub fn since(c: &Connection, a: &Access, cursor: i64) -> Result<Page> {
     let mut st = c.prepare_cached(
-        "SELECT a.rev, a.id, a.level, a.text, a.cordada, a.lat, a.lon, a.at, a.sender, a.sender_id, a.cancelled, k.seen
+        "SELECT a.rev, a.id, a.level, a.text, a.cordada, a.lat, a.lon, a.at, a.sender, a.sender_id, a.cancelled, k.seen, a.activacion
          FROM alerts a LEFT JOIN acks k ON k.alert = a.id AND k.person = ?2 WHERE a.rev > ?1 ORDER BY a.rev LIMIT ?3",
     )?;
     let mut rows = st.query(params![cursor, a.id, PAGE])?;
@@ -187,6 +193,7 @@ pub fn since(c: &Connection, a: &Access, cursor: i64) -> Result<Page> {
             by: r.get(8)?,
             cancelled: r.get(10)?,
             seen: r.get(11)?,
+            activacion: r.get(12)?,
         });
     }
     out.more = n == PAGE;

@@ -9,6 +9,7 @@ pub mod equipo;
 mod gestion;
 pub mod logs;
 pub mod material;
+pub mod movilizacion;
 pub mod perfiles;
 pub mod planilla;
 pub mod respaldo;

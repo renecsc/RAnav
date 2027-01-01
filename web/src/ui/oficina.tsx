@@ -13,6 +13,8 @@ import { enter, link, logout, pendingMarks, renewKey, req, saveCordada, savePers
 import { Choice, copy, Field, Select, Toggle } from './forms';
 import { Anotar, ArticuloForm, DetalleArticulo, Importar, Inventario, MaterialACargo, Revisar, veBodega } from './bodega';
 import { ActoForm, AsistenciaDe, CAMPOS_FICHA, DatosActo, Documentos, ESTADO, FichaMedica, FichaPersonal, In, Lista, sinSenal, Tree } from './gestion';
+import { Activar, DetalleActivacion, Movilizaciones } from './activaciones';
+import { sinResponder } from '../movilizacion';
 import { ir, planilla, vista, Volver } from './marco';
 
 /** Resumen de cada persona según lo que puede ver quien mira. Solo en memoria. */
@@ -21,6 +23,14 @@ const de = (id: string) => resumen.value.find((r) => r.id === id);
 export async function cargarResumen() {
   if (can('personal').read === 'nada' && can('salud').read === 'nada') { resumen.value = []; return; }
   resumen.value = (await (await req('/api/gestion/personas')).json()) as Resumen[];
+}
+
+/** Lo que conviene saber de alguien antes de ponerlo en la nómina. */
+function noApta(id: string) {
+  const r = de(id);
+  if (!r || r.salud === undefined) return '';
+  if (!r.salud || r.salud.aptitud === 'sin_evaluar') return 'Sin evaluación médica';
+  return r.salud.aptitud === 'no_apto' ? 'Ficha médica: no apto' : vence(r.salud.vence)?.mal ? `Ficha médica: ${vence(r.salud.vence)!.texto.toLowerCase()}` : '';
 }
 
 const verPersonal = computed(() => can('personal').read !== 'nada' || can('salud').read !== 'nada' || can('asistencia').read === 'todo' || can('cargos').write === 'todo');
@@ -42,7 +52,7 @@ function Ingreso() {
   };
   return <main class="ingreso"><div>
     <h1>Gestión del grupo</h1>
-    <p>Personal, cargos, asistencia e inventario. Usa el mismo código y clave que en RAnav.</p>
+    <p>Personal, cargos, asistencia, movilizaciones e inventario. Usa el mismo código y clave que en RAnav.</p>
     <form onSubmit={(e) => { e.preventDefault(); void go(() => enter(name, key)); }}>
       <label class="campo"><span>Tu código o nombre</span><input value={name} autocomplete="username" maxLength={60} placeholder="P1" onInput={(e) => setName(e.currentTarget.value)} /></label>
       <label class="campo"><span>Tu clave</span><input type="password" value={key} autocomplete="current-password" onInput={(e) => setKey(e.currentTarget.value)} /></label>
@@ -63,7 +73,7 @@ export function Oficina() {
   useEffect(() => { void cargarResumen().catch(() => {}); }, [mio.value.rev, m?.id, JSON.stringify(m?.permisos)]);
   if (!m) return <><Ingreso /><Tostadas /></>;
   const v = vista.value;
-  const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva', 'cordadas'] : x === 'inventario' ? ['inventario', 'articulo', 'articulo_form', 'anotar', 'revisar', 'importar'] : ['cargos']).includes(v.v) ? 'page' : undefined;
+  const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva', 'cordadas'] : x === 'inventario' ? ['inventario', 'articulo', 'articulo_form', 'anotar', 'revisar', 'importar'] : x === 'movilizaciones' ? ['movilizaciones', 'activacion', 'activar'] : ['cargos']).includes(v.v) ? 'page' : undefined;
   const mine = v.v === 'personal' && v.id === m.id;
   const estado = { local: 'Sin conexión', sin_senal: 'Sin conexión con el servidor', sincronizando: 'Actualizando…', al_dia: 'Al día', error: 'Con errores' }[link.value];
   return <div class="oficina">
@@ -72,6 +82,7 @@ export function Oficina() {
       {verPersonal.value && <button type="button" aria-current={mine ? undefined : on('personal')} onClick={ir({ v: 'personal' })}><Icon n="equipo" />Personal</button>}
       <button type="button" aria-current={on('cargos')} onClick={ir({ v: 'cargos' })}><Icon n="operacion" />Cargos</button>
       <button type="button" aria-current={on('asistencia')} onClick={ir({ v: 'asistencia' })}><Icon n="calendario" />Asistencia</button>
+      <button type="button" aria-current={on('movilizaciones')} onClick={ir({ v: 'movilizaciones' })}><Icon n="puesto_mando" />Movilizaciones{sinResponder.value.length > 0 && <b class="cuantos">{sinResponder.value.length}</b>}</button>
       {veBodega() && <button type="button" aria-current={on('inventario')} onClick={ir({ v: 'inventario' })}><Icon n="caja" />Inventario</button>}
       {m.id && <button type="button" aria-current={mine ? 'page' : undefined} onClick={ir({ v: 'personal', id: m.id })}><Icon n="persona" />Mi perfil</button>}
       <div class="quien">
@@ -105,6 +116,9 @@ function Contenido() {
     case 'anotar': return <Anotar ids={v.ids} />;
     case 'revisar': return <Revisar key={v.id} id={v.id} />;
     case 'importar': return <Importar />;
+    case 'movilizaciones': return <Movilizaciones />;
+    case 'activacion': return <DetalleActivacion key={v.id} id={v.id} alerta={noApta} />;
+    case 'activar': return <Activar id={v.id} />;
     case 'acto': return <Actividad key={v.id} id={v.id} />;
     case 'citar': return <section class="angosto"><Volver a={v.id ? { v: 'acto', id: v.id } : { v: 'asistencia' }} texto="Asistencia" /><h1>{v.id ? 'Editar actividad' : 'Citar a una actividad'}</h1><ActoForm key={v.id ?? ''} id={v.id} listo={(id) => { vista.value = { v: 'acto', id }; }} /></section>;
   }
@@ -273,6 +287,7 @@ function OtrosCargos({ p }: { p: Person }) {
 const QUE: Record<string, string> = {
   vio_salud: 'Abrió la ficha médica', ficha_medica: 'Cambió la ficha médica', ficha_personal: 'Cambió la ficha personal', documento: 'Agregó un documento', quita_documento: 'Quitó un documento',
   cargos: 'Cambió sus otros cargos', marca_tras_cierre: 'Cambió su asistencia en una lista cerrada', hoja_cargo: 'Cambió su hoja de cargo', recibe_cargo: 'Confirmó que recibió su material',
+  nomina: 'Entró a la nómina de una activación', sale_nomina: 'Salió de la nómina de una activación', disponibilidad: 'El mando anotó su disponibilidad',
 };
 const CAMPO: Record<string, string> = {
   ...CAMPOS_FICHA, grupo_sanguineo: 'grupo sanguíneo', evaluacion: 'evaluación', vence: 'vencimiento', prevision: 'previsión',

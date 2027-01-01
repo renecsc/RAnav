@@ -10,13 +10,18 @@ import { panel, toast, type Panel } from '../state';
 export const ReadOnly = createContext(false);
 export const Editing = ({ children }: { children: ComponentChildren }) => (useContext(ReadOnly) ? null : <>{children}</>);
 
-export function Sheet({ title, back, children, tall }: { title: string; back?: Panel; children: ComponentChildren; tall?: boolean }) {
+/** En la vista del grupo las hojas ocupan la pantalla: no se cierran, se cambia de sección o se vuelve al mapa. */
+export const VistaGrupo = createContext(false);
+
+export function Sheet({ title, back: to, children, tall }: { title: string; back?: Panel; children: ComponentChildren; tall?: boolean }) {
+  const grupo = useContext(VistaGrupo);
+  const back: Panel | undefined = grupo && to?.t === 'menu' ? { t: 'profile' } : to;
   return (
     <section class={`hoja${tall ? ' alta' : ''}`} aria-label={title}>
       <header>
         {back && <button class="icono" aria-label="Volver" onClick={() => { panel.value = back; }}><Icon n="volver" /></button>}
         <h2>{title}</h2>
-        <button class="icono" aria-label="Cerrar" onClick={() => { panel.value = null; }}><Icon n="cerrar" /></button>
+        {!grupo && <button class="icono" aria-label="Cerrar" onClick={() => { panel.value = null; }}><Icon n="cerrar" /></button>}
       </header>
       <div class="cuerpo">{children}</div>
     </section>

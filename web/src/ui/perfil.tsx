@@ -34,37 +34,35 @@ function Responder({ a }: { a: Acto }) {
 export function Profile() {
   const m = session.value;
   useEffect(() => { refrescar().catch(() => {}); }, []);
-  if (!m) return <Sheet title="Mi perfil" back={{ t: 'menu' }}><p>Para ver tu ficha, tus citaciones y tu asistencia, ingresa al servidor del grupo.</p><button type="button" class="acento" onClick={go({ t: 'login' })}>Ingresar al servidor del equipo</button></Sheet>;
-  if (sinGestion.value) return <Sheet title="Mi perfil" back={{ t: 'menu' }}><p class="nota">El servidor del grupo es de una versión anterior y todavía no tiene perfiles ni asistencia. Hay que actualizarlo.</p></Sheet>;
+  if (!m) return <Sheet title="Mi perfil"><p>Para ver tu ficha, tus citaciones y tu asistencia, ingresa al servidor del grupo.</p><button type="button" class="acento" onClick={go({ t: 'login' })}>Ingresar al servidor del equipo</button></Sheet>;
+  if (sinGestion.value) return <Sheet title="Mi perfil"><p class="nota">El servidor del grupo es de una versión anterior y todavía no tiene perfiles ni asistencia. Hay que actualizarlo.</p></Sheet>;
   const c = m.id ? cuenta(m.id) : null;
   const med = mio.value.salud?.datos;
   const v = med && vence(med.vence);
   const docs = mio.value.docs.filter((d) => vence(d.vence)?.mal).length;
-  const lists = can('asistencia').read !== 'nada';
   const gear = miHoja.value;
   const has = gear?.items.filter((i) => i.tiene).length ?? 0;
   const stock = articulos.value.length > 0 || !!mio.value.material?.anota.length;
   const attend = articulos.value.filter(alerta).length;
   return (
-    <Sheet title={m.name} back={{ t: 'menu' }} tall>
+    <Sheet title={m.name} tall>
       <p class="estado">{m.code && <b>{m.code} · </b>}{miCargo(m).join(', ')}{m.cordada ? ` · ${cordadaName(m.cordada)}` : ''}</p>
       {mio.value.rev < 0 && <p class="nota">Aún no se descarga tu perfil: se completará la primera vez que haya señal.</p>}
       {falla.value && <p class="error">{falla.value}</p>}
       {pendingMarks.value > 0 && <p class="nota">{pendingMarks.value} {pendingMarks.value === 1 ? 'cambio' : 'cambios'} por enviar.</p>}
-      {porResponder.value.map((a) => <section key={a.id} class="citacion"><h3>{a.titulo}</h3><p class="nota">{cuando(a.inicio)}{a.lugar ? `, ${a.lugar}` : ''}</p>{a.equipo && <p class="nota">Llevar: {a.equipo}</p>}<Responder a={a} /></section>)}
-      <div>
-        {m.id && <>
-          <Row icon="listo" title="Mi asistencia" sub={c!.pct === null ? 'Sin listas cerradas' : `${c!.pct}% · ${c!.presentes} de ${c!.total}`} warn={c!.seguidas >= 3} onClick={go({ t: 'attendance' })} />
-          <Row icon="editar" title="Ficha personal" sub={mio.value.ficha?.datos ? 'Contacto, emergencia, trabajo y tallas' : 'Falta completarla'} warn={mio.value.rev >= 0 && !mio.value.ficha?.datos} onClick={go({ t: 'sheet' })} />
-          <Row icon="salud" title="Ficha médica" sub={mio.value.faltaLlave ? 'No disponible en el servidor' : med ? `${nombreDe(APTITUD, med.aptitud)}${v ? ` · ${v.texto}` : ''}` : 'Sin registrar'} warn={!!v?.mal} onClick={go({ t: 'health' })} />
-          <Row icon="documento" title="Cursos y documentos" sub={docs ? `${docs} vencido${docs === 1 ? '' : 's'} o por vencer` : `${mio.value.docs.length} guardado${mio.value.docs.length === 1 ? '' : 's'}`} warn={docs > 0} onClick={go({ t: 'docs' })} />
-          <Row icon="casco" title="Mi material a cargo" sub={!gear ? 'Sin hoja de cargo' : gear.recibida ? `${has} ${has === 1 ? 'especie' : 'especies'}` : 'Falta que confirmes que lo recibiste'} warn={!!gear && !gear.recibida} onClick={go({ t: 'gear' })} />
-        </>}
-        <Row icon="calendario" title={lists ? 'Citaciones y listas' : 'Citaciones'} sub={can('asistencia').write !== 'nada' ? 'Citar y pasar lista' : 'Actividades del grupo'} onClick={go({ t: 'rolls' })} />
+      {m.id && <section><h3>Lo mío</h3>
+        <Row icon="listo" title="Mi asistencia" sub={c!.pct === null ? 'Sin listas cerradas' : `${c!.pct}% · ${c!.presentes} de ${c!.total}`} warn={c!.seguidas >= 3} onClick={go({ t: 'attendance' })} />
+        <Row icon="editar" title="Ficha personal" sub={mio.value.ficha?.datos ? 'Contacto, emergencia, trabajo y tallas' : 'Falta completarla'} warn={mio.value.rev >= 0 && !mio.value.ficha?.datos} onClick={go({ t: 'sheet' })} />
+        <Row icon="salud" title="Ficha médica" sub={mio.value.faltaLlave ? 'No disponible en el servidor' : med ? `${nombreDe(APTITUD, med.aptitud)}${v ? ` · ${v.texto}` : ''}` : 'Sin registrar'} warn={!!v?.mal} onClick={go({ t: 'health' })} />
+        <Row icon="documento" title="Cursos y documentos" sub={docs ? `${docs} vencido${docs === 1 ? '' : 's'} o por vencer` : `${mio.value.docs.length} guardado${mio.value.docs.length === 1 ? '' : 's'}`} warn={docs > 0} onClick={go({ t: 'docs' })} />
+        <Row icon="casco" title="Mi material a cargo" sub={!gear ? 'Sin hoja de cargo' : gear.recibida ? `${has} ${has === 1 ? 'especie' : 'especies'}` : 'Falta que confirmes que lo recibiste'} warn={!!gear && !gear.recibida} onClick={go({ t: 'gear' })} />
+      </section>}
+      <section><h3>Del grupo</h3>
         {stock && <Row icon="caja" title="Inventario y bitácoras" sub={attend ? `${attend} por atender` : 'Anotar usos y revisiones'} warn={attend > 0} onClick={go({ t: 'stock' })} />}
         {can('personal').read !== 'nada' && <Row icon="equipo" title={can('personal').read === 'todo' ? 'Contactos del grupo' : 'Contactos de mi cordada'} sub="Teléfonos y a quién avisar" onClick={go({ t: 'contacts' })} />}
         <Row icon="operacion" title="Organigrama" sub="Quién cumple cada cargo" onClick={go({ t: 'org' })} />
-      </div>
+        {m.admin && <Row icon="ajustes" title="Personas y accesos" sub="Agregar integrantes, cordadas e invitaciones" onClick={go({ t: 'team' })} />}
+      </section>
       {!m.id && <p class="nota">Entraste con la clave de administración: no corresponde a una persona, por eso no tiene ficha.</p>}
     </Sheet>
   );
@@ -82,7 +80,8 @@ export function Rolls() {
   const old = l.filter((a) => a.estado !== 'citado');
   const row = (a: Acto) => <Row key={a.id} icon={a.tipo === 'emergencia' ? 'aviso' : 'lista'} title={a.titulo} sub={`${nombreDe(TIPOS, a.tipo)} · ${cuando(a.inicio)}${a.estado === 'citado' ? a.inicio < now && puedeListar(a) ? ' · falta cerrar' : '' : ` · ${ESTADO[a.estado].toLowerCase()}`}`} onClick={go({ t: 'roll', id: a.id })} />;
   return (
-    <Sheet title="Citaciones y listas" back={PROFILE} tall>
+    <Sheet title={can('asistencia').read !== 'nada' ? 'Citaciones y listas' : 'Citaciones'} tall>
+      {porResponder.value.map((a) => <section key={a.id} class="citacion"><h3>{a.titulo}</h3><p class="nota">{cuando(a.inicio)}{a.lugar ? `, ${a.lugar}` : ''}</p>{a.equipo && <p class="nota">Llevar: {a.equipo}</p>}<Responder a={a} /></section>)}
       {can('asistencia').write !== 'nada' && <button type="button" class="acento" onClick={go({ t: 'act' })}>Citar a una actividad</button>}
       {!l.length && <p class="nota">Aún no hay actividades.</p>}
       {next.length > 0 && <section><h3>Abiertas</h3>{next.map(row)}</section>}

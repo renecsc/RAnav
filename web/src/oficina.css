@@ -21,6 +21,7 @@ h2 { font-size: 18px; }
 .oficina > main { min-width: 0; padding: 28px 32px 48px; }
 .oficina section { display: grid; gap: 20px; align-content: start; grid-template-columns: minmax(0, 1fr); }
 .angosto { max-width: 820px; }
+.tarjeta > button { justify-self: start; }
 .oficina .botones > *, section > button, .contenido > :is(button, .boton):not(.peligro) { flex: none; justify-self: start; }
 .junto { white-space: nowrap; }
 section > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
@@ -87,6 +88,11 @@ details > summary { min-height: 40px; padding: 8px 0; cursor: pointer; }
 .amplios { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
 label.boton { justify-self: start; }
 
+.en-curso { color: var(--acento); font-weight: 700; }
+.activacion { grid-template-columns: minmax(260px, 1fr) minmax(0, 1.7fr); }
+.activacion .contenido > h3:first-child, .activacion section > h3 { padding-top: 0; border-top: 0; }
+.oficina > nav .cuantos { margin-left: auto; }
+
 @media (max-width: 860px) {
   .oficina { grid-template-columns: minmax(0, 1fr); }
   .oficina > nav { position: static; height: auto; flex-flow: row wrap; padding: 10px; border: 0; border-bottom: 1px solid var(--linea); }
@@ -94,7 +100,7 @@ label.boton { justify-self: start; }
   .quien { width: 100%; margin: 0; padding: 8px 10px 0; grid-template-columns: 1fr auto; align-items: center; }
   .quien button { grid-area: 1 / 2 / span 3; }
   .oficina > main { padding: 20px 16px 40px; }
-  .partido, .lista-asistencia > li { grid-template-columns: minmax(0, 1fr); }
+  .partido, .activacion, .lista-asistencia > li { grid-template-columns: minmax(0, 1fr); }
   .lista-asistencia > li > * { grid-column: 1 !important; justify-self: stretch !important; }
 }
 @media (prefers-reduced-motion: no-preference) { .pestanas button, .oficina > nav > button { transition: background 0.12s, border-color 0.12s; } }

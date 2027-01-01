@@ -37,17 +37,24 @@ pub fn open(path: &Path) -> Result<Connection> {
     c.execute_batch(SCHEMA)?;
     // Bases anteriores a las cordadas: lo que ya había queda para el mando.
     for (table, column) in [("entities", "cordada TEXT NOT NULL DEFAULT ''"), ("history", "cordada TEXT NOT NULL DEFAULT ''"), ("sessions", "person TEXT")] {
-        let name = column.split(' ').next().unwrap_or_default();
-        if !c.prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2")?.exists([table, name])? {
-            c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column}"))?;
-        }
+        add_column(&c, table, column)?;
     }
     c.execute_batch(equipo::SCHEMA)?;
-    for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA, crate::material::SCHEMA] {
+    for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA, crate::material::SCHEMA, crate::movilizacion::SCHEMA] {
         c.execute_batch(s)?;
     }
+    // Los avisos son anteriores a las activaciones.
+    add_column(&c, "alerts", "activacion TEXT")?;
     c.execute("INSERT OR IGNORE INTO meta VALUES ('server_id', ?1)", [uuid::Uuid::new_v4().to_string()])?;
     Ok(c)
+}
+
+fn add_column(c: &Connection, table: &str, column: &str) -> Result<()> {
+    let name = column.split(' ').next().unwrap_or_default();
+    if !c.prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2")?.exists([table, name])? {
+        c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column}"))?;
+    }
+    Ok(())
 }
 
 pub fn server_id(c: &Connection) -> Result<String> {

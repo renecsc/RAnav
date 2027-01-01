@@ -1,6 +1,6 @@
 //! Direcciones de la gestión del grupo: cargos, perfiles, asistencia y material.
 
-use crate::{asistencia, cargos, equipo, material, perfiles, planilla, tiles, Admin, ApiError, Res, Shared, User, now, checked, image_mime};
+use crate::{asistencia, avisos, cargos, db, equipo, material, movilizacion, perfiles, planilla, tiles, Admin, ApiError, Res, Shared, User, now, checked, image_mime};
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Path, State},
@@ -25,6 +25,10 @@ pub fn routes() -> Router<Shared> {
         .route("/api/gestion/documentos/{id}/quitar", post(drop_document))
         .route("/api/gestion/asistencia", get(book).post(attend).layer(DefaultBodyLimit::max(8 << 20)))
         .route("/api/gestion/material", get(my_material).post(write_material).layer(DefaultBodyLimit::max(8 << 20)))
+        .route("/api/gestion/movilizaciones", get(activations).post(save_activation))
+        .route("/api/gestion/movilizaciones/respuestas", post(answer_activations))
+        .route("/api/gestion/movilizaciones/{id}/fase", post(advance))
+        .route("/api/gestion/movilizaciones/{id}/nomina", post(activation_roster))
         .route("/api/gestion/categorias", post(save_category))
         .route("/api/gestion/articulos", post(save_items).layer(DefaultBodyLimit::max(8 << 20)))
         .route("/api/gestion/articulos/{id}/bitacora", get(item_log))
@@ -245,4 +249,45 @@ async fn all_sheets(State(app): State<Shared>, User(a): User) -> Res<Json<Vec<ma
 async fn save_sheet(State(app): State<Shared>, User(a): User, Path(id): Path<String>, Json(e): Json<material::Entrega>) -> Res<Json<Value>> {
     let id = paso(app.db(move |c| material::save_sheet(c, &a, &id, e, now())).await?)?;
     Ok(Json(json!({ "id": id })))
+}
+
+// ---------- Movilizaciones ----------
+
+async fn activations(State(app): State<Shared>, User(a): User) -> Res<Json<Vec<movilizacion::Activacion>>> {
+    Ok(Json(app.db(move |c| movilizacion::list(c, &a)).await?))
+}
+
+async fn save_activation(State(app): State<Shared>, User(a): User, Json(d): Json<movilizacion::Datos>) -> Res<StatusCode> {
+    paso(app.db(move |c| movilizacion::save(c, &a, &d, now())).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn advance(State(app): State<Shared>, User(a): User, Path(id): Path<String>, Json(p): Json<movilizacion::Avance>) -> Res<StatusCode> {
+    let (alert, rev) = paso(app.db(move |c| match movilizacion::advance(c, &a, &id, &p, now())? {
+        Ok(()) => Ok(Ok((avisos::last(c)?, db::last_rev(c)?))),
+        Err(e) => Ok(Err(e)),
+    }).await?)?;
+    // Despierta a los teléfonos que esperan avisos, y al puesto por la operación nueva.
+    app.alerts.send_replace(alert);
+    app.data_rev.send_replace(rev);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Deserialize)]
+struct Nomina {
+    personas: Vec<String>,
+    va: bool,
+}
+
+async fn activation_roster(State(app): State<Shared>, User(a): User, Path(id): Path<String>, Json(n): Json<Nomina>) -> Res<StatusCode> {
+    paso(app.db(move |c| movilizacion::roster(c, &a, &id, &n.personas, n.va, now())).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn answer_activations(State(app): State<Shared>, User(a): User, Json(l): Json<Vec<movilizacion::Respuesta>>) -> Res<Json<Value>> {
+    let (rechazos, list) = app.db(move |c| {
+        let r = movilizacion::answer(c, &a, l, now())?;
+        Ok((r, movilizacion::list(c, &a)?))
+    }).await?;
+    Ok(Json(json!({ "rechazos": rechazos, "movilizaciones": list })))
 }
