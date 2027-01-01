@@ -151,6 +151,7 @@ pub fn start() -> Result<()> {
     acl(&home(), &["*S-1-5-32-545:(OI)(CI)RX"])?;
     acl(&data(), &[&service])?;
     acl(&copies(), &[&service])?;
+    acl(&ranav_server::respaldo::files(&copies()), &[&service])?;
     if s.query_status()?.current_state != ServiceState::Running {
         s.start::<&str>(&[])?;
         wait(&s, ServiceState::Running)?;

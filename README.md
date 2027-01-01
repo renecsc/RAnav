@@ -124,7 +124,7 @@ Los datos quedan en el computador del grupo. Sirve cualquier conexión, también
 4. Abre **RAnav** desde el menú de aplicaciones y toca **Administrar desde este computador**. El sistema pide la contraseña de quien lo administra. Ahí se crean la operación, las cordadas y cada persona con su rol. Desde otro equipo se entra por la dirección pública, con la clave que muestra `sudo ranav clave`.
 5. En [el panel de Tailscale](https://login.tailscale.com/admin/machines), abre el menú del computador y elige **Disable key expiry**. Si no, a los 180 días la dirección deja de funcionar hasta volver a iniciar sesión.
 
-`ranav estado` dice si los teléfonos pueden llegar. Cada hora se copia la base de datos en `/var/backups/ranav`. Esa copia está en el mismo disco y no incluye las fotos: respalda `/var/lib/ranav` en otro equipo o en un disco externo.
+`ranav estado` dice si los teléfonos pueden llegar. Cada hora se copia la base de datos en `/var/backups/ranav`. Esa copia está en el mismo disco y no incluye las fotos: respalda `/var/lib/ranav` en otro equipo o en un disco externo. La llave de las fichas médicas y los documentos de cada persona se copian aparte, en `/var/backups/ranav-fichas`: para recuperar todo hacen falta las dos carpetas.
 
 - **Sin Starlink, o con el computador apagado**, los teléfonos siguen registrando y envían todo cuando vuelve la conexión.
 - **La app de escritorio** funciona sin internet, porque el servidor está en el mismo equipo. Abre con doble clic los archivos `.ranav`, también varios a la vez, y guarda en Descargas.
@@ -141,7 +141,7 @@ Windows 10 (versión 1809 o posterior) u 11, de 64 bits. Hace lo mismo que en Ar
 4. En el panel de Tailscale, elige **Disable key expiry** para el computador, igual que en Arch Linux.
 
 - **Notebook:** RAnav impide que se suspenda solo, pero no al cerrar la tapa. Déjala abierta o cambia esa opción en Windows.
-- **Datos:** quedan en `C:\ProgramData\RAnav\datos`, con una copia de la base de datos cada hora en `respaldos`. Esa copia está en el mismo disco y no incluye las fotos: respalda la carpeta completa en otro disco.
+- **Datos:** quedan en `C:\ProgramData\RAnav\datos`, con una copia de la base de datos cada hora en `respaldos`, y la llave de las fichas médicas y los documentos en `respaldos-fichas`. Esa copia está en el mismo disco y no incluye las fotos: respalda la carpeta completa en otro disco.
 - **Actualizar:** ejecuta el instalador nuevo encima. Desinstalar conserva los datos.
 - La orden `ranav.exe`, en `C:\Program Files\RAnav`, acepta `iniciar`, `publicar`, `estado`, `clave`, `respaldar` y `detener`.
 
@@ -180,7 +180,7 @@ Cuando quedan menos de 200 MB libres, el servidor deja de guardar copias de mapa
 
 | Rol | Lee | Escribe |
 |---|---|---|
-| Líder, planificación | Todo | Todo |
+| Líder, planificación, operaciones | Todo | Todo |
 | Jefatura y navegación de cordada | Todo | Todo |
 | Navegante o rescatista | Su cordada y lo marcado «Todas las cordadas» | Su cordada |
 
@@ -192,9 +192,33 @@ Leer y escribir se ajustan por separado: quien escribe más de lo que lee sigue 
 - Teléfono perdido: **Generar clave nueva**, o quitar **Con acceso**. Deja de sincronizar, pero lo que ya tenía guardado sigue en ese teléfono.
 - Sin señal se trabaja igual, con los permisos de la última sincronización. Un cambio que el servidor no acepta queda en el teléfono, señalado como rechazado.
 
+### Gestión del grupo
+
+Perfiles, cargos y asistencia, para todo el año. Usa el mismo servidor, las mismas personas y la misma clave que el mapa. Todavía no está en la versión publicada.
+
+- **En el computador:** la app **Gestión del grupo** (Arch y Windows) o `/gestion.html` en la dirección del servidor. Ahí se llevan el personal, los cargos, las citaciones y el libro de asistencia, que se descarga en CSV.
+- **En el teléfono:** **Más → Mi perfil**. Cada persona ve sus fichas, sus documentos, su asistencia y el organigrama, y responde las citaciones. Las jefaturas de cordada citan y pasan lista. Funciona sin señal y se envía al volver.
+
+Cada cargo tiene sus propios permisos, y los de una persona se suman si cumple varios. Se cambian en **Cargos**.
+
+| Cargo | Fichas personales | Fichas médicas | Asistencia | Cargos y accesos | Alertas |
+|---|---|---|---|---|---|
+| Líder | Todas | Todas | Todo el grupo | Sí | Sí |
+| Planificación | Todas | Todas | Todo el grupo | No | Sí |
+| Operaciones | Las ve | Todas | Todo el grupo | No | Sí |
+| Salud | No | Todas | No | No | No |
+| Jefatura de cordada | Ve las de su cordada | No | Su cordada | No | No |
+| Todos | La propia | Lee la propia | La propia | No | No |
+
+- **Ficha médica:** nace vacía. La registran el mando o salud, y cada persona solo lee la suya. Se guarda cifrada en el servidor, y queda anotado quién la abre y quién la cambia. La clave de administración no la abre: hay que entrar como persona.
+- **La llave** de esas fichas es el archivo `salud.clave`, en la carpeta de datos. Sin él no se pueden leer: respáldalo.
+- **En los teléfonos** solo queda lo propio, y se borra al cerrar sesión. Los contactos de la cordada se piden cada vez y no se guardan.
+- **Porcentaje de asistencia:** presentes sobre las listas de obligación cerradas. Las de abono se cuentan aparte. Al cerrar una lista, quien no fue marcado queda ausente, o justificado si había avisado su motivo.
+- **Las citaciones** se ven al abrir RAnav. Todavía no avisan con la pantalla apagada.
+
 ### Avisos
 
-- **Quién envía:** administración, líder y planificación, en **Más → Avisos** o en la campana de arriba. Hace falta conexión con el servidor; si no salió, la app lo dice.
+- **Quién envía:** administración y los cargos con el permiso de alertas (líder, planificación y operaciones), en **Más → Avisos** o en la campana de arriba. Hace falta conexión con el servidor; si no salió, la app lo dice.
 - **Quién recibe:** todas las personas a las que va dirigido, aunque su rol no lea nada. Lo urgente suena hasta que se confirma, dos minutos a lo más.
 - **Android:** recibe con la pantalla apagada, mientras muestra una notificación fija. Gasta algo más de batería y se apaga en **Avisos**. Después de reiniciar el teléfono hay que abrir RAnav una vez.
 - **Web y iPhone:** llegan mientras RAnav está abierto.
@@ -232,6 +256,7 @@ cargo run -p ranav-server         # http://localhost:8080; la clave queda en dat
 cargo test                        # núcleo y servidor
 cd web && npm run check           # tipos
 npm run build && npm run test:e2e # jornada completa en teléfonos emulados
+node e2e/gestion.mjs              # fichas, cargos y asistencia, con un computador y tres teléfonos
 node e2e/android.mjs app-debug.apk # grabación en segundo plano, con un emulador de Android encendido
 ```
 

@@ -8,7 +8,7 @@ import { compassPoor, compassState, fix, freshFix, gpsError, heading, livePoints
 import {
   areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
 } from '../state';
-import { escritorio, onDesktopFiles } from '../escritorio';
+import { escritorio, onDesktopFiles, onDesktopSaved } from '../escritorio';
 import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
@@ -65,11 +65,7 @@ export function App() {
       // Varios archivos abiertos a la vez se revisan juntos.
       let batch: File[] = [];
       onDesktopFiles((f) => { batch.push(f); setTimeout(() => { const l = batch; batch = []; if (l.length) void guard(() => openFiles(l))(); }, 150); });
-      addEventListener('ranav-guardado', (e) => {
-        const d = (e as CustomEvent<{ ruta?: string; ok?: boolean; error?: string }>).detail;
-        if (d.ok && d.ruta) toast(`Guardado en Descargas: ${d.ruta.split(/[\\/]/).pop()}`, 'info', { label: 'Abrir carpeta', run: () => escritorio!('descargas') });
-        else toast(d.error ?? 'No se pudo guardar el archivo', 'error');
-      });
+      onDesktopSaved();
     }
     addEventListener('ranav-falla', (e) => toast((e as CustomEvent<{ texto: string }>).detail.texto, 'error'));
     addEventListener('ranav-archivo', received);

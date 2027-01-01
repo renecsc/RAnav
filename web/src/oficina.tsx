@@ -6,6 +6,7 @@ import './oficina.css';
 import { render } from 'preact';
 import * as db from './db';
 import { session, type Me } from './equipo';
+import { escritorio, onDesktopSaved } from './escritorio';
 import { enviar, falla, refrescar, startGestion } from './gestion';
 import { log, startLog } from './log';
 import { msg, toast } from './state';
@@ -33,6 +34,7 @@ async function pulso() {
 }
 
 startLog();
+if (escritorio) onDesktopSaved();
 await db.restore();
 startGestion(() => void pulso());
 render(<Oficina />, document.getElementById('app')!);

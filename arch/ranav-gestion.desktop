@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Gestión del grupo
+GenericName=Gestión de RAnav
+Comment=Personal, cargos y asistencia del grupo
+Exec=ranav-escritorio --gestion
+Icon=ranav-gestion
+Terminal=false
+Categories=Office;
+Keywords=RAnav;personal;asistencia;fichas;
+StartupWMClass=ranav-gestion

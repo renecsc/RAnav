@@ -106,7 +106,7 @@ function Contenido() {
   }
 }
 
-const Tostadas = () => <div class="tostadas" role="status">{toasts.value.map((t) => <div key={t.id} class={t.kind}><span>{t.text}</span><button type="button" onClick={() => dismiss(t.id)}>Cerrar</button></div>)}</div>;
+const Tostadas = () => <div class="tostadas" role="status">{toasts.value.map((t) => <div key={t.id} class={t.kind}><span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Cerrar aviso" onClick={() => dismiss(t.id)}><Icon n="cerrar" size={18} /></button></div>)}</div>;
 const Volver = ({ a, texto }: { a: Vista; texto: string }) => <button type="button" class="volver" onClick={ir(a)}><Icon n="volver" />{texto}</button>;
 
 // ---------- Personal ----------

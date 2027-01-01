@@ -72,6 +72,18 @@ python -c "import sqlite3,sys; assert sqlite3.connect(sys.argv[1]).execute('SELE
 if ($LASTEXITCODE) { no 'la copia no trae los datos' }
 ok 'copia los datos en uso y la copia los trae'
 
+# Fichas: la médica solo la registra una persona con ese permiso, no la clave de administración.
+function pide($t, $ruta, $datos) { Invoke-RestMethod "$A$ruta" -Method Post -Headers @{ authorization = "Bearer $t" } -ContentType 'application/json' -Body (ConvertTo-Json $datos) }
+$lider = pide $t '/api/equipo/personas' @{ name = 'Laura'; role = 'lider' }
+$tl = (Invoke-RestMethod "$A/api/entrar" -Method Post -ContentType 'application/json' -Body (ConvertTo-Json @{ name = $lider.person.code; key = $lider.key; token = $true })).token
+pide $tl "/api/gestion/personas/$($lider.person.id)/salud" @{ alergias = 'ALERGIA-INVENTADA' } | Out-Null
+& $R respaldar | Out-Null
+if ($LASTEXITCODE) { no 'no pudo respaldar con fichas médicas' }
+if ((Get-FileHash $D\datos\salud.clave).Hash -ne (Get-FileHash $D\respaldos-fichas\salud.clave).Hash) { no 'no copia la llave de las fichas' }
+foreach ($c in "$D\respaldos-fichas", "$D\datos") { if ((icacls $c | Out-String) -match 'S-1-5-32-545|BUILTIN\\Users') { no "otra persona podría leer $c" } }
+foreach ($f in Get-ChildItem $D -Recurse -File) { $s = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite,Delete'); $m = New-Object IO.MemoryStream; $s.CopyTo($m); $s.Close(); if ([Text.Encoding]::UTF8.GetString($m.ToArray()).Contains('ALERGIA-INVENTADA')) { no "la ficha médica quedó sin cifrar en $($f.Name)" } }
+ok 'respalda la llave de las fichas médicas aparte, y nada queda sin cifrar'
+
 # La copia automática, un minuto después de partir.
 $antes = @(Get-ChildItem $D\respaldos\ranav-*.db).Count
 foreach ($i in 1..80) { if (@(Get-ChildItem $D\respaldos\ranav-*.db).Count -gt $antes) { break }; Start-Sleep 1 }

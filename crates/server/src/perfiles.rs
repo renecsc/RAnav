@@ -1,7 +1,8 @@
 //! Perfil de cada rescatista: ficha personal, ficha médica y documentos.
 //!
-//! La ficha médica y los archivos se guardan cifrados. La llave está junto a la base, en `salud.clave`, y no va en
-//! las copias de cada hora: una copia suelta no revela la salud de nadie, y para recuperarla hace falta también la llave.
+//! La ficha médica y los archivos se guardan cifrados. La llave está junto a la base, en `salud.clave`. Las copias
+//! de cada hora la dejan en una carpeta aparte: una copia suelta no revela la salud de nadie, y para recuperarla hacen
+//! falta las dos.
 
 use crate::cargos::{self, Permiso};
 use crate::equipo::{tidy, Access, Scope};
@@ -28,7 +29,7 @@ CREATE INDEX IF NOT EXISTS gestion_log_persona ON gestion_log(persona);
 pub type Paso<T> = Result<std::result::Result<T, (u16, &'static str)>>;
 pub const SIN_PERMISO: (u16, &str) = (403, "Tu cargo no permite hacer esto");
 const NO_EXISTE: (u16, &str) = (404, "Esa persona ya no existe");
-const SIN_LLAVE: (u16, &str) = (503, "Falta la llave de las fichas médicas en el servidor (salud.clave). Recupérala de la copia completa de la carpeta de datos");
+const SIN_LLAVE: (u16, &str) = (503, "Falta la llave de las fichas médicas en el servidor (salud.clave). Recupérala de la carpeta de respaldos");
 
 /// Deja constancia. `persona` vacía si no se trata de alguien en particular.
 pub fn note(c: &Connection, a: &Access, que: &str, persona: &str, detalle: &str, now: i64) -> Result<()> {

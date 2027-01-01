@@ -26,9 +26,9 @@ const ventanas = () => execFileSync('tasklist', ['/fi', 'imagename eq ranav-escr
 // WebView2 elige un puerto libre y lo anota aquí.
 const PUERTO = join(process.env.LOCALAPPDATA, 'RAnav', 'EBWebView', 'DevToolsActivePort');
 let p, b;
-async function attach() {
+async function attach(PUERTO_ = PUERTO) {
   // noDefaults: sin esto Playwright se lleva las descargas a su carpeta, y no se probaría dónde las deja RAnav.
-  b = await until('la ventana responde', () => chromium.connectOverCDP(`http://127.0.0.1:${readFileSync(PUERTO, 'utf8').split('\n')[0].trim()}`, { noDefaults: true }), 60_000);
+  b = await until('la ventana responde', () => chromium.connectOverCDP(`http://127.0.0.1:${readFileSync(PUERTO_, 'utf8').split('\n')[0].trim()}`, { noDefaults: true }), 60_000);
   p = await until('hay una página', () => b.contexts()[0]?.pages()[0]);
   p.setDefaultTimeout(30_000);
 }
@@ -95,6 +95,37 @@ try {
   await p.locator('.hoja').getByRole('button', { name: 'Cerrar' }).click();
   await p.locator('.barra').getByText('Op Windows').waitFor();
   console.log('✓ con RAnav cerrado, el doble clic lo abre con el archivo y la sesión sigue iniciada');
+  await close();
+
+  // La gestión del grupo es otra ventana, con sus propios datos.
+  const PUERTO_G = join(process.env.LOCALAPPDATA, 'RAnav', 'gestion', 'EBWebView', 'DevToolsActivePort');
+  rmSync(PUERTO_G, { force: true });
+  const libros = () => readdirSync(DESCARGAS).filter((f) => f.startsWith('libro-de-asistencia') && f.endsWith('.csv'));
+  for (const f of libros()) rmSync(join(DESCARGAS, f));
+  spawn(VENTANA, ['--gestion'], { env, stdio: 'ignore' });
+  await attach(PUERTO_G);
+  await btn('Administrar desde este computador').click();
+  await p.getByRole('heading', { name: 'Personal' }).waitFor();
+  await p.getByRole('tab', { name: 'Cordadas' }).click();
+  await btn('Agregar cordada').click();
+  await p.locator('.tarjeta input').first().fill('Cordada Ventana');
+  await btn('Guardar cordada').click();
+  await p.getByRole('cell', { name: 'Cordada Ventana' }).waitFor();
+  await btn('Asistencia').click();
+  await btn('Citar').click();
+  await p.locator('.angosto input').first().fill('Reunión de prueba');
+  await btn('Crear citación').click();
+  await btn('Cerrar lista').click();
+  await p.locator('.confirmar').getByRole('button', { name: 'Cerrar lista' }).click();
+  await sees(/^Lista cerrada/);
+  await btn('Asistencia').click();
+  await p.getByRole('tab', { name: 'Libro de asistencia' }).click();
+  await btn('Descargar libro (CSV)').click();
+  await until('guarda el libro de asistencia', () => libros().length === 1);
+  assert.match(readFileSync(join(DESCARGAS, libros()[0]), 'utf8'), /^\ufeff"Código";.*Reunión de prueba"/);
+  await shot('84-gestion');
+  assert.equal(await ends(spawn(VENTANA, ['--gestion'], { env, stdio: 'ignore' })), 0, 'la segunda ventana de gestión debía cerrarse sola');
+  console.log('✓ la gestión del grupo se abre en su propia ventana y guarda el libro de asistencia');
   await close();
 } catch (e) {
   console.error(`✗ ${e.stack}`);

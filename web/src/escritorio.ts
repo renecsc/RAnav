@@ -1,6 +1,15 @@
 /** Ventana de escritorio (Arch Linux o Windows). Su par es crates/escritorio/src/main.rs. */
+import { toast } from './state';
+
 const ipc = (globalThis as { ranavEscritorio?: 'linux' | 'windows'; ipc?: { postMessage(m: string): void } });
 export const escritorio = ipc.ranavEscritorio && ipc.ipc ? (m: 'listo' | 'clave' | 'descargas' | `aviso:${string}`) => ipc.ipc!.postMessage(m) : null;
+
+/** Avisa dónde quedó lo que se guarda: la ventana no muestra descargas como un navegador. */
+export const onDesktopSaved = () => addEventListener('ranav-guardado', (e) => {
+  const d = (e as CustomEvent<{ ruta?: string; ok?: boolean; error?: string }>).detail;
+  if (d.ok && d.ruta) toast(`Guardado en Descargas: ${d.ruta.split(/[\\/]/).pop()}`, 'info', { label: 'Abrir carpeta', run: () => escritorio!('descargas') });
+  else toast(d.error ?? 'No se pudo guardar el archivo', 'error');
+});
 
 const parts = new Map<string, Uint8Array<ArrayBuffer>[]>();
 /** Recibe por trozos los archivos que se abren con doble clic. */
