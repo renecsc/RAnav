@@ -18,15 +18,20 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 |---|---|
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
 | Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material y movilizaciones | 51 de 51 |
-| Jornada completa en teléfonos emulados | 16 de 16 escenarios (el del giro, repetido aparte) |
+| Jornada completa en teléfonos emulados | 18 de 18 escenarios |
+| Gestión del grupo, con un computador y varios teléfonos emulados | 3 de 3 escenarios |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
-| App de Android, en Android 14 y 16 emulados | 16 de 16 corridas |
+| App de Android, en Android 14 y 16 emulados | 26 de 26 corridas, una repetida |
 | App de iPhone, iPhone 17 simulado con iOS 26 | **Pendiente.** Pasan la grabación (80 de 80 posiciones, también bloqueado), guardar, compartir y la zona sin red. Un `.ranav` se abre desde Archivos y se junta, pero faltan los últimos pasos de esa prueba y una corrida completa sin fallas |
 | App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | **Pendiente.** Abre, pide la ubicación y dibuja el mapa; falta el resto. El simulador entrega una sola posición a cualquier app, así que ahí no se puede probar la grabación |
 
-Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
+**Android 0.11.0** (GitHub Actions 53193774911): pasaron 25 de 26 a la primera. En la otra, Android 14 cerró la app porque su tarjeta gráfica simulada dejó de dibujar («stuck fence»). Se congeló el teléfono emulado completo: también la pantalla de inicio y los procesos del sistema perdieron unos 5 segundos. Pasó al repetirla sin cambios.
+
+En la corrida anterior, con la misma app salvo el APK firmado (53191997620), fallaron dos más en Android 14 que después pasaron: un toque en Archivos que no abrió el `.ranav`, y la espera de 23 s a que Google Play Services suelte el pedido de letras, que ya se explica más abajo.
+
+**Versiones anteriores.** Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
 
 **La app no respondía al abrirse, corregido en parte en la 0.8.0:** dos veces Android 16 cerró la app recién instalada por no responder durante 5 s. El hilo principal esperaba el primer dibujo de la pantalla. Se midió en emuladores saturados, que dibujan con el procesador:
 
