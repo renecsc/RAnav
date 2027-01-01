@@ -230,6 +230,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 
 ## Valores de prueba que cambiaron, y por qué
 
+- **Windows, dirección pública:** una corrida falló porque el DNS simulado de la prueba aún no había partido. Ahora espera a que responda; lo que se exige a RAnav no cambió.
 - **Punto PSAD56 de la jornada emulada:** se esperaba 299818 E y era un error de quien escribió la prueba. PROJ da 299815,3 E, 6009623,2 N.
 - **Calibración de cartas:** durante el desarrollo el margen se amplió de 6 a 15 m sin necesidad. Volvió a 6 m y pasa.
 - **Triangulación:** los rumbos de la primera versión de la prueba no se cortaban, y la app los rechazaba con razón. Se corrigieron los rumbos.

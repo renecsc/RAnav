@@ -104,6 +104,8 @@ $dns = Start-Process node dns.mjs -PassThru -NoNewWindow
 $env:RANAV_DNS = 'http://127.0.0.1:8053/'
 $raiz = "$env:APPDATA\Caddy\pki\authorities\local\root.crt"
 foreach ($i in 1..30) { if (Test-Path $raiz) { break }; Start-Sleep 1 }; Start-Sleep 3
+# El DNS de mentira a veces tarda más que Caddy en partir.
+foreach ($i in 1..30) { try { Invoke-RestMethod $env:RANAV_DNS | Out-Null; break } catch { if ($i -eq 30) { no 'el DNS de la prueba no partió' }; Start-Sleep 1 } }
 $dice = & $R estado | Out-String
 if ($dice -notmatch '✗ https://puesto.prueba.ts.net' -or $dice -notmatch 'certificate') { no "no rechazó por el certificado: $dice" }
 Import-Certificate $raiz -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
