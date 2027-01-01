@@ -1,6 +1,18 @@
 # Resultados de las pruebas
 
-Última revisión: 30 de diciembre de 2026, versión 0.9.0, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
+Última revisión: 1 de enero de 2027, versión 0.10.1 (Android 0.10.0). Las corridas automáticas usan teléfonos **emulados**; lo comprobado a mano en equipos reales está en la sección siguiente.
+
+## Comprobado en equipos reales
+
+Lo informó quien administra el servidor del grupo, sin mediciones ni registros adjuntos:
+
+- Servidor y ventana en un computador con Arch Linux, publicado con Tailscale.
+- Alertas del puesto en el teléfono, también con la pantalla apagada.
+- Caminata grabada con la pantalla apagada.
+
+No se anotó la marca de los teléfonos, la duración exacta ni el gasto de batería.
+
+## Corridas automáticas
 
 | Conjunto | Resultado |
 |---|---|
@@ -148,7 +160,7 @@ La prueba falló antes dos veces, y el margen no se tocó:
 - **Android 14:** faltó una posición. No se podía saber si la había entregado el sistema, así que se agregó esa confirmación.
 - **Android 16:** faltó otra que el sistema sí había entregado. La app pedía un mínimo de 1 s entre lecturas y Android descartaba las que se adelantaban. Al pedirlas todas, pasaron de unas 147 a unas 233 por corrida.
 
-Falta probar en teléfonos reales, sobre todo de marcas con ahorro de batería propio, y durante varias horas. Estas corridas usan la compilación de prueba; la versión firmada tiene el mismo código.
+En un teléfono real ya funcionó una caminata con la pantalla apagada. Falta repetirla en otras marcas con ahorro de batería propio y durante varias horas. Estas corridas usan la compilación de prueba; la versión firmada tiene el mismo código.
 
 ## Independencia de Google Play Services
 
@@ -181,7 +193,7 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
   - `ranav estado` no confunde otro sitio con RAnav y exige un certificado válido;
   - actualizar el paquete conserva los datos y la configuración.
 
-  Tailscale se reemplaza por un doble, porque el real exige una cuenta. **La publicación por Tailscale y Starlink todavía no se ha probado.**
+  Tailscale se reemplaza por un doble, porque el real exige una cuenta. La publicación con una cuenta real de Tailscale ya funcionó en el computador del grupo; **con Starlink falta probarla**.
 - **Windows:** `windows/probar.ps1`, `web/e2e/windows.mjs` y `windows/quitar.ps1` usan el instalador real en Windows Server 2022 y 2025 (corrida 52845155330). Comprueban lo mismo que en Arch Linux y además:
   - otra cuenta real del computador no lee la clave ni cambia la configuración;
   - el puerto no queda abierto a la red del lugar;
@@ -255,6 +267,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 
 - La app de iPhone en un teléfono real. No se distribuye todavía: falta la cuenta de desarrollador de Apple.
 
-- Teléfonos reales, iPhone incluido: cámara, brújula física, consumo de batería y GPS bajo bosque o en quebradas.
+- Starlink: un corte largo y varias horas de uso.
+- En teléfonos reales, sin mediciones todavía: precisión de la brújula, consumo de batería y GPS bajo bosque o en quebradas.
 - Corte de energía real. Se probó matando el navegador completo a la fuerza.
 - Varios días de uso seguido con muchos teléfonos a la vez.
