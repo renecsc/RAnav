@@ -1,4 +1,4 @@
-Instalador de RAnav para un computador del puesto de mando con **Windows 10 (versión 1809 o posterior) u 11, de 64 bits**: servidor del equipo, mapa de la operación y gestión del grupo.
+Instalador de RAnav para un computador del Puesto de Comando (PC) con **Windows 10 (versión 1809 o posterior) u 11, de 64 bits**: servidor del equipo, mapa de la operación y gestión del grupo.
 
 > **Falta probarlo en un computador real.** Pasó las pruebas automáticas en Windows Server 2022 y 2025. Ensáyalo antes de usarlo en una búsqueda.
 

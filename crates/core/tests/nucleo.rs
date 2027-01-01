@@ -393,3 +393,15 @@ fn reconoce_el_archivo_por_su_contenido() {
         assert!(e.contains("está vacío"), "{n}: {e}");
     }
 }
+
+#[test]
+fn el_puesto_de_comando_se_reconoce_con_el_nombre_nuevo_y_el_antiguo() {
+    let data = Payload::Waypoint { name: "Base".into(), pos: LINARES, category: "puesto_mando".into(), notes: String::new(), created_at: 1_766_700_000_000 };
+    let csv = export::csv(&[Entity { id: "1".into(), op_id: "op".into(), data, updated_by: String::new(), updated_at: 0, deleted: false, rev: 0 }]).unwrap();
+    let old = csv.replace("Puesto de Comando (PC)", "Puesto de mando");
+    assert_ne!(csv, old);
+    for file in [csv, old] {
+        let v = import::import("x.csv", file.as_bytes(), 5).unwrap();
+        assert!(matches!(&v[0], Payload::Waypoint { category, .. } if category == "puesto_mando"), "{v:?}");
+    }
+}

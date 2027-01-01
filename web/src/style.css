@@ -305,7 +305,7 @@ progress { width: 100%; height: 14px; accent-color: var(--acento); }
 .acuses li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 6px 0; border-bottom: 1px solid var(--linea); font-size: 15px; }
 .acuses .visto small { color: var(--bien); font-weight: 700; }
 
-/* Puesto de mando: panel lateral en pantallas anchas. */
+/* Puesto de Comando: panel lateral en pantallas anchas. */
 @media (max-width: 400px) {
   .barra .grabar { width: 60px; }
   .barra .dato { width: 57px; padding: 4px 0; }

@@ -1,4 +1,4 @@
-# RAnav para el computador del puesto de mando: servidor y ventana. Desde esta carpeta: makepkg -si
+# RAnav para el computador del Puesto de Comando: servidor y ventana. Desde esta carpeta: makepkg -si
 pkgbase=ranav
 pkgname=(ranav-servidor ranav-escritorio)
 pkgver=0.11.0
@@ -26,7 +26,7 @@ build() {
 }
 
 package_ranav-servidor() {
-  pkgdesc="Servidor de RAnav para el puesto de mando: mapas, cordadas y sincronización"
+  pkgdesc="Servidor de RAnav para el Puesto de Comando: mapas, cordadas y sincronización"
   depends=(bash glibc gcc-libs curl jq sqlite tailscale)
   backup=(etc/ranav.conf)
   install -Dm755 "$srcdir/target/release/ranav-server" "$pkgdir/usr/bin/ranav-server"

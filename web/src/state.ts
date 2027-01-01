@@ -219,7 +219,7 @@ export function bearingText(b: number, at: Pos) {
 
 export const CATEGORIES: [string, string][] = [
   ['ultimo_avistamiento', 'Último avistamiento'], ['indicio', 'Indicio'], ['hallazgo', 'Hallazgo'], ['peligro', 'Peligro'],
-  ['puesto_mando', 'PC'], ['campamento', 'Campamento'], ['helipunto', 'Helipunto'], ['agua', 'Agua'],
+  ['puesto_mando', 'Puesto de Comando (PC)'], ['campamento', 'Campamento'], ['helipunto', 'Helipunto'], ['agua', 'Agua'],
   ['refugio', 'Refugio'], ['vehiculo', 'Vehículo'], ['acceso', 'Acceso'], ['radio', 'Radio / señal'], ['otro', 'Punto'],
 ];
 export const categoryName = (id: string) => CATEGORIES.find((c) => c[0] === id)?.[1] ?? 'Punto';

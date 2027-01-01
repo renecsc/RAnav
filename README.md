@@ -108,7 +108,7 @@ Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los t
 
 Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay cuatro formas de tenerlo. Elijan **un solo** computador como servidor: dos no se sincronizan entre sí, solo se pasan archivos `.ranav`.
 
-#### En un computador del puesto de mando (Arch Linux)
+#### En un computador del Puesto de Comando (PC) (Arch Linux)
 
 Los datos quedan en el computador del grupo. Sirve cualquier conexión, también Starlink: no hay que abrir puertos ni tener dominio, porque [Tailscale](https://tailscale.com/docs/features/tailscale-funnel) entrega una dirección `https://` fija. Los teléfonos no necesitan instalarlo.
 
@@ -131,7 +131,7 @@ Los datos quedan en el computador del grupo. Sirve cualquier conexión, también
 - **Una cordada sin señal no sincroniza en terreno.** Lo hace al recuperar señal, al volver al alcance del wifi del puesto o al entregar su archivo `.ranav`.
 - El plan Personal de Tailscale es gratuito, para uso no comercial y hasta 6 cuentas. Basta una para el servidor: los rescatistas no necesitan cuenta. Funnel está en fase beta y tiene un límite de velocidad que no se publica.
 
-#### En un computador del puesto de mando (Windows)
+#### En un computador del Puesto de Comando (PC) (Windows)
 
 Windows 10 (versión 1809 o posterior) u 11, de 64 bits. Hace lo mismo que en Arch Linux: servidor, app de escritorio, archivos `.ranav` y publicación con Tailscale.
 
@@ -210,10 +210,10 @@ Cada cargo tiene sus propios permisos, y los de una persona se suman si cumple v
 | Jefatura de cordada | Ve las de su cordada | No | No | No | No | No |
 | Todos | La propia | Lee la propia | Responde las suyas | Responde si está disponible | Ve y confirma su hoja de cargo | No |
 
-- **Movilizaciones:** el líder u operaciones abren una activación y confirman cada fase: monitoreo, alerta, movilización, operaciones, desmovilización, post misión y cierre. Ninguna avanza sola. Al abrirla en monitoreo les suena al líder, planificación y operaciones, y solo ellos la ven; el grupo la conoce desde la alerta. Cada cambio puede salir como aviso.
+- **Movilizaciones:** el líder u operaciones abren una activación y confirman cada fase: monitoreo, alerta, movilización, operaciones, desmovilización, post misión y cierre. Ninguna avanza sola. Al abrirla en monitoreo le llega a todo el grupo, que solo da el **Enterado**. Cada cambio puede salir como aviso.
 - **Disponibilidad y nómina:** en la alerta cada persona responde **Disponible**, **No disponible** o **Enterado**, desde el mismo aviso. En las demás fases basta el **Enterado**. El mando ve las respuestas. El líder y operaciones anotan las que llegan por teléfono o radio y marcan quiénes van. El resto ve la nómina, pero no las respuestas de los demás.
 - **Operación en el mapa:** se crea sola al pasar a movilización, con el nombre de la activación.
-- **Documentos anexos:** PDF o fotos que acompañan la activación. Los agregan el líder y operaciones; el grupo los ve desde la alerta.
+- **Documentos anexos:** PDF o fotos que acompañan la activación. Los agregan el líder y operaciones; los ve todo el grupo.
 - **Actas y formularios:** en la ventana del computador, dentro de cada activación: acta, A-M-1, AC-3, AC-3B, AC-7, O-8, O-9, R-1 y R-2. Parten con lo que ya está en la activación, la nómina y las fichas, se guardan cifrados, solo los ve el mando y se imprimen o guardan como PDF. Los datos de las fichas se leen al abrir el formulario: no se copian en él.
 - **Citaciones:** se cita a todo el grupo, a la gerencia, a la mesa técnica o a una cordada. Quiénes forman la gerencia y la mesa técnica se marca en cada cargo. La lista y el libro se imprimen, también en blanco para firmar.
 - **Organigrama:** en **Cargos → Modificar organigrama** se arrastran los cargos. Cambiarlo no cambia los permisos.

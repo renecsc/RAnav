@@ -3,7 +3,7 @@ name = "ranav-escritorio"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Ventana de RAnav para el computador del puesto de mando"
+description = "Ventana de RAnav para el computador del Puesto de Comando"
 
 [dependencies]
 serde_json.workspace = true

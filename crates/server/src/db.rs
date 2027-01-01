@@ -47,6 +47,8 @@ pub fn open(path: &Path) -> Result<Connection> {
     add_column(&c, "alerts", "activacion TEXT")?;
     add_column(&c, "documentos", "sin_vencimiento INTEGER NOT NULL DEFAULT 0")?;
     crate::cargos::teams_schema(&c)?;
+    // El grupo lo llama Puesto de Comando. Si alguien ya cambió ese nombre, se respeta.
+    c.execute("UPDATE categorias SET nombre = 'Equipamiento de Puesto de Comando' WHERE id = 'puesto' AND nombre = 'Equipamiento de puesto de mando'", [])?;
     c.execute("INSERT OR IGNORE INTO meta VALUES ('server_id', ?1)", [uuid::Uuid::new_v4().to_string()])?;
     Ok(c)
 }

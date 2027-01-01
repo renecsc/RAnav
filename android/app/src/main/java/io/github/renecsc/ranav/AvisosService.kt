@@ -33,7 +33,7 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
 
-/** Recibe los avisos del puesto de mando con la pantalla apagada o la app cerrada. No depende de la interfaz. */
+/** Recibe los avisos del Puesto de Comando con la pantalla apagada o la app cerrada. No depende de la interfaz. */
 class AvisosService : Service() {
     private val avisos by lazy { getSystemService(NotificationManager::class.java) }
     private val redes by lazy { getSystemService(ConnectivityManager::class.java) }

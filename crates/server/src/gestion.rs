@@ -345,9 +345,9 @@ async fn attach(State(app): State<Shared>, User(a): User, Path(id): Path<String>
     Ok(Json(json!({ "id": file })))
 }
 
-async fn get_attachment(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<Response> {
+async fn get_attachment(State(app): State<Shared>, User(_): User, Path(id): Path<String>) -> Res<Response> {
     let i = id.clone();
-    let mime = app.db(move |c| movilizacion::attachment(c, &a, &i)).await?.ok_or_else(missing)?;
+    let mime = app.db(move |c| movilizacion::attachment(c, &i)).await?.ok_or_else(missing)?;
     read_file(&app, id, mime).await
 }
 

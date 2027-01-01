@@ -24,7 +24,7 @@ export const DICHO: Record<Dicho, string> = { disponible: 'Disponible', no_dispo
 
 /** Nombre, qué significa para quien la recibe y con qué fuerza conviene avisar. */
 export const FASES: { id: Fase; nombre: string; que: string; nivel: Level }[] = [
-  { id: 'monitoreo', nombre: 'Monitoreo', que: 'El mando sigue el incidente. Todavía no hay que hacer nada.', nivel: 'informacion' },
+  { id: 'monitoreo', nombre: 'Monitoreo', que: 'El mando sigue el incidente. Da el enterado; todavía no hay que hacer nada más.', nivel: 'informacion' },
   { id: 'alerta', nombre: 'Alerta', que: 'Se está viendo quién puede ir. Responde y deja tu equipo listo.', nivel: 'urgente' },
   { id: 'movilizacion', nombre: 'Movilización', que: 'El grupo parte al lugar.', nivel: 'urgente' },
   { id: 'operaciones', nombre: 'Operaciones', que: 'Trabajo en terreno, con la operación abierta en el mapa.', nivel: 'instruccion' },

@@ -35,7 +35,7 @@ fn of<'a>(a: &'a Value, p: &P) -> &'a Value {
 }
 
 #[tokio::test]
-async fn solo_el_mando_activa_y_el_grupo_entra_en_la_fase_de_alerta() {
+async fn solo_el_mando_activa_y_el_grupo_la_sigue_desde_el_monitoreo() {
     let b = Bench::new().await;
     let c1 = b.cordada().await;
     let (lider, plan, ops) = (b.person("Laura", "lider", None).await, b.person("Pablo", "planificacion", None).await, b.person("Olga", "operaciones", None).await);
@@ -44,16 +44,16 @@ async fn solo_el_mando_activa_y_el_grupo_entra_en_la_fase_de_alerta() {
         assert_eq!(b.post(URL, &p.t, json!({"id": id(), "nombre": "Falsa"})).await.0, 403);
     }
     let a = b.activate(&lider.t, "Persona extraviada").await;
-    // En monitoreo la ve el mando, y a nadie más le suena.
+    // En monitoreo la ve todo el grupo, pero solo el mando la mueve.
     assert_eq!(b.step(&lider.t, &a, "monitoreo", "monitoreo", None).await.0, 400);
-    for p in [&lider, &plan, &ops] {
+    for p in [&lider, &plan, &ops, &jefe, &nav, &rosa] {
         assert_eq!(b.one(&p.t, &a).await["fase"], "monitoreo");
     }
     for p in [&jefe, &nav, &rosa] {
-        assert!(b.list(&p.t).await.is_empty());
         assert_eq!(b.step(&p.t, &a, "monitoreo", "alerta", None).await.0, 403);
         assert_eq!(b.post(&format!("{URL}/{a}/nomina"), &p.t, json!({"personas": [p.id], "va": true})).await.0, 403);
-        assert_eq!(b.say(&p.t, json!([{"activacion": a, "disponible": true, "at": 1}])).await.len(), 1, "no responde a lo que no ve");
+        assert_eq!(b.say(&p.t, json!([{"activacion": a, "disponible": true, "at": 1}])).await[0]["error"], "En monitoreo todavía no se pregunta quién puede ir");
+        assert!(b.say(&p.t, json!([{"activacion": a, "estado": "enterado", "at": 1}])).await.is_empty(), "pero sí da el enterado");
     }
     // Planificación sigue todo, pero no mueve las fases ni la nómina.
     assert_eq!(b.step(&plan.t, &a, "monitoreo", "alerta", None).await.0, 403);
@@ -75,15 +75,16 @@ async fn solo_el_mando_activa_y_el_grupo_entra_en_la_fase_de_alerta() {
 }
 
 #[tokio::test]
-async fn lo_que_se_cierra_en_monitoreo_nunca_llega_al_grupo() {
+async fn lo_que_se_cierra_en_monitoreo_tambien_se_avisa_al_grupo() {
     let b = Bench::new().await;
     let c1 = b.cordada().await;
     let (lider, ops, rosa) = (b.person("Laura", "lider", None).await, b.person("Olga", "operaciones", None).await, b.person("Rosa", "rescatista", Some(&c1)).await);
     let a = b.activate(&lider.t, "Sin despliegue").await;
     assert_eq!(b.step(&lider.t, &a, "monitoreo", "cerrada", Some("informacion")).await.0, 204);
-    assert!(b.list(&rosa.t).await.is_empty());
-    assert!(b.alerts(&rosa.t).await.is_empty());
-    assert_eq!(b.alerts(&ops.t).await[0]["text"], "Sin despliegue, Cajón inventado: activación cerrada. Presentarse en el cuartel");
+    for p in [&ops, &rosa] {
+        assert_eq!(b.one(&p.t, &a).await["fase"], "cerrada");
+        assert_eq!(b.alerts(&p.t).await[0]["text"], "Sin despliegue, Cajón inventado: activación cerrada. Presentarse en el cuartel");
+    }
     // Cerrada no se cambia la nómina ni se responde, pero se puede reabrir.
     assert_eq!(b.post(&format!("{URL}/{a}/nomina"), &lider.t, json!({"personas": [rosa.id], "va": true})).await.0, 409);
     assert_eq!(b.say(&ops.t, json!([{"activacion": a, "disponible": true, "at": 1}])).await[0]["error"], "La activación ya está cerrada");
@@ -224,7 +225,7 @@ async fn llevar_las_fases_y_enviar_alertas_son_permisos_distintos() {
 }
 
 #[tokio::test]
-async fn abrir_en_monitoreo_avisa_al_mando_y_a_nadie_mas() {
+async fn abrir_en_monitoreo_avisa_a_todo_el_grupo_menos_a_quien_la_abre() {
     let b = Bench::new().await;
     let c1 = b.cordada().await;
     let (lider, plan, ops, salud, rosa) = (b.person("Laura", "lider", None).await, b.person("Pablo", "planificacion", None).await, b.person("Olga", "operaciones", None).await,
@@ -235,15 +236,16 @@ async fn abrir_en_monitoreo_avisa_al_mando_y_a_nadie_mas() {
     for _ in 0..2 {
         assert_eq!(b.post(URL, &lider.t, open.clone()).await.0, 204);
     }
-    for p in [&plan, &ops] {
+    for p in [&plan, &ops, &salud, &rosa] {
         let l = b.alerts(&p.t).await;
         assert_eq!(l.len(), 1, "repetir el envío no avisa dos veces");
         assert_eq!((l[0]["text"].as_str(), l[0]["mine"].as_bool(), l[0]["activacion"].as_str()), (Some("Excursionista, Cajón inventado: fase de monitoreo."), Some(true), Some(a.as_str())));
     }
-    for p in [&salud, &rosa] {
-        assert!(b.alerts(&p.t).await.is_empty());
-        assert!(b.list(&p.t).await.is_empty());
-    }
+    assert!(b.alerts(&lider.t).await.iter().all(|x| x["mine"] != true), "a quien la abre no le suena");
+    // Sin aviso no suena, pero el grupo la ve.
+    let quiet = b.activate(&lider.t, "En silencio").await;
+    assert_eq!(b.alerts(&rosa.t).await.len(), 1);
+    assert_eq!(b.one(&rosa.t, &quiet).await["fase"], "monitoreo");
     // Corregir los datos no vuelve a sonar.
     assert_eq!(b.post(URL, &lider.t, json!({"id": a, "nombre": "Otro nombre", "avisar": "urgente"})).await.0, 204);
     assert_eq!(b.alerts(&ops.t).await.len(), 1);
@@ -323,8 +325,8 @@ async fn los_anexos_van_cifrados_y_los_ve_quien_ve_la_activacion() {
     assert_eq!(s, 200);
     let f = serde_json::from_slice::<Value>(&r).unwrap()["id"].as_str().unwrap().to_string();
     let get = format!("/api/gestion/anexos/{f}");
-    // En monitoreo el grupo no lo ve, aunque conozca la dirección.
-    assert_eq!(b.raw("GET", &get, &rosa.t, "").await.0, 404);
+    assert_eq!(b.raw("GET", &get, "", "").await.0, 401, "fuera del grupo no se abre");
+    assert_eq!(b.raw("GET", &get, &rosa.t, "").await, (200, pdf.clone()), "lo ve todo el grupo desde el monitoreo");
     assert_eq!(b.raw("GET", &get, &plan.t, "").await, (200, pdf.clone()));
     let files: Vec<_> = std::fs::read_dir(b.dir.join("documentos")).unwrap().flatten().collect();
     assert_eq!(files.len(), 1, "lo rechazado no deja archivos");

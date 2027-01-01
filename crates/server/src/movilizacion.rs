@@ -38,9 +38,6 @@ fn fase(id: &str) -> Option<&'static str> {
     FASES.iter().find(|f| f.0 == id).map(|f| f.1)
 }
 
-/// Mientras solo hay monitoreo la conoce el mando: el grupo entra cuando se le pide disponibilidad.
-const DEL_GRUPO: &str = "EXISTS (SELECT 1 FROM fases f WHERE f.activacion = a.id AND f.fase NOT IN ('monitoreo', 'cerrada'))";
-
 const SOLO_JEFES: (u16, &str) = (403, "Las fases y la nómina las lleva el líder o la jefatura de operaciones");
 const SIN_ALERTAS: (u16, &str) = (403, "Tu cargo no permite enviar alertas: elige «No avisar»");
 const NO_EXISTE: (u16, &str) = (404, "Esa activación no existe");
@@ -94,17 +91,17 @@ pub struct Convocado {
 fn leads(a: &Access) -> bool {
     a.can(Permiso::Activaciones).write == Scope::Todo
 }
-/// Ve también el monitoreo y lo que respondió cada persona.
+/// Ve lo que respondió cada persona.
 fn follows(a: &Access) -> bool {
     a.can(Permiso::Activaciones).read == Scope::Todo
 }
 
-/// Todas para el mando. El resto ve las del grupo, su propia respuesta y quiénes van, sin lo que respondió cada uno.
+/// Las ve todo el grupo, desde el monitoreo. Quien no es del mando ve su propia respuesta y quiénes van, sin lo que respondió cada uno.
 pub fn list(c: &Connection, a: &Access) -> Result<Vec<Activacion>> {
     let all = follows(a);
     let mut l = c
-        .prepare(&format!("SELECT id, nombre, lugar, lat, lon, detalle, fase, operacion, creada FROM activaciones a WHERE ?1 OR {DEL_GRUPO} ORDER BY creada DESC, id LIMIT 200"))?
-        .query_map([all], |r| {
+        .prepare("SELECT id, nombre, lugar, lat, lon, detalle, fase, operacion, creada FROM activaciones ORDER BY creada DESC, id LIMIT 200")?
+        .query_map([], |r| {
             let (lat, lon): (Option<f64>, Option<f64>) = (r.get(3)?, r.get(4)?);
             Ok(Activacion {
                 id: r.get(0)?, nombre: r.get(1)?, lugar: r.get(2)?, pos: lat.zip(lon).map(|(lat, lon)| Point { lat, lon }), detalle: r.get(5)?, fase: r.get(6)?,
@@ -273,11 +270,11 @@ pub fn advance(c: &mut Connection, a: &Access, id: &str, p: &Avance, now: i64) -
 /// Avisa de una fase: a todo el grupo si ya conoce la activación; si no, solo al mando.
 #[allow(clippy::too_many_arguments)]
 fn announce(c: &Connection, a: &Access, id: &str, change: &str, level: Level, state: &str, mensaje: &str, now: i64) -> Result<std::result::Result<(), &'static str>> {
-    let (nombre, lugar, lat, lon, known): (String, String, Option<f64>, Option<f64>, bool) =
-        c.query_row(&format!("SELECT nombre, lugar, lat, lon, {DEL_GRUPO} FROM activaciones a WHERE id = ?1"), [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
+    let (nombre, lugar, lat, lon): (String, String, Option<f64>, Option<f64>) =
+        c.query_row("SELECT nombre, lugar, lat, lon FROM activaciones WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
     let place = if lugar.is_empty() { String::new() } else { format!(", {lugar}") };
     let text = format!("{nombre}{place}: {state}.{}{mensaje}", if mensaje.is_empty() { "" } else { " " });
-    let n = NewAlert { id: change.into(), level, text, cordada: if known { ALL } else { COMMAND }.into(), pos: lat.zip(lon).map(|(lat, lon)| Point { lat, lon }), activacion: Some(id.into()) };
+    let n = NewAlert { id: change.into(), level, text, cordada: ALL.into(), pos: lat.zip(lon).map(|(lat, lon)| Point { lat, lon }), activacion: Some(id.into()) };
     avisos::send(c, a, &n, now)
 }
 
@@ -361,7 +358,7 @@ pub fn answer(c: &mut Connection, a: &Access, l: Vec<Respuesta>, now: i64) -> Re
     let mut out = vec![];
     for r in l {
         let who = r.persona.as_deref().unwrap_or(&a.id);
-        let f: Option<String> = tx.prepare_cached(&format!("SELECT fase FROM activaciones a WHERE id = ?1 AND (?2 OR {DEL_GRUPO})"))?.query_row(params![r.activacion, follows(a)], |x| x.get(0)).optional()?;
+        let f: Option<String> = tx.prepare_cached("SELECT fase FROM activaciones WHERE id = ?1")?.query_row([&r.activacion], |x| x.get(0)).optional()?;
         let error = match f.as_deref() {
             None => Some("Esa activación no existe"),
             _ if who.is_empty() => Some("La clave de administración no es una persona del grupo"),
@@ -382,6 +379,10 @@ pub fn answer(c: &mut Connection, a: &Access, l: Vec<Respuesta>, now: i64) -> Re
             out.push(Rechazo { id: r.activacion, error: "La respuesta no es válida" });
             continue;
         };
+        if f.as_deref() == Some("monitoreo") && kind == "monitoreo" && matches!(say, Dicho::Disponible | Dicho::NoDisponible) {
+            out.push(Rechazo { id: r.activacion, error: "En monitoreo todavía no se pregunta quién puede ir" });
+            continue;
+        }
         // Un reloj adelantado no debe ganar para siempre.
         let at = r.at.min(now);
         let mut changed = match say {
@@ -447,9 +448,9 @@ pub fn attach(c: &mut Connection, a: &Access, id: &str, file: &str, nombre: &str
     Ok(Ok(()))
 }
 
-/// Tipo del archivo, si esta persona puede ver la activación.
-pub fn attachment(c: &Connection, a: &Access, file: &str) -> Result<Option<String>> {
-    Ok(c.query_row(&format!("SELECT x.mime FROM anexos x JOIN activaciones a ON a.id = x.activacion WHERE x.id = ?1 AND (?2 OR {DEL_GRUPO})"), params![file, follows(a)], |r| r.get(0)).optional()?)
+/// Tipo del archivo, si existe. Lo abre cualquiera del grupo.
+pub fn attachment(c: &Connection, file: &str) -> Result<Option<String>> {
+    Ok(c.query_row("SELECT mime FROM anexos WHERE id = ?1", [file], |r| r.get(0)).optional()?)
 }
 
 pub fn detach(c: &mut Connection, a: &Access, file: &str, now: i64) -> Paso<()> {

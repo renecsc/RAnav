@@ -1,4 +1,4 @@
-//! RAnav en su propia ventana, para el computador del puesto de mando (Arch Linux o Windows).
+//! RAnav en su propia ventana, para el computador del Puesto de Comando (Arch Linux o Windows).
 //!
 //! La interfaz la entrega el servidor de este mismo equipo, así que funciona sin internet. Aquí está lo
 //! que un navegador no hace: abrir los archivos `.ranav`, guardar en Descargas y encender el servidor.

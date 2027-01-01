@@ -590,14 +590,14 @@ async function parches({ office, phone, ask, step, BASE }) {
   assert.match(await printed('Imprimir libro'), /Laura Soto[\s\S]*100%/);
   step('gerencia citada, lista y libro impresos');
 
-  // ---- Anexos: en monitoreo son del mando; desde la alerta, de todos
+  // ---- Anexos: los agrega el mando y los ve todo el grupo
   const NAME = 'Simulacro inventado';
   await pc.btn('Movilizaciones').click();
   await pc.btn('Nueva activación').click();
   await pc.field('Nombre del incidente').fill(NAME);
   await pc.field('Lugar del incidente').fill('Quebrada inventada');
   await pc.field('Coordenadas').fill('19H 301754 6011594');
-  await pc.field('Aviso al mando').selectOption({ label: 'No avisar' });
+  await pc.field('Aviso al grupo').selectOption({ label: 'No avisar' });
   await pc.btn('Crear activación').click();
   await pc.getByRole('heading', { name: NAME }).waitFor();
   const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
@@ -607,7 +607,8 @@ async function parches({ office, phone, ask, step, BASE }) {
   await pc.locator('.anexos .error').waitFor();
   const acts = await (await ask(who.olga, '/api/gestion/movilizaciones')).json();
   const aid = acts[0].anexos[0].id;
-  assert.notEqual((await ask(who.raul, `/api/gestion/anexos/${aid}`)).status, 200, 'en monitoreo el grupo no lo abre');
+  assert.equal((await ask(who.raul, `/api/gestion/anexos/${aid}`)).status, 200, 'el grupo lo abre desde el monitoreo');
+  assert.equal((await fetch(`${BASE}/api/gestion/anexos/${aid}`)).status, 401, 'fuera del grupo no');
   await pc.btn('Cambiar fase').click();
   await pc.field('Mensaje').fill('Simulacro: respondan');
   await pc.btn('Pasar a Alerta').click();
@@ -712,7 +713,7 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await raul.locator('.vista-grupo .grabando', { hasText: /[23]\d\d m/ }).waitFor();
   step('mapa y grupo por separado, sin perder lo que estaba abierto ni la grabación');
 
-  // ---- En monitoreo solo la conoce el mando
+  // ---- El monitoreo le suena a todo el grupo, que solo da el enterado
   await pc.btn('Movilizaciones').click();
   await pc.has('Todavía no hay activaciones.');
   await pc.btn('Nueva activación').click();
@@ -726,20 +727,26 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await pc.btn('Crear activación').click();
   await pc.getByRole('heading', { name: NAME }).waitFor();
   assert.equal(await pc.locator('.fases [aria-current=step] b').innerText(), 'Monitoreo');
-  // Al mando le suena desde el monitoreo; a quien la abrió, no.
   await olga.getByRole('alertdialog').getByText(/fase de monitoreo/).waitFor({ timeout: 45_000 });
   await olga.shot('101-aviso-monitoreo');
   await olga.btn('Enterado').click();
-  await pc.getByRole('button', { name: 'Enterados 1' }).waitFor({ timeout: 45_000 });
+  for (const p of [raul, rosa]) {
+    await p.getByRole('alertdialog').getByText(/fase de monitoreo/).waitFor({ timeout: 45_000 });
+    assert.equal(await p.btn('Disponible').count(), 0, 'en monitoreo no se pregunta disponibilidad');
+    await p.btn('Enterado').click();
+  }
+  await pc.getByRole('button', { name: 'Enterados 3' }).waitFor({ timeout: 45_000 });
   assert.deepEqual(await pc.field('Respuesta de Olga Díaz').locator('option').allTextContents(), ['Enterado', 'Sin respuesta'], 'fuera de la alerta no se pregunta disponibilidad');
   await olga.tab('Movilizaciones');
   await olga.row(NAME).waitFor({ timeout: 45_000 });
   await raul.tab('Movilizaciones');
-  await raul.has('No hay ninguna activación en curso.');
-  assert.deepEqual(await (await ask(who.raul, '/api/avisos')).json().then((x) => x.alerts ?? x), [], 'al grupo no le llega el aviso del monitoreo');
-  assert.deepEqual(await (await ask(who.raul, '/api/gestion/movilizaciones')).json(), [], 'el servidor no la entrega al grupo');
+  await raul.row(NAME).click();
+  await raul.has('Diste el enterado');
+  assert.equal(await raul.btn('No disponible').count(), 0);
+  await raul.shot('101-monitoreo-rescatista');
+  await raul.back();
   assert.equal(await raul.btn('Nueva activación').count(), 0);
-  step('una activación en monitoreo solo la ve el mando');
+  step('el monitoreo llega a todo el grupo, que da el enterado');
 
   // ---- Alerta: el aviso suena en todos y se responde ahí mismo
   await raul.tab('Mapa');

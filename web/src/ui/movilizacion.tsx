@@ -126,7 +126,7 @@ export function Anexos({ a, suelto }: { a: Activacion; suelto?: boolean }) {
       {edit && !suelto && <Delete what={x.nombre} solo onDelete={() => void run(() => quitarAnexo(x.id))} />}
     </li>)}</ul>}
     {edit && <label class="boton">{busy ? 'Un momento…' : <><Icon n="mas" />Anexar documento</>}<input type="file" accept="application/pdf,image/*" disabled={busy} onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void run(() => anexar(a, f)); }} /></label>}
-    {edit && <p class="nota">PDF o foto, hasta 15 MB. {a.fases.some((x) => !['monitoreo', 'cerrada'].includes(x.fase)) ? 'Lo ve todo el grupo.' : 'El grupo lo verá cuando pases a Alerta.'}</p>}
+    {edit && <p class="nota">PDF o foto, hasta 15 MB. Lo ve todo el grupo.</p>}
     {err && <p class="error" role="alert">{err}</p>}
   </section>;
 }
@@ -151,7 +151,6 @@ export function CambiarFase({ a, listo }: { a: Activacion; listo: () => void }) 
     setErr(`${last?.por ?? 'Otra persona'} la pasó a ${laFase(a.fase).nombre}. Revisa la fase antes de confirmar.`);
   }, [a.fase]);
   const f = laFase(fase);
-  const known = a.fases.some((x) => !['monitoreo', 'cerrada'].includes(x.fase)) || !['monitoreo', 'cerrada'].includes(fase);
   const go = async () => {
     setBusy(true); setErr('');
     try {
@@ -160,7 +159,7 @@ export function CambiarFase({ a, listo }: { a: Activacion; listo: () => void }) 
         await refrescar().catch(() => {});
         if (!activacion(a.id)?.fases.some((x) => x.id === id)) throw e;
       });
-      toast(level ? `${f.nombre}: avisado ${known ? 'a todo el grupo' : 'al mando'}` : `${f.nombre}: confirmada sin avisar`);
+      toast(level ? `${f.nombre}: avisado a todo el grupo` : `${f.nombre}: confirmada sin avisar`);
       listo();
     } catch (e) { setErr((was) => was || sinSenal(e)); } finally { setBusy(false); }
   };
@@ -169,7 +168,7 @@ export function CambiarFase({ a, listo }: { a: Activacion; listo: () => void }) 
     <p class="nota">{f.que}{fase === 'movilizacion' && !a.operacion ? ' Se creará la operación en el mapa.' : ''}</p>
     <label class="campo"><span>Mensaje</span><textarea rows={3} maxLength={300} value={msg} placeholder="Hora y lugar de presentación, equipo que llevar" onInput={(e) => setMsg(e.currentTarget.value)} /></label>
     {alerts && <Select label="Aviso" value={level} options={[...LEVELS, ['', 'No avisar']]} onChange={(v) => setLevel(v as Level | '')} />}
-    <p class="nota">{!level ? 'No sonará en ningún teléfono.' : known ? 'Llegará a todo el grupo.' : 'Llegará solo al mando: el grupo todavía no conoce esta activación.'}</p>
+    <p class="nota">{level ? 'Llegará a todo el grupo.' : 'No sonará en ningún teléfono.'}</p>
     <Anexos a={a} suelto />
     {err && <p class="error" role="alert">{err}</p>}
     <button class="principal" disabled={busy}>{busy ? 'Enviando…' : fase === 'cerrada' ? 'Cerrar activación' : `Pasar a ${f.nombre}`}</button>
@@ -189,8 +188,8 @@ export function ActivacionForm({ id, centro, listo }: { id?: string; centro?: ()
     <In label="Coordenadas" max={100} hint="UTM, MGRS o grados. Puedes agregarlas después" value={v.coordenadas} onInput={(coordenadas) => setV({ ...v, coordenadas })} />
     {centro && <button type="button" onClick={() => setV({ ...v, coordenadas: centro() })}>Usar el centro del mapa</button>}
     <Area label="Antecedentes" value={v.detalle} onInput={(detalle) => setV({ ...v, detalle })} />
-    {alerts && <Select label="Aviso al mando" value={level} options={[...LEVELS, ['', 'No avisar']]} onChange={(x) => setLevel(x as Level | '')} />}
-    {!id && <p class="nota">Parte en Monitoreo.{alerts && level ? ' Les sonará al líder, planificación y operaciones, menos a ti.' : ''} El grupo la conoce cuando pases a Alerta.</p>}
+    {alerts && <Select label="Aviso al grupo" value={level} options={[...LEVELS, ['', 'No avisar']]} onChange={(x) => setLevel(x as Level | '')} />}
+    {!id && <p class="nota">Parte en Monitoreo. {alerts && level ? 'Le llega a todo el grupo, que solo da el enterado.' : 'No sonará en ningún teléfono, pero el grupo la verá en Movilizaciones.'}</p>}
     {err && <p class="error" role="alert">{err}</p>}
     <button class="principal" disabled={busy || !v.nombre.trim()}>{busy ? 'Guardando…' : id ? 'Guardar cambios' : 'Crear activación'}</button>
   </form>;

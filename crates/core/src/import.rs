@@ -358,7 +358,12 @@ fn csv(s: &str, filename: &str, now: i64) -> Result<Vec<Payload>> {
             }
             parts.last_mut().expect("recién creado").push(p);
         } else {
-            let id = crate::export::CATEGORIES.iter().find(|x| x.1 == get(cat)).map_or("otro", |x| x.0);
+            // Hasta la 0.11 el PC se exportaba como «Puesto de mando».
+            let name = match get(cat) {
+                old if old == "Puesto de mando" => "Puesto de Comando (PC)".into(),
+                other => other,
+            };
+            let id = crate::export::CATEGORIES.iter().find(|x| x.1 == name).map_or("otro", |x| x.0);
             out.push(Payload::Waypoint { name: title, created_at: p.t.unwrap_or(now), pos: Pos { t: None, ..p }, category: id.into(), notes: get(notes) });
         }
     }
