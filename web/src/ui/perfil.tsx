@@ -52,7 +52,7 @@ export function Profile() {
           <Row icon="listo" title="Mi asistencia" sub={c!.pct === null ? 'Sin listas cerradas' : `${c!.pct}% · ${c!.presentes} de ${c!.total}`} warn={c!.seguidas >= 3} onClick={go({ t: 'attendance' })} />
           <Row icon="editar" title="Ficha personal" sub={mio.value.ficha?.datos ? 'Contacto, emergencia y tallas' : 'Falta completarla'} warn={mio.value.rev >= 0 && !mio.value.ficha?.datos} onClick={go({ t: 'sheet' })} />
           <Row icon="salud" title="Ficha médica" sub={mio.value.faltaLlave ? 'No disponible en el servidor' : med ? `${nombreDe(APTITUD, med.aptitud)}${v ? ` · ${v.texto}` : ''}` : 'Sin registrar'} warn={!!v?.mal} onClick={go({ t: 'health' })} />
-          <Row icon="archivo" title="Cursos y documentos" sub={docs ? `${docs} vencido${docs === 1 ? '' : 's'} o por vencer` : `${mio.value.docs.length} guardado${mio.value.docs.length === 1 ? '' : 's'}`} warn={docs > 0} onClick={go({ t: 'docs' })} />
+          <Row icon="documento" title="Cursos y documentos" sub={docs ? `${docs} vencido${docs === 1 ? '' : 's'} o por vencer` : `${mio.value.docs.length} guardado${mio.value.docs.length === 1 ? '' : 's'}`} warn={docs > 0} onClick={go({ t: 'docs' })} />
         </>}
         <Row icon="calendario" title={lists ? 'Citaciones y listas' : 'Citaciones'} sub={can('asistencia').write !== 'nada' ? 'Citar y pasar lista' : 'Actividades del grupo'} onClick={go({ t: 'rolls' })} />
         {can('personal').read !== 'nada' && <Row icon="equipo" title={can('personal').read === 'todo' ? 'Contactos del grupo' : 'Contactos de mi cordada'} sub="Teléfonos y a quién avisar" onClick={go({ t: 'contacts' })} />}

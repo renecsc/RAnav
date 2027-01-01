@@ -20,7 +20,9 @@ h2 { font-size: 18px; }
 .quien .enlace { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; }
 .oficina > main { min-width: 0; padding: 28px 32px 48px; }
 .oficina section { display: grid; gap: 20px; align-content: start; grid-template-columns: minmax(0, 1fr); }
-.angosto { max-width: 760px; }
+.angosto { max-width: 820px; }
+.oficina .botones > *, .contenido > :is(button, .boton):not(.peligro) { flex: none; justify-self: start; }
+.junto { white-space: nowrap; }
 section > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .volver { justify-self: start; padding: 0 10px 0 4px; border: 0; background: none; color: var(--agua); margin-bottom: -12px; }
 .contenido, .bloque { display: grid; gap: 16px; align-content: start; grid-template-columns: minmax(0, 1fr); }
@@ -57,7 +59,7 @@ tr:hover .enlace-fila { text-decoration: underline; }
 .permisos tr { cursor: default; }
 .permisos tbody tr:hover { background: none; }
 .permisos th small { display: block; font-weight: 400; }
-.permisos td { width: 150px; }
+.permisos td { width: 168px; }
 .lista-asistencia > li { grid-template-columns: minmax(0, 1fr) 320px; align-items: center; padding: 8px 0; }
 .lista-asistencia > li > input { grid-column: 2; }
 .lista-asistencia > li > .marca { justify-self: end; }
@@ -68,7 +70,7 @@ tr:hover .enlace-fila { text-decoration: underline; }
 .ingreso > div { display: grid; gap: 18px; width: min(100%, 420px); padding: 32px; border-radius: 18px; background: var(--panel); }
 .ingreso form { display: grid; gap: 14px; }
 .ingreso .principal { width: 100%; }
-.tostadas { position: fixed; top: 16px; left: auto; right: 16px; justify-items: end; }
+.tostadas { position: fixed; top: auto; bottom: 16px; left: auto; right: 16px; justify-items: end; }
 .tostadas div { padding: 8px 8px 8px 16px; pointer-events: auto; }
 
 @media (max-width: 860px) {

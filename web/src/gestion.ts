@@ -148,6 +148,8 @@ const filas = computed(() => {
 });
 export const fila = (acto: string, persona: string) => filas.value.get(clave(acto, persona));
 
+/** Motivo de una ausencia: el que anotó quien pasó lista o, si no puso ninguno, el que la persona avisó. */
+export const motivoDe = (f: Fila | undefined) => f?.motivo || (f?.estado === 'justificado' ? f.excusa : '') || '';
 /** A quién cita: el mando no tiene cordada. */
 export const cita = (a: Acto, cordada: string | null) => a.cordada === '*' || a.cordada === (cordada ?? '');
 export const puedeListar = (a: Pick<Acto, 'cordada'>) => { const w = can('asistencia').write; return w === 'todo' || (w === 'cordada' && a.cordada === session.value?.cordada); };

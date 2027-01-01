@@ -1,7 +1,7 @@
 /** Ventana de gestión: personal, cargos y asistencia, para quienes los llevan desde un computador. */
 import { computed, signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { can, cordadaName, cordadas, inCordada, invitationText, ROLES, roster, session, type Permiso, type Person, type Role, type Scope } from '../equipo';
+import { can, cordadaName, cordadas, inCordada, invitationText, ROLES, roster, session, type Cordada, type Permiso, type Person, type Role, type Scope } from '../equipo';
 import { escritorio, localKey } from '../escritorio';
 import { save } from '../files';
 import {
@@ -10,11 +10,11 @@ import {
 } from '../gestion';
 import { Icon } from '../icons';
 import { dismiss, settings, toast, toasts } from '../state';
-import { enter, link, logout, pendingMarks, renewKey, req, savePerson, send, serverOrigin } from '../sync';
+import { enter, link, logout, pendingMarks, renewKey, req, saveCordada, savePerson, send, serverOrigin } from '../sync';
 import { Choice, copy, Field, Select, Toggle } from './forms';
 import { ActoForm, AsistenciaDe, DatosActo, Documentos, ESTADO, FichaMedica, FichaPersonal, In, Lista, sinSenal, Tree } from './gestion';
 
-type Vista = { v: 'personal'; id?: string; tab?: string } | { v: 'nueva' } | { v: 'cargos'; id?: string } | { v: 'asistencia'; tab?: 'libro' } | { v: 'acto'; id: string } | { v: 'citar'; id?: string };
+type Vista = { v: 'personal'; id?: string; tab?: string } | { v: 'nueva' } | { v: 'cordadas' } | { v: 'cargos'; id?: string } | { v: 'asistencia'; tab?: 'libro' } | { v: 'acto'; id: string } | { v: 'citar'; id?: string };
 const vista = signal<Vista>({ v: 'personal' });
 const ir = (v: Vista) => () => { vista.value = v; };
 
@@ -32,6 +32,8 @@ const verLibro = computed(() => can('asistencia').read !== 'nada');
 // ---------- Ingreso ----------
 
 function Ingreso() {
+  // Quien entre después parte del inicio, no de la ficha que dejó abierta otra persona.
+  useEffect(() => { vista.value = { v: 'personal' }; resumen.value = []; }, []);
   const [name, setName] = useState(settings.value.name);
   const [key, setKey] = useState('');
   const [err, setErr] = useState('');
@@ -64,7 +66,7 @@ export function Oficina() {
   useEffect(() => { void cargarResumen().catch(() => {}); }, [mio.value.rev, m?.id, JSON.stringify(m?.permisos)]);
   if (!m) return <><Ingreso /><Tostadas /></>;
   const v = vista.value;
-  const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva'] : ['cargos']).includes(v.v) ? 'page' : undefined;
+  const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva', 'cordadas'] : ['cargos']).includes(v.v) ? 'page' : undefined;
   const mine = v.v === 'personal' && v.id === m.id;
   const estado = { local: 'Sin conexión', sin_senal: 'Sin conexión con el servidor', sincronizando: 'Actualizando…', al_dia: 'Al día', error: 'Con errores' }[link.value];
   return <div class="oficina">
@@ -96,6 +98,7 @@ function Contenido() {
       return p ? <Detalle key={p.id} p={p} tab={v.tab} /> : verPersonal.value ? <Personas /> : <Actividades />;
     }
     case 'nueva': return <Acceso />;
+    case 'cordadas': return <Cordadas />;
     case 'cargos': return <Cargos id={v.id} />;
     case 'asistencia': return v.tab === 'libro' && verLibro.value ? <LibroAsistencia /> : <Actividades />;
     case 'acto': return <Actividad key={v.id} id={v.id} />;
@@ -122,12 +125,13 @@ function Personas() {
   return <section>
     <header><h1>Personal <span class="cuenta">{all.filter((p) => p.active).length}</span></h1>
       {can('personal').write === 'todo' && <button type="button" class="acento" onClick={ir({ v: 'nueva' })}><Icon n="mas" />Agregar persona</button>}</header>
+    {can('cargos').write === 'todo' && <PestanasPersonal en="personal" />}
     <div class="filtros">
       <Field label="Buscar"><input type="search" value={q} placeholder="Nombre, código o cargo" onInput={(e) => setQ(e.currentTarget.value)} /></Field>
       <Select label="Cordada" value={c} options={[['todas', 'Todas'], ['', 'Mando'], ...cordadas.value.map((x) => [x.id, `${x.code} · ${x.name}`] as const)]} onChange={setC} />
       {out > 0 && <Toggle label={`Sin acceso (${out})`} value={off} onChange={setOff} />}
     </div>
-    {!all.length ? <p class="nota">Todavía no hay personas. Crea las cordadas en RAnav, en Más, Equipo, y después agrega a cada integrante aquí.</p> : !l.length && <p class="nota">Nadie coincide con esa búsqueda.</p>}
+    {!all.length ? <p class="nota">Todavía no hay personas. Crea primero las cordadas y después agrega a cada integrante.</p> : !l.length && <p class="nota">Nadie coincide con esa búsqueda.</p>}
     {l.length > 0 && <div class="tabla"><table>
       <thead><tr><th>Código</th><th>Nombre</th><th>Cargo</th><th>Cordada</th>{contact && <th>Teléfono</th>}{list && <th class="n">Asistencia</th>}{health && <th>Ficha médica</th>}{contact && <th>Documentos</th>}</tr></thead>
       <tbody>{l.map((p) => {
@@ -136,14 +140,38 @@ function Personas() {
         const med = r?.salud && vence(r.salud.vence);
         const docs = (r?.vencimientos ?? []).filter((x) => vence(x[1])?.mal);
         return <tr key={p.id} onClick={ir({ v: 'personal', id: p.id })}>
-          <td class="mono">{p.code}</td><td><button type="button" class="enlace-fila">{p.name}</button></td><td>{cargoDe(p)}</td><td>{p.cordada ? cordadaName(p.cordada) : 'Mando'}</td>
-          {contact && <td>{r?.personal?.telefono || <small>Sin registrar</small>}</td>}
+          <td class="mono">{p.code}</td><td class="junto"><button type="button" class="enlace-fila">{p.name}</button></td><td>{cargoDe(p)}</td><td>{p.cordada ? cordadaName(p.cordada) : 'Mando'}</td>
+          {contact && <td class="junto">{r?.personal?.telefono || <small>Sin registrar</small>}</td>}
           {list && <td class={`n${a.pct !== null && a.pct < MINIMO ? ' mal' : ''}`}>{a.pct === null ? '—' : `${a.pct}%`}</td>}
           {health && <td class={med?.mal || r?.salud?.aptitud === 'no_apto' ? 'mal' : ''}>{r?.salud === undefined ? '—' : r.salud === null ? 'Vacía' : `${nombreDe(APTITUD, r.salud.aptitud)}${med ? `. ${med.texto}` : ''}`}</td>}
-          {contact && <td class={docs.length ? 'mal' : ''}>{docs.length ? docs.map((d) => `${d[0]}: ${vence(d[1])!.texto.toLowerCase()}`).join('; ') : 'Al día'}</td>}
+          {contact && <td class={docs.length ? 'mal' : ''}>{docs.length ? docs.map((d) => `${d[0]}: ${vence(d[1])!.texto.toLowerCase()}`).join('; ') : r?.vencimientos?.length ? 'Al día' : '—'}</td>}
         </tr>;
       })}</tbody>
     </table></div>}
+  </section>;
+}
+
+const PestanasPersonal = ({ en }: { en: 'personal' | 'cordadas' }) => <div class="pestanas" role="tablist">{([['personal', 'Personas'], ['cordadas', 'Cordadas']] as const).map(([v, l]) => <button type="button" role="tab" key={v} aria-selected={en === v} onClick={ir({ v })}>{l}</button>)}</div>;
+
+function Cordadas() {
+  const all = roster.value?.cordadas ?? [];
+  const [e, setE] = useState<Partial<Cordada> | null>(null);
+  const [err, setErr] = useState('');
+  const people = (id: string) => (roster.value?.people ?? []).filter((p) => p.active && p.cordada === id);
+  return <section>
+    <header><h1>Personal</h1><button type="button" class="acento" onClick={() => setE({ name: '', code: '', active: true })}><Icon n="mas" />Agregar cordada</button></header>
+    <PestanasPersonal en="cordadas" />
+    {e && <form class="tarjeta angosto" onSubmit={async (ev) => {
+      ev.preventDefault(); setErr('');
+      try { const c = await saveCordada({ ...e, id: e.id ?? '' }); toast(`Guardada: ${c.code} ${c.name}`); setE(null); } catch (x) { setErr(sinSenal(x)); }
+    }}>
+      <div class="dos"><In label="Nombre de la cordada" max={60} hint="Vacío: Cordada y su número" value={e.name ?? ''} onInput={(name) => setE({ ...e, name })} /><In label="Código" max={12} hint="Vacío: C1, C2, C3…" value={e.code ?? ''} onInput={(code) => setE({ ...e, code })} /></div>
+      {e.id && <Toggle label="En servicio" hint="Lo que registró se conserva" value={!!e.active} onChange={(active) => setE({ ...e, active })} />}
+      {err && <p class="error" role="alert">{err}</p>}
+      <div class="botones"><button class="acento">Guardar cordada</button><button type="button" onClick={() => setE(null)}>Cancelar</button></div>
+    </form>}
+    {!all.length ? <p class="nota">Todavía no hay cordadas.</p> : <div class="tabla"><table><thead><tr><th>Código</th><th>Nombre</th><th>Integrantes</th><th>Estado</th></tr></thead>
+      <tbody>{all.map((c) => <tr key={c.id} onClick={() => setE(c)}><td class="mono">{c.code}</td><td><button type="button" class="enlace-fila">{c.name}</button></td><td>{people(c.id).map((p) => p.name).join(', ') || 'Nadie'}</td><td>{c.active ? 'En servicio' : 'Fuera de servicio'}</td></tr>)}</tbody></table></div>}
   </section>;
 }
 
@@ -155,7 +183,7 @@ function Detalle({ p, tab }: { p: Person; tab?: string }) {
     ['documentos', 'Cursos y documentos', own || can('personal').read !== 'nada'],
     ['asistencia', 'Asistencia', own || verLibro.value],
     ['acceso', 'Acceso y cargos', can('cargos').write === 'todo' || can('personal').write === 'todo'],
-    ['historial', 'Historial de cambios', own || can('cargos').read === 'todo'],
+    ['historial', 'Historial', own || can('cargos').read === 'todo'],
   ] as [string, string, boolean][]).filter((t) => t[2]);
   const t = tabs.find((x) => x[0] === tab)?.[0] ?? tabs[0]?.[0];
   return <section class="angosto">
@@ -205,7 +233,7 @@ function DatosAcceso({ p: old }: { p?: Person }) {
       {needs && <Select label="Cordada" value={p.cordada ?? ''} options={[['', 'Elegir…'], ...cordadas.value.map((c) => [c.id, `${c.code} · ${c.name}`] as const)]} onChange={(c) => set({ cordada: c || null })} />}
       <In label="Código" max={16} hint={old ? undefined : 'Vacío: se asigna según el cargo'} value={p.code ?? ''} onInput={(code) => set({ code })} />
     </div>
-    {needs && !cordadas.value.length && <p class="nota">Primero crea una cordada en RAnav: Más, Equipo, Agregar cordada.</p>}
+    {needs && !cordadas.value.length && <button type="button" class="volver" onClick={ir({ v: 'cordadas' })}>Primero crea una cordada</button>}
     {boss && old && <Toggle label="Con acceso" hint="Al quitarlo deja de sincronizar y de recibir citaciones. Su historial se conserva" value={!!p.active} onChange={(active) => set({ active })} />}
     {boss && <Toggle label="Administra el sistema" hint="Crea personas, da claves y cambia permisos, sin importar su cargo. No da acceso a fichas médicas" value={!!p.admin} onChange={(admin) => set({ admin })} />}
     {err && <p class="error" role="alert">{err}</p>}

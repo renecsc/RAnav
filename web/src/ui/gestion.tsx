@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { can, cordadas, ownerName, session, type Person } from '../equipo';
 import { download } from '../files';
 import {
-  actos, APTITUD, cita, citados, cuando, cuenta, DOCUMENTOS, fecha, fila, guardarActo, marcable, marcar, MARCAS, mio, nombreDe, puedeListar, refrescar, TIPOS, urlDe, vence,
+  actos, APTITUD, cita, citados, cuando, cuenta, DOCUMENTOS, fecha, fila, guardarActo, marcable, marcar, MARCAS, mio, motivoDe, nombreDe, puedeListar, refrescar, TIPOS, urlDe, vence,
   type Acto, type Cargo, type Documento, type Ficha, type Marca, type Medica, type Personal, type Tipo,
 } from '../gestion';
 import { msg, toast } from '../state';
@@ -258,7 +258,7 @@ function Persona({ a, p, edit }: { a: Acto; p: Person; edit: boolean }) {
       {edit ? <div class="marcas" role="group" aria-label={`Asistencia de ${p.name}`}>{MARCAS.map(([m, l]) => (
         <button type="button" key={m} class={m} aria-pressed={f?.estado === m} onClick={() => marcar(a, [p.id], f?.estado === m && a.estado !== 'cerrado' ? null : m)}>{l}</button>
       ))}</div> : <b class={`marca ${f?.estado ?? ''}`}>{nombreDe(MARCAS, f?.estado) || 'Sin marcar'}</b>}
-      {edit && f?.estado === 'justificado' ? <input aria-label={`Motivo de ${p.name}`} placeholder="Motivo" maxLength={300} value={f.motivo} onChange={(e) => marcar(a, [p.id], 'justificado', e.currentTarget.value)} /> : f?.motivo && <small>Motivo: {f.motivo}</small>}
+      {edit && f?.estado === 'justificado' ? <input aria-label={`Motivo de ${p.name}`} placeholder="Motivo" maxLength={300} value={motivoDe(f)} onChange={(e) => marcar(a, [p.id], 'justificado', e.currentTarget.value)} /> : motivoDe(f) && <small>Motivo: {motivoDe(f)}</small>}
     </li>
   );
 }
@@ -274,7 +274,7 @@ export function Lista({ a }: { a: Acto }) {
   const n = (m: Marca) => people.filter((p) => fila(a.id, p.id)?.estado === m).length;
   const close = puedeListar(a);
   return <>
-    <p class="totales" aria-live="polite"><b>{n('presente')}</b> presentes · <b>{n('justificado')}</b> justificados · <b>{n('ausente')}</b> ausentes{left.length ? <> · <b>{left.length}</b> sin marcar</> : ''}</p>
+    <p class="totales" aria-live="polite">{MARCAS.map(([m, l], i) => <span key={m}>{i ? ' · ' : ''}<b>{n(m)}</b> {l.toLowerCase()}{n(m) === 1 ? '' : 's'}</span>)}{left.length ? <> · <b>{left.length}</b> sin marcar</> : ''}</p>
     {a.estado === 'anulado' && <p class="error">Esta actividad se anuló.</p>}
     {left.length > 1 && a.estado === 'citado' && <button type="button" onClick={() => marcar(a, left.map((p) => p.id), 'presente')}>Marcar a los {left.length} restantes como presentes</button>}
     <ul class="lista-asistencia">{people.map((p) => <Persona key={p.id} a={a} p={p} edit={can_(p)} />)}</ul>
@@ -304,7 +304,7 @@ export function AsistenciaDe({ persona }: { persona: string }) {
     {c.seguidas >= 3 && <p class="error">{c.seguidas} ausencias seguidas sin justificar.</p>}
     {!l.length && <p class="nota">Todavía no hay listas cerradas.</p>}
     <ul class="historial">{l.map((a) => { const f = fila(a.id, persona)!; return (
-      <li key={a.id}><p><b>{a.titulo}</b><small>{nombreDe(TIPOS, a.tipo)} · {cuando(a.inicio)}{a.obliga ? '' : ' · abono'}</small>{f.motivo && <small>Motivo: {f.motivo}</small>}</p><b class={`marca ${f.estado}`}>{nombreDe(MARCAS, f.estado)}</b></li>
+      <li key={a.id}><p><b>{a.titulo}</b><small>{nombreDe(TIPOS, a.tipo)} · {cuando(a.inicio)}{a.obliga ? '' : ' · abono'}</small>{motivoDe(f) && <small>Motivo: {motivoDe(f)}</small>}</p><b class={`marca ${f.estado}`}>{nombreDe(MARCAS, f.estado)}</b></li>
     ); })}</ul>
   </>;
 }
