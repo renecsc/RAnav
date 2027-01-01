@@ -1,7 +1,7 @@
 # RAnav para el computador del puesto de mando: servidor y ventana. Desde esta carpeta: makepkg -si
 pkgbase=ranav
 pkgname=(ranav-servidor ranav-escritorio)
-pkgver=0.10.0
+pkgver=0.10.1
 pkgrel=1
 arch=(x86_64 aarch64)
 url="https://github.com/renecsc/RAnav"

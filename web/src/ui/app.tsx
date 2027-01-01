@@ -147,7 +147,7 @@ function TopBar() {
   return (
     <div class="superior">
       <header class="barra" ref={card}>
-        <div class={`lecturas${escritorio ? ' fija' : ''}`}>{!escritorio && <RecordButton />}{target.value ? <NavReadout /> : <PositionReadout />}</div>
+        <div class="lecturas">{!escritorio && <RecordButton />}{target.value ? <NavReadout /> : <PositionReadout />}</div>
         {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
         <div class="operacion-actual">
           <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>

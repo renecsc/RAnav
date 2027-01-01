@@ -226,6 +226,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Sonido de los avisos:** quedaba encendido desde el primer toque, aunque no sonara nada, y gastaba batería. Ahora se apaga solo, y la prueba lo exige.
 - **Permisos por rol:** cambiar uno movía el otro sin decirlo.
 - **Tarjeta de coordenadas en el computador:** la hoja de abajo tapaba el nombre de la operación.
+- **La misma tarjeta en la ventana de Arch y Windows (0.10.1):** seguía cortando el nombre. La ventana le ponía la clase `fija`, que otra regla usa con fondo blanco y márgenes. La prueba solo miraba la versión web y el centro de cada texto; ahora revisa también la ventana real, arriba, al medio y abajo. Además, los mensajes ya no tapan la tarjeta.
 
 ## Valores de prueba que cambiaron, y por qué
 

@@ -328,7 +328,7 @@ progress { width: 100%; height: 14px; accent-color: var(--acento); }
   .consulta { bottom: calc(var(--barra-inf) + 24px); }
   .dibujar { bottom: 0; }
   .app .maplibregl-ctrl-bottom-right { bottom: 0; }
-  .tostadas { top: 12px; }
+  .tostadas { top: 84px; left: 432px; } /* al lado de la tarjeta y bajo la novedad: sin tapar ninguna */
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
