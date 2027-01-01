@@ -1558,12 +1558,13 @@ const scenarios = {
     assert.match(full, /== SERVIDOR ==\n[^]*INFO sincronización: \d+ recibidos/);
     exposes(full, [KEY, 'Reservada', 'secreto', '36.02', 'Iris']);
     await q.getByRole('button', { name: 'Borrar registro' }).click();
+    const cleared = await q.evaluate(() => Date.now());
     await q.locator('.confirmar').getByRole('button', { name: 'Borrar registro' }).click();
     await q.getByText('Registro borrado por el usuario').waitFor();
-    // Nada anterior sobrevive. Lo que el equipo registre justo después sí puede sumar una línea.
-    const left = await q.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result.map((e) => `${e.area} ${e.text}`)); }; }; }));
-    assert.equal(left[0], 'app Registro borrado por el usuario', left.join(' | '));
-    assert.ok(left.slice(1).every((l) => /^avisos (El equipo registró|Llegó:)/.test(l)), left.join(' | '));
+    // Nada anterior sobrevive, leído en la base del teléfono. Lo que la app anote después sí queda.
+    const left = await q.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result); }; }; }));
+    assert.ok(left.some((e) => e.text === 'Registro borrado por el usuario'));
+    assert.deepEqual(left.filter((e) => e.t < cleared), []);
   },
 
   async actualizacion(log) {

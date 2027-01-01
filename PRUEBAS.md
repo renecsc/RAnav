@@ -1,6 +1,6 @@
 # Resultados de las pruebas
 
-Última revisión: 1 de enero de 2027, versión 0.10.1 (Android 0.10.0). Las corridas automáticas usan teléfonos **emulados**; lo comprobado a mano en equipos reales está en la sección siguiente.
+Última revisión: 1 de enero de 2027, versión 0.11.0. Las corridas automáticas usan teléfonos **emulados**; lo comprobado a mano en equipos reales está en la sección siguiente.
 
 ## Comprobado en equipos reales
 
@@ -17,7 +17,7 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 | Conjunto | Resultado |
 |---|---|
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
-| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos y archivos firmados | 15 de 15 |
+| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material y movilizaciones | 51 de 51 |
 | Jornada completa en teléfonos emulados | 16 de 16 escenarios (el del giro, repetido aparte) |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
@@ -101,7 +101,7 @@ En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o
 
 ## Gestión del grupo
 
-En la rama de trabajo, sin publicar. Las personas y los datos médicos de las pruebas son inventados.
+Las personas y los datos médicos de las pruebas son inventados.
 
 - **Servidor** (`cargo test -p ranav-server --test gestion`): la ficha médica nace vacía y solo la registran el mando o salud; queda cifrada, y una copia puesta a nombre de otra persona no se abre; los permisos de varios cargos se suman; nadie puede darse más de los que tiene; las alertas salen solo de las tres jefaturas; una lista marcada sin señal vale aunque llegue tarde o repetida; una base de la versión publicada recibe los cargos sin perder nada.
 - **Material** (`--test material`): la planilla se importa sin duplicar, una anotación repetida cuenta una vez, un incidente saca el artículo de servicio, y solo el mando recibe inventario, bitácoras y hojas.
@@ -111,6 +111,8 @@ En la rama de trabajo, sin publicar. Las personas y los datos médicos de las pr
   - `material`: importación, usos e incidentes anotados sin señal, revisión por unidad, visto bueno y hoja de cargo confirmada.
   - `movilizacion`: las dos vistas del teléfono conservan lo que estaba a medias y la grabación sigue; el botón Atrás; una activación de monitoreo a cierre; respuestas desde el aviso, sin señal y por teléfono; nómina, y la operación abierta en el mapa.
 - **Ventanas de Linux y Windows** (`node e2e/escritorio.mjs`, `node e2e/windows.mjs`): la gestión se abre aparte, a la vez que el mapa, y guarda el libro en Descargas.
+- **Android** (`node e2e/android-grupo.mjs`): con el servidor real, la alerta de una activación llega con la pantalla apagada y se responde desde el aviso; una respuesta dada sin conexión sobrevive a que Android cierre la app y se envía sola; el botón Atrás del teléfono vuelve del grupo al mapa; y la grabación avanza mientras se mira el grupo.
+- **Versiones mezcladas:** la app 0.11.0 con el servidor 0.10.1 sigue sincronizando y recibiendo avisos, y sus pantallas del grupo dicen que falta actualizar el servidor; al actualizarlo aparecen sin volver a ingresar. La web 0.10.1 con el servidor 0.11.0 pasó sus escenarios de equipo, avisos, sin red, mando y puesto.
 - **Arch** (`arch/probar.sh`): se borra la carpeta de datos, y desde los respaldos vuelven la base, una ficha médica y un documento.
 
 ## Avisos del puesto y novedades del equipo
@@ -284,6 +286,9 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Permisos por rol:** una prueba del servidor exigía rechazar que un rol escribiera más de lo que lee. Esa regla se quitó a pedido del grupo; ahora se prueban las 9 combinaciones y qué ve cada una.
 
 - **Compartir un `.ranav` en Android 14:** la prueba fallaba igual con la 0.9.0 (3 de 8) que con la 0.10.0 (1 de 8). El menú sí se abría: el guion leía una copia antigua del informe de ventanas de Android, y tocaba el archivo antes de que la pantalla recibiera toques. También leía los conteos antes de que se dibujaran. Ahora espera cada cosa; lo que exige no cambió.
+- **Registros, sin posiciones ni nombres:** la prueba buscaba «36.02» también en la hora de cada línea, y una vez falló, al parecer, por una como «20:10:36.021». Ahora revisa todo menos la hora.
+- **Borrar el registro:** exigía una sola línea después de borrar, y falló dos veces con dos. En una se vio la segunda: la app había anotado en ese instante que el teléfono no tiene brújula. Ahora lee la base del teléfono y exige que no quede nada anterior al borrado.
+- **Grupo en Android, antes de que pasara por primera vez:** para cortar la conexión se quitaba el túnel de `adb`, pero las conexiones abiertas seguían vivas y la respuesta llegaba. Ahora se apaga el servidor.
 - **Alerta insistente:** Android 14 informa las opciones de una notificación como número y Android 16 por su nombre; la prueba ahora lee ambos.
 
 ## Lo que no se ha probado
