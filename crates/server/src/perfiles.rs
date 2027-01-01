@@ -28,7 +28,7 @@ CREATE INDEX IF NOT EXISTS gestion_log_persona ON gestion_log(persona);
 /// Un rechazo que la persona puede entender: código HTTP y motivo.
 pub type Paso<T> = Result<std::result::Result<T, (u16, &'static str)>>;
 pub const SIN_PERMISO: (u16, &str) = (403, "Tu cargo no permite hacer esto");
-const NO_EXISTE: (u16, &str) = (404, "Esa persona ya no existe");
+pub const NO_EXISTE: (u16, &str) = (404, "Esa persona ya no existe");
 const SIN_LLAVE: (u16, &str) = (503, "Falta la llave de las fichas médicas en el servidor (salud.clave). Recupérala de la carpeta de respaldos");
 
 /// Deja constancia. `persona` vacía si no se trata de alguien en particular.
@@ -107,7 +107,7 @@ pub fn reaches(a: &Access, s: Scope, cordada: Option<&str>) -> bool {
 }
 
 /// `None` si la persona no existe; si no, su cordada.
-fn cordada_of(c: &Connection, person: &str) -> Result<Option<Option<String>>> {
+pub fn cordada_of(c: &Connection, person: &str) -> Result<Option<Option<String>>> {
     Ok(c.query_row("SELECT cordada FROM people WHERE id = ?1", [person], |r| r.get(0)).optional()?)
 }
 
@@ -117,14 +117,33 @@ fn cordada_of(c: &Connection, person: &str) -> Result<Option<Option<String>>> {
 #[serde(default, deny_unknown_fields)]
 pub struct Personal {
     pub rut: String,
+    pub nacionalidad: String,
     pub nacimiento: String,
+    pub lugar_nacimiento: String,
     pub telefono: String,
     pub correo: String,
     pub direccion: String,
+    pub comuna: String,
     pub emergencia_nombre: String,
     pub emergencia_parentesco: String,
     pub emergencia_telefono: String,
+    pub emergencia_correo: String,
+    pub emergencia_direccion: String,
+    pub emergencia_comuna: String,
+    /// Cuerpo de Bomberos.
+    pub cuerpo: String,
     pub compania: String,
+    /// Cargos que ha ocupado en su cuerpo, con sus períodos.
+    pub cargos_cuerpo: String,
+    /// Profesión, oficio o carrera.
+    pub ocupacion: String,
+    /// Empresa o establecimiento.
+    pub empresa: String,
+    pub empresa_representante: String,
+    pub empresa_telefono: String,
+    pub empresa_correo: String,
+    pub empresa_direccion: String,
+    pub empresa_comuna: String,
     /// Ingreso al grupo.
     pub ingreso: String,
     pub talla_ropa: String,
@@ -141,7 +160,7 @@ pub struct Ficha<T> {
 }
 
 /// `AAAA-MM-DD` o vacía.
-fn date(s: &str) -> bool {
+pub fn date(s: &str) -> bool {
     if s.is_empty() {
         return true;
     }
@@ -208,22 +227,26 @@ pub fn save_personal(c: &mut Connection, a: &Access, person: &str, mut d: Person
     }
     let old = load_personal(&tx, person)?.map(|x| x.0).unwrap_or_default();
     for (v, max) in [
-        (&mut d.telefono, 30), (&mut d.correo, 120), (&mut d.direccion, 200), (&mut d.emergencia_nombre, 80), (&mut d.emergencia_parentesco, 40),
-        (&mut d.emergencia_telefono, 30), (&mut d.compania, 80), (&mut d.talla_ropa, 20), (&mut d.talla_calzado, 20),
+        (&mut d.nacionalidad, 40), (&mut d.lugar_nacimiento, 80), (&mut d.telefono, 30), (&mut d.correo, 120), (&mut d.direccion, 200), (&mut d.comuna, 60),
+        (&mut d.emergencia_nombre, 80), (&mut d.emergencia_parentesco, 40), (&mut d.emergencia_telefono, 30), (&mut d.emergencia_correo, 120), (&mut d.emergencia_direccion, 200),
+        (&mut d.emergencia_comuna, 60), (&mut d.cuerpo, 80), (&mut d.compania, 80), (&mut d.ocupacion, 80), (&mut d.empresa, 120), (&mut d.empresa_representante, 80),
+        (&mut d.empresa_telefono, 30), (&mut d.empresa_correo, 120), (&mut d.empresa_direccion, 200), (&mut d.empresa_comuna, 60), (&mut d.talla_ropa, 20), (&mut d.talla_calzado, 20),
     ] {
         *v = tidy(v, max);
     }
+    d.cargos_cuerpo = d.cargos_cuerpo.trim().chars().take(1000).collect();
     let Some(r) = rut(&d.rut) else { return Ok(Err((400, "El RUT no es válido: revisa los números y el dígito verificador"))) };
     d.rut = r;
     if !date(&d.nacimiento) || !date(&d.ingreso) {
         return Ok(Err((400, "Una fecha no es válida")));
     }
-    if !d.correo.is_empty() && !d.correo.split_once('@').is_some_and(|(u, h)| !u.is_empty() && h.contains('.') && !d.correo.contains(' ')) {
-        return Ok(Err((400, "El correo no es válido")));
+    let mail = |m: &str| m.is_empty() || m.split_once('@').is_some_and(|(u, h)| !u.is_empty() && h.contains('.') && !m.contains(' '));
+    if ![&d.correo, &d.emergencia_correo, &d.empresa_correo].into_iter().all(|m| mail(m)) {
+        return Ok(Err((400, "Un correo no es válido")));
     }
     // La antigüedad y la compañía las confirma quien lleva las fichas.
-    if !all && (d.ingreso != old.ingreso || d.compania != old.compania) {
-        return Ok(Err((403, "La compañía y la fecha de ingreso las registra el mando")));
+    if !all && (d.ingreso != old.ingreso || d.compania != old.compania || d.cuerpo != old.cuerpo) {
+        return Ok(Err((403, "El cuerpo, la compañía y la fecha de ingreso los registra el mando")));
     }
     let what = changed(&old, &d)?;
     if what.is_empty() {

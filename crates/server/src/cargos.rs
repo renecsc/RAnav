@@ -32,10 +32,16 @@ INSERT OR IGNORE INTO cargos (id, nombre, depende, del_mapa, orden) VALUES
 -- Un permiso quitado se guarda como «nada»: así no vuelve solo al reiniciar.
 INSERT OR IGNORE INTO cargo_permiso VALUES
   ('lider','personal','todo','todo'), ('lider','salud','todo','todo'), ('lider','asistencia','todo','todo'), ('lider','cargos','todo','todo'), ('lider','alertas','todo','todo'),
+  ('lider','inventario','todo','todo'), ('lider','bitacoras','todo','todo'), ('lider','hojas','todo','todo'),
   ('planificacion','personal','todo','todo'), ('planificacion','salud','todo','todo'), ('planificacion','asistencia','todo','todo'), ('planificacion','alertas','todo','todo'),
+  ('planificacion','inventario','todo','todo'), ('planificacion','bitacoras','todo','todo'), ('planificacion','hojas','todo','todo'),
   ('operaciones','personal','todo','nada'), ('operaciones','salud','todo','todo'), ('operaciones','asistencia','todo','todo'), ('operaciones','alertas','todo','todo'),
+  ('operaciones','inventario','todo','nada'), ('operaciones','bitacoras','todo','nada'), ('operaciones','hojas','todo','nada'),
+  ('logistica','inventario','todo','todo'), ('logistica','bitacoras','todo','todo'), ('logistica','hojas','todo','todo'),
   ('salud','salud','todo','todo'),
-  ('jefe','personal','cordada','nada'), ('jefe','asistencia','cordada','cordada');
+  ('seguridad','inventario','todo','nada'), ('seguridad','bitacoras','todo','todo'), ('seguridad','hojas','todo','nada'),
+  -- Citar y pasar lista es del mando. La jefatura de cordada anota el uso y la revisión del material.
+  ('jefe','personal','cordada','nada'), ('jefe','inventario','todo','nada'), ('jefe','bitacoras','todo','todo');
 INSERT OR IGNORE INTO meta VALUES ('gestion_rev', '1');
 ";
 
@@ -50,10 +56,16 @@ pub enum Permiso {
     /// Cargos, permisos y claves de acceso.
     Cargos,
     Alertas,
+    /// Artículos del grupo.
+    Inventario,
+    /// Uso y revisión de cualquier artículo. Quien está a cargo de una categoría anota en ella sin este permiso.
+    Bitacoras,
+    /// Hojas de cargo: lo que se entrega a cada persona.
+    Hojas,
 }
 
 impl Permiso {
-    pub const ALL: [Self; 5] = [Self::Personal, Self::Salud, Self::Asistencia, Self::Cargos, Self::Alertas];
+    pub const ALL: [Self; 8] = [Self::Personal, Self::Salud, Self::Asistencia, Self::Cargos, Self::Alertas, Self::Inventario, Self::Bitacoras, Self::Hojas];
     fn text(self) -> &'static str {
         match self {
             Self::Personal => "personal",
@@ -61,6 +73,9 @@ impl Permiso {
             Self::Asistencia => "asistencia",
             Self::Cargos => "cargos",
             Self::Alertas => "alertas",
+            Self::Inventario => "inventario",
+            Self::Bitacoras => "bitacoras",
+            Self::Hojas => "hojas",
         }
     }
     fn parse(s: &str) -> Option<Self> {
@@ -214,8 +229,8 @@ pub fn save(c: &mut Connection, a: &Access, mut k: Cargo, now: i64) -> Checked<S
     }
     tx.execute("UPDATE cargos SET nombre = ?2, depende = ?3, activo = ?4 WHERE id = ?1", params![k.id, k.nombre, k.depende, k.activo])?;
     for (p, v) in &k.permisos {
-        // Estos dos no tienen alcance por cordada: o se pueden o no.
-        let whole = matches!(p, Permiso::Cargos | Permiso::Alertas);
+        // Estos no tienen alcance por cordada: o se pueden o no.
+        let whole = matches!(p, Permiso::Cargos | Permiso::Alertas | Permiso::Inventario | Permiso::Bitacoras);
         if whole && (v.read == Scope::Cordada || v.write == Scope::Cordada) {
             return Ok(Err("Ese permiso no se puede limitar a una cordada"));
         }

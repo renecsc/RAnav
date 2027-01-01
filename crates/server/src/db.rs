@@ -43,7 +43,7 @@ pub fn open(path: &Path) -> Result<Connection> {
         }
     }
     c.execute_batch(equipo::SCHEMA)?;
-    for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA] {
+    for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA, crate::material::SCHEMA] {
         c.execute_batch(s)?;
     }
     c.execute("INSERT OR IGNORE INTO meta VALUES ('server_id', ?1)", [uuid::Uuid::new_v4().to_string()])?;

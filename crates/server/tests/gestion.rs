@@ -1,90 +1,11 @@
 //! Cargos, perfiles y asistencia, contra el servidor real por HTTP.
 
-use axum::{body::Body, http::{header, Request}, Router};
-use http_body_util::BodyExt;
+mod banco;
+
+use banco::{id, router, Bench, KEY, P};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
-use tower::ServiceExt;
+use std::path::Path;
 
-const KEY: &str = "clave-de-prueba-123";
-
-struct Bench {
-    dir: PathBuf,
-    app: Router,
-    admin: String,
-}
-impl Drop for Bench {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn router(dir: &Path) -> Router {
-    ranav_server::router(ranav_server::Config { data: dir.into(), web: dir.join("web"), team_key: KEY.into(), user_agent: "t".into() }).unwrap()
-}
-
-/// Persona con su sesión abierta.
-struct P {
-    t: String,
-    id: String,
-}
-
-impl Bench {
-    async fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!("ranav-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut b = Self { app: router(&dir), dir, admin: String::new() };
-        b.admin = b.enter("Oficina", KEY).await;
-        b
-    }
-    async fn raw(&self, method: &str, uri: &str, token: &str, body: impl Into<Body>) -> (u16, Vec<u8>) {
-        let r = Request::builder().method(method).uri(uri).header(header::AUTHORIZATION, format!("Bearer {token}")).header(header::CONTENT_TYPE, "application/json");
-        let r = self.app.clone().oneshot(r.body(body.into()).unwrap()).await.unwrap();
-        let s = r.status().as_u16();
-        (s, r.into_body().collect().await.unwrap().to_bytes().to_vec())
-    }
-    async fn post(&self, uri: &str, t: &str, body: Value) -> (u16, Value) {
-        let (s, b) = self.raw("POST", uri, t, body.to_string()).await;
-        (s, serde_json::from_slice(&b).unwrap_or(Value::Null))
-    }
-    async fn get(&self, uri: &str, t: &str) -> (u16, Value) {
-        let (s, b) = self.raw("GET", uri, t, "").await;
-        (s, serde_json::from_slice(&b).unwrap_or(Value::Null))
-    }
-    async fn enter(&self, who: &str, key: &str) -> String {
-        let (s, v) = self.post("/api/entrar", "", json!({"name": who, "key": key, "token": true})).await;
-        assert_eq!(s, 200, "{v}");
-        v["token"].as_str().unwrap().into()
-    }
-    async fn cordada(&self) -> String {
-        self.post("/api/equipo/cordadas", &self.admin, json!({})).await.1["id"].as_str().unwrap().into()
-    }
-    async fn person(&self, name: &str, role: &str, cordada: Option<&str>) -> P {
-        let (s, v) = self.post("/api/equipo/personas", &self.admin, json!({"name": name, "role": role, "cordada": cordada})).await;
-        assert_eq!(s, 200, "{v}");
-        P { t: self.enter(v["person"]["code"].as_str().unwrap(), v["key"].as_str().unwrap()).await, id: v["person"]["id"].as_str().unwrap().into() }
-    }
-    async fn me(&self, t: &str) -> Value {
-        self.get("/api/yo", t).await.1
-    }
-    async fn give(&self, p: &P, cargos: &[&str]) {
-        let l: Vec<_> = cargos.iter().map(|c| json!({"cargo": c})).collect();
-        assert_eq!(self.post(&format!("/api/gestion/personas/{}/cargos", p.id), &self.admin, json!(l)).await.0, 204);
-    }
-    async fn attend(&self, t: &str, body: Value) -> Value {
-        let (s, v) = self.post("/api/gestion/asistencia", t, body).await;
-        assert_eq!(s, 200, "{v}");
-        v
-    }
-    async fn log(&self, p: &P) -> Vec<(String, String, String)> {
-        let v = self.get(&format!("/api/gestion/personas/{}/historial", p.id), &self.admin).await.1;
-        v.as_array().unwrap().iter().map(|x| (x["quien"].as_str().unwrap().into(), x["que"].as_str().unwrap().into(), x["detalle"].as_str().unwrap().into())).collect()
-    }
-}
-
-fn id() -> String {
-    uuid::Uuid::new_v4().to_string()
-}
 fn ficha(p: &P) -> String {
     format!("/api/gestion/personas/{}/ficha", p.id)
 }
@@ -114,6 +35,15 @@ fn grep(dir: &Path, text: &[u8]) -> Vec<String> {
         }
     }
     found
+}
+
+/// Cargo creado por el grupo con las listas limitadas a la cordada de quien lo cumple.
+async fn listas_de_su_cordada(b: &Bench, quienes: &[&P]) {
+    let (s, k) = b.post("/api/gestion/cargos", &b.admin, json!({"nombre": "Ayudantía de listas", "depende": "planificacion", "permisos": {"asistencia": {"read": "cordada", "write": "cordada"}}})).await;
+    assert_eq!(s, 200);
+    for p in quienes {
+        b.give(p, &[k["id"].as_str().unwrap()]).await;
+    }
 }
 
 #[tokio::test]
@@ -201,13 +131,31 @@ async fn cada_persona_completa_su_ficha_y_el_mando_la_institucional() {
     assert_eq!(b.post(&ficha(&rosa), &rosa.t, d.clone()).await.0, 204);
     let v = b.get(&ficha(&rosa), &rosa.t).await.1;
     assert_eq!((&v["datos"]["rut"], &v["datos"]["telefono"], &v["edita"]), (&json!("12345678-5"), &json!("+56 9 1234 5678"), &json!(true)));
+    // El cuerpo, la compañía y el ingreso los registra el mando.
+    for k in ["cuerpo", "compania"] {
+        let mut x = d.clone();
+        x[k] = "Inventada".into();
+        assert_eq!(b.post(&ficha(&rosa), &rosa.t, x).await.0, 403, "{k}");
+    }
+    // Lo demás del formulario del grupo lo llena ella y vuelve igual.
+    let resto = json!({"nacionalidad": "Chilena", "lugar_nacimiento": "Ciudad Inventada", "comuna": "Comuna Inventada", "emergencia_correo": "luis@ejemplo.cl", "emergencia_direccion": "Calle 1", "emergencia_comuna": "Otra",
+        "cargos_cuerpo": "Ayudante, 2020-2021\nTeniente, 2022", "ocupacion": "Enfermera", "empresa": "Hospital Inventado", "empresa_representante": "Ana", "empresa_telefono": "+56 9 0000 0000",
+        "empresa_correo": "contacto@ejemplo.cl", "empresa_direccion": "Calle 2", "empresa_comuna": "Comuna Inventada"});
+    for (k, x) in resto.as_object().unwrap() {
+        d[k] = x.clone();
+    }
+    assert_eq!(b.post(&ficha(&rosa), &rosa.t, d.clone()).await.0, 204);
+    let v = b.get(&ficha(&rosa), &rosa.t).await.1;
+    for (k, x) in resto.as_object().unwrap() {
+        assert_eq!(&v["datos"][k], x, "{k}");
+    }
     d["ingreso"] = "2020-01-01".into();
     assert_eq!(b.post(&ficha(&rosa), &rosa.t, d.clone()).await.0, 403);
     assert_eq!(b.post(&ficha(&rosa), &plan.t, d.clone()).await.0, 204);
     // Con lo institucional ya puesto, ella sigue corrigiendo lo suyo.
     d["telefono"] = "+56 9 8765 4321".into();
     assert_eq!(b.post(&ficha(&rosa), &rosa.t, d.clone()).await.0, 204);
-    for (bad, e) in [(json!({"rut": "12.345.678-4"}), "RUT"), (json!({"nacimiento": "1990-02-30"}), "fecha"), (json!({"correo": "rosa"}), "correo")] {
+    for (bad, e) in [(json!({"rut": "12.345.678-4"}), "RUT"), (json!({"nacimiento": "1990-02-30"}), "fecha"), (json!({"correo": "rosa"}), "correo"), (json!({"emergencia_correo": "luis@"}), "correo"), (json!({"empresa_correo": "a b@c.cl"}), "correo")] {
         let (s, v) = b.post(&ficha(&rosa), &rosa.t, bad).await;
         assert!(s == 400 && v["error"].as_str().unwrap().contains(e), "{s} {v}");
     }
@@ -231,7 +179,8 @@ async fn los_permisos_de_los_cargos_se_suman_y_se_pueden_cambiar() {
     let rosa = b.person("Rosa", "rescatista", Some(&c1)).await;
     assert_eq!(b.me(&rosa.t).await["permisos"], json!({}));
     b.give(&rosa, &["salud", "logistica"]).await;
-    assert_eq!(b.me(&rosa.t).await["permisos"], json!({"salud": {"read": "todo", "write": "todo"}}));
+    let full = json!({"read": "todo", "write": "todo"});
+    assert_eq!(b.me(&rosa.t).await["permisos"], json!({"salud": full, "inventario": full, "bitacoras": full, "hojas": full}));
     // Un cargo nuevo, con un permiso más.
     let (s, k) = b.post("/api/gestion/cargos", &b.admin, json!({"nombre": "Secretaría", "depende": "planificacion", "permisos": {"asistencia": {"read": "nada", "write": "todo"}}})).await;
     assert_eq!(s, 200);
@@ -323,12 +272,37 @@ async fn las_alertas_las_envian_solo_las_tres_jefaturas() {
 }
 
 #[tokio::test]
-async fn cada_jefatura_pasa_lista_a_su_cordada() {
+async fn las_citaciones_y_listas_las_lleva_el_mando() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let (jefa, rosa) = (b.person("Juana", "jefe", Some(&c1)).await, b.person("Rosa", "rescatista", Some(&c1)).await);
+    let mando = [b.person("Laura", "lider", None).await, b.person("Pía", "planificacion", None).await, b.person("Óscar", "operaciones", None).await];
+    for p in &mando {
+        let a = id();
+        let v = b.attend(&p.t, json!({"actos": [acto(&a, &c1, "citado", 1000)], "marcas": [marca(&a, &rosa, "presente", 1100), marca(&a, &jefa, "ausente", 1100)]})).await;
+        assert_eq!((&v["rechazos"], figura(&v["libro"], &a, &rosa), figura(&v["libro"], &a, &jefa)), (&json!([]), Some("presente"), Some("ausente")));
+        // La jefatura de cordada no cita, no marca ni cierra, tampoco a los suyos ni a sí misma.
+        for e in [json!({"actos": [acto(&id(), &c1, "citado", 2000)]}), json!({"marcas": [marca(&a, &rosa, "ausente", 2000)]}), json!({"marcas": [marca(&a, &jefa, "presente", 2000)]}), json!({"actos": [acto(&a, &c1, "cerrado", 2000)]})] {
+            assert_eq!(b.attend(&jefa.t, e).await["rechazos"].as_array().unwrap().len(), 1);
+        }
+        let v = b.get("/api/gestion/asistencia", &p.t).await.1;
+        assert_eq!((figura(&v, &a, &rosa), figura(&v, &a, &jefa)), (Some("presente"), Some("ausente")));
+    }
+    // Ve sus citaciones y su asistencia, no la de su cordada, y puede avisar si va.
+    let v = b.get("/api/gestion/asistencia", &jefa.t).await.1;
+    assert!(v["actos"].as_array().unwrap().len() == 3 && v["marcas"].as_array().unwrap().iter().all(|m| m["persona"] == jefa.id.as_str()), "{v}");
+    let a = v["actos"][0]["id"].as_str().unwrap();
+    assert_eq!(b.attend(&jefa.t, json!({"respuestas": [{"acto": a, "asiste": true, "at": 3000}]})).await["rechazos"], json!([]));
+}
+
+#[tokio::test]
+async fn un_cargo_puede_llevar_solo_las_listas_de_su_cordada() {
     let b = Bench::new().await;
     let (c1, c2) = (b.cordada().await, b.cordada().await);
     let (j1, r1) = (b.person("Juana", "jefe", Some(&c1)).await, b.person("Rosa", "rescatista", Some(&c1)).await);
     let (j2, r2) = (b.person("Jaime", "jefe", Some(&c2)).await, b.person("Raúl", "rescatista", Some(&c2)).await);
     let plan = b.person("Pía", "planificacion", None).await;
+    listas_de_su_cordada(&b, &[&j1, &j2]).await;
     let (a, todos) = (id(), id());
     let v = b.attend(&j1.t, json!({"actos": [acto(&a, &c1, "citado", 1000)], "marcas": [marca(&a, &r1, "presente", 1100)]})).await;
     assert_eq!((&v["rechazos"], figura(&v["libro"], &a, &r1)), (&json!([]), Some("presente")));
@@ -339,7 +313,7 @@ async fn cada_jefatura_pasa_lista_a_su_cordada() {
     ] {
         assert_eq!(b.attend(t, e).await["rechazos"].as_array().unwrap().len(), 1);
     }
-    // Una actividad de todo el grupo: cada jefatura marca a los suyos.
+    // Una actividad de todo el grupo: cada quien marca a los suyos.
     b.attend(&plan.t, json!({"actos": [acto(&todos, "*", "citado", 1000)]})).await;
     for (j, r) in [(&j1, &r1), (&j2, &r2)] {
         assert_eq!(b.attend(&j.t, json!({"marcas": [marca(&todos, r, "presente", 2000)]})).await["rechazos"], json!([]));
@@ -358,11 +332,12 @@ async fn lo_marcado_sin_senal_vale_aunque_llegue_tarde_y_repetido() {
     let j1 = b.person("Juana", "jefe", Some(&c1)).await;
     let (r1, r2, r3) = (b.person("Rosa", "rescatista", Some(&c1)).await, b.person("Raúl", "rescatista", Some(&c1)).await, b.person("Rita", "rescatista", Some(&c1)).await);
     let plan = b.person("Pía", "planificacion", None).await;
+    listas_de_su_cordada(&b, &[&j1]).await;
     let a = id();
     b.attend(&plan.t, json!({"actos": [acto(&a, &c1, "citado", 1000)]})).await;
     // Rita avisó que no iría, con su motivo.
     b.attend(&r3.t, json!({"respuestas": [{"acto": a, "asiste": false, "motivo": "Turno", "at": 1500}]})).await;
-    // Planificación cierra sin saber que la jefatura ya pasó lista en el cerro.
+    // Planificación cierra sin saber que Juana ya pasó lista en el cerro.
     let v = b.attend(&plan.t, json!({"actos": [acto(&a, &c1, "cerrado", 5000)]})).await;
     assert_eq!([&r1, &r2, &r3, &j1].map(|p| figura(&v["libro"], &a, p)), [Some("ausente"), Some("ausente"), Some("justificado"), Some("ausente")]);
     // Su teléfono vuelve a tener señal: vale la hora en que marcó. Enviarlo dos veces no cambia nada.
@@ -374,7 +349,7 @@ async fn lo_marcado_sin_senal_vale_aunque_llegue_tarde_y_repetido() {
     // Una marca más vieja no pisa a la nueva.
     let v = b.attend(&j1.t, json!({"marcas": [marca(&a, &r1, "ausente", 1999)]})).await;
     assert_eq!(figura(&v["libro"], &a, &r1), Some("presente"));
-    // Cerrada la lista, la jefatura ya no la cambia; planificación la corrige y queda anotado.
+    // Cerrada la lista, Juana ya no la cambia; planificación la corrige y queda anotado.
     let v = b.attend(&j1.t, json!({"marcas": [marca(&a, &r2, "presente", 6000)], "actos": [acto(&a, &c1, "citado", 6000)]})).await;
     assert_eq!((v["rechazos"].as_array().unwrap().len(), figura(&v["libro"], &a, &r2)), (2, Some("ausente")));
     let v = b.attend(&plan.t, json!({"marcas": [marca(&a, &r2, "presente", 7000)]})).await;

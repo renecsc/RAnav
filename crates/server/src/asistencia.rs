@@ -292,6 +292,9 @@ fn fill(c: &Connection, id: &str) -> Result<()> {
 
 fn mark(c: &Connection, a: &Access, m: &Paso, now: i64) -> Result<std::result::Result<(), &'static str>> {
     let write = a.can(Permiso::Asistencia).write;
+    if write == Scope::Nada {
+        return Ok(Err("Tu cargo no permite pasar lista"));
+    }
     let Some(x) = act(c, &m.acto)? else { return Ok(Err("Esa lista no existe en el servidor")) };
     let Some(cordada) = member(c, &m.persona)? else { return Ok(Err("Una persona de la lista ya no tiene acceso")) };
     if !reaches(a, write, cordada.as_deref()) {

@@ -1,6 +1,6 @@
-//! Direcciones de la gestión del grupo: cargos, perfiles y asistencia.
+//! Direcciones de la gestión del grupo: cargos, perfiles, asistencia y material.
 
-use crate::{asistencia, cargos, equipo, perfiles, tiles, Admin, ApiError, Res, Shared, User, now, checked, image_mime};
+use crate::{asistencia, cargos, equipo, material, perfiles, planilla, tiles, Admin, ApiError, Res, Shared, User, now, checked, image_mime};
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Path, State},
@@ -24,6 +24,17 @@ pub fn routes() -> Router<Shared> {
         .route("/api/gestion/documentos/{id}", put(put_file).get(get_file).layer(DefaultBodyLimit::max(MAX_FILE + 1024)))
         .route("/api/gestion/documentos/{id}/quitar", post(drop_document))
         .route("/api/gestion/asistencia", get(book).post(attend).layer(DefaultBodyLimit::max(8 << 20)))
+        .route("/api/gestion/material", get(my_material).post(write_material).layer(DefaultBodyLimit::max(8 << 20)))
+        .route("/api/gestion/categorias", post(save_category))
+        .route("/api/gestion/articulos", post(save_items).layer(DefaultBodyLimit::max(8 << 20)))
+        .route("/api/gestion/articulos/{id}/bitacora", get(item_log))
+        .route("/api/gestion/articulos/{id}/quitar", post(drop_item))
+        .route("/api/gestion/bitacora", get(whole_log))
+        .route("/api/gestion/bitacora/{id}/anular", post(cancel_entry))
+        .route("/api/gestion/bitacora/{id}/visto", post(approve_entry))
+        .route("/api/gestion/inventario/leer", post(read_sheet).layer(DefaultBodyLimit::max(8 << 20)))
+        .route("/api/gestion/hojas", get(all_sheets))
+        .route("/api/gestion/personas/{id}/hojas", get(sheets).post(save_sheet))
 }
 
 const MAX_FILE: usize = 15 << 20;
@@ -150,4 +161,88 @@ async fn attend(State(app): State<Shared>, User(a): User, Json(e): Json<asistenc
         Ok((r, asistencia::book(c, &a)?))
     }).await?;
     Ok(Json(json!({ "rechazos": rechazos, "libro": libro })))
+}
+
+// ---------- Material ----------
+
+async fn my_material(State(app): State<Shared>, User(a): User) -> Res<Json<material::Material>> {
+    Ok(Json(app.db(move |c| material::mine(c, &a)).await?))
+}
+
+async fn write_material(State(app): State<Shared>, User(a): User, Json(e): Json<material::Envio>) -> Res<Json<Value>> {
+    let (rechazos, m) = app.db(move |c| {
+        let r = material::apply(c, &a, e, now())?;
+        Ok((r, material::mine(c, &a)?))
+    }).await?;
+    Ok(Json(json!({ "rechazos": rechazos, "material": m })))
+}
+
+async fn save_category(State(app): State<Shared>, User(a): User, Json(k): Json<material::Categoria>) -> Res<Json<Value>> {
+    let id = paso(app.db(move |c| material::save_category(c, &a, k, now())).await?)?;
+    Ok(Json(json!({ "id": id })))
+}
+
+async fn save_items(State(app): State<Shared>, User(a): User, Json(l): Json<Vec<material::Articulo>>) -> Res<Json<Value>> {
+    let r = app.db(move |c| Ok(material::save_items(c, &a, l, now()))).await?;
+    let ids = r.map_err(|(s, m)| ApiError::new(StatusCode::from_u16(s).unwrap_or(StatusCode::BAD_REQUEST), m))?;
+    Ok(Json(json!({ "ids": ids })))
+}
+
+async fn drop_item(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<StatusCode> {
+    paso(app.db(move |c| material::drop_item(c, &a, &id, now())).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn item_log(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<Json<Vec<material::Entrada>>> {
+    Ok(Json(app.db(move |c| material::entries(c, &a, Some(&id))).await?))
+}
+
+async fn whole_log(State(app): State<Shared>, User(a): User) -> Res<Json<Vec<material::Entrada>>> {
+    Ok(Json(app.db(move |c| material::entries(c, &a, None)).await?))
+}
+
+#[derive(serde::Deserialize)]
+struct Motivo {
+    motivo: String,
+}
+
+async fn cancel_entry(State(app): State<Shared>, User(a): User, Path(id): Path<String>, Json(m): Json<Motivo>) -> Res<StatusCode> {
+    paso(app.db(move |c| material::cancel(c, &a, &id, &m.motivo, now())).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn approve_entry(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<StatusCode> {
+    paso(app.db(move |c| material::approve(c, &a, &id, now())).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Lee la planilla sin guardar nada: la persona revisa y recién entonces la importa.
+async fn read_sheet(State(app): State<Shared>, User(a): User, body: Bytes) -> Res<Json<Value>> {
+    if a.can(cargos::Permiso::Inventario).write != equipo::Scope::Todo {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, perfiles::SIN_PERMISO.1));
+    }
+    let l = tokio::task::spawn_blocking(move || planilla::read(&body)).await?.map_err(|e| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, format!("No se pudo leer el archivo: {e}")))?;
+    let mut titles: Vec<String> = vec![];
+    for f in &l.filas {
+        if !titles.contains(&f.seccion) {
+            titles.push(f.seccion.clone());
+        }
+    }
+    let t = titles.clone();
+    let found = app.db(move |c| material::suggest(c, &t)).await?;
+    let secciones: Vec<Value> = titles.iter().zip(found).map(|(t, id)| json!({ "titulo": t, "categoria": id })).collect();
+    Ok(Json(json!({ "hoja": l.hoja, "filas": l.filas, "avisos": l.avisos, "secciones": secciones })))
+}
+
+async fn sheets(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<Json<Vec<material::Hoja>>> {
+    paso(app.db(move |c| material::sheets(c, &a, &id)).await?).map(Json)
+}
+
+async fn all_sheets(State(app): State<Shared>, User(a): User) -> Res<Json<Vec<material::Hoja>>> {
+    Ok(Json(app.db(move |c| material::all_sheets(c, &a)).await?))
+}
+
+async fn save_sheet(State(app): State<Shared>, User(a): User, Path(id): Path<String>, Json(e): Json<material::Entrega>) -> Res<Json<Value>> {
+    let id = paso(app.db(move |c| material::save_sheet(c, &a, &id, e, now())).await?)?;
+    Ok(Json(json!({ "id": id })))
 }
