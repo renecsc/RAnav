@@ -19,7 +19,7 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
 | Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material y movilizaciones | 51 de 51 |
 | Jornada completa en teléfonos emulados | 18 de 18 escenarios |
-| Gestión del grupo, con un computador y varios teléfonos emulados | 3 de 3 escenarios |
+| Gestión del grupo, con un computador y varios teléfonos emulados | 4 de 4 escenarios |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
@@ -122,6 +122,7 @@ Las personas y los datos médicos de las pruebas son inventados.
   - `material`: importación, usos e incidentes anotados sin señal, revisión por unidad, visto bueno y hoja de cargo confirmada.
   - `movilizacion`: las dos vistas del teléfono conservan lo que estaba a medias y la grabación sigue; el botón Atrás; una activación de monitoreo a cierre; respuestas desde el aviso, sin señal y por teléfono; nómina, y la operación abierta en el mapa.
 - **Ventanas de Linux y Windows** (`node e2e/escritorio.mjs`, `node e2e/windows.mjs`): la gestión se abre aparte, a la vez que el mapa, y guarda el libro en Descargas.
+- **Parches del grupo** (`node e2e/gestion.mjs parches`): un curso sin vencimiento; el organigrama cambiado con la lista, con los botones y arrastrando, recibido por el teléfono; la gerencia citada y nadie más; las columnas del libro; un documento anexo que el grupo no abre en monitoreo y recibe idéntico en la alerta; los nueve formularios abiertos e impresos, sin copiar datos de las fichas y sin pisar lo que otra persona guardó. De las hojas impresas se revisa el texto y se arma el PDF en Chromium. **El cuadro de impresión de la ventana de Arch y de Windows no se ha probado.**
 - **Android** (`node e2e/android-grupo.mjs`): con el servidor real, la alerta de una activación llega con la pantalla apagada y se responde desde el aviso; una respuesta dada sin conexión sobrevive a que Android cierre la app y se envía sola; el botón Atrás del teléfono vuelve del grupo al mapa; y la grabación avanza mientras se mira el grupo.
 - **Versiones mezcladas:** la app 0.11.0 con el servidor 0.10.1 sigue sincronizando y recibiendo avisos, y sus pantallas del grupo dicen que falta actualizar el servidor; al actualizarlo aparecen sin volver a ingresar. La web 0.10.1 con el servidor 0.11.0 pasó sus escenarios de equipo, avisos, sin red, mando y puesto.
 - **Arch** (`arch/probar.sh`): se borra la carpeta de datos, y desde los respaldos vuelven la base, una ficha médica y un documento.
@@ -276,6 +277,8 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Tarjeta de coordenadas en la ventana (`puesto`):** la prueba esperaba la lista de operaciones al recargar, pero si la sincronización terminaba antes, RAnav abría directo en la operación. Medido: pasa igual en la 0.10.1. Ahora abre la lista desde «Más»; las comprobaciones no cambiaron.
 - **Citaciones, listas, inventario y bitácoras:** varias pruebas esperaban que las jefaturas de cordada citaran y pasaran lista, y que logística, seguridad, rescate técnico y telecomunicaciones anotaran en bitácoras. El grupo decidió que todo eso lo lleva el mando. Ahora se exige lo contrario: que el servidor se lo niegue.
 - **Fases:** la primera versión dejaba que planificación las cambiara. La tabla de permisos que aprobó el grupo se las da al líder y a operaciones, así que se corrigió el servidor y ahora se exige que a planificación se lo niegue.
+- **Parches pedidos por el grupo:** cambiaron rótulos y respuestas («Puedo ir» pasó a «Disponible», «Qué pasó» a «Nombre del incidente», «Puesto de mando» a «PC»), y las pruebas los siguen. Antes «Enterado, respondo después» dejaba la alerta pendiente; ahora «Enterado» es una respuesta, así que la prueba exige que el mando la vea en vez de exigir el pendiente. Abrir en monitoreo ahora avisa al mando: se agregó esa comprobación y la de que al grupo no le llega.
+- **Falla que encontraron:** el «Enterado» dado desde el aviso no actualizaba la lista del mando hasta el cambio siguiente. Se corrigió en el servidor y quedó una prueba.
 - **Vista del grupo:** cambiaron los pasos para llegar a cada pantalla en `gestion.mjs`; las comprobaciones son las mismas.
 - **Administrar el equipo:** una prueba exigía que el líder no pudiera crear personas ni cordadas. El grupo decidió que el líder administra, así que ese rechazo se comprueba ahora con planificación, y se agregó que el líder sí puede.
 

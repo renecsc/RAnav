@@ -7,13 +7,13 @@ import { ANTERIOR, cuando, mio, porResponder, refrescar, sinGestion } from '../g
 import { Icon } from '../icons';
 import { goTo, view } from '../map';
 import { miHoja } from '../material';
-import { abiertas, activacion, activaciones, laFase, llevaFases, respuesta, sinResponder, type Activacion } from '../movilizacion';
+import { abiertas, activacion, activaciones, dicho, DICHO, laFase, llevaFases, pide, respuesta, sinResponder, type Activacion } from '../movilizacion';
 import { livePoints, recording } from '../sensors';
 import { cambiarVista, dist, ents, enGrupo, fmtCoord, opId, panel, toast, type Panel } from '../state';
 import { link, run as sync, syncText } from '../sync';
 import { AlertsButton } from './avisos';
 import { Row, Sheet, VistaGrupo } from './forms';
-import { ActivacionForm, CambiarFase, Disponibilidad, Fases, Nomina } from './movilizacion';
+import { ActivacionForm, Anexos, CambiarFase, Disponibilidad, Fases, Nomina } from './movilizacion';
 
 const sinConfirmar = () => (miHoja.value && !miHoja.value.recibida ? 1 : 0);
 /** Lo que espera algo de esta persona. */
@@ -62,7 +62,7 @@ export function Mobs() {
     const r = respuesta(a, session.value?.id);
     const ask = sinResponder.value.includes(a);
     return <Row key={a.id} icon="operacion" title={a.nombre} warn={ask} onClick={go({ t: 'mob', id: a.id })}
-      sub={`${laFase(a.fase).nombre}${ask ? ' · responde si puedes ir' : r?.va ? ' · estás en la nómina' : r?.disponible === false ? ' · no puedes ir' : r?.disponible ? ' · puedes ir' : ''}${a.fase === 'cerrada' ? ` · ${cuando(a.creada)}` : ''}`} />;
+      sub={`${laFase(a.fase).nombre}${ask ? ' · responde si estás disponible' : r?.va ? ' · estás en la nómina' : pide(a) ? ` · ${DICHO[dicho(a, session.value?.id)].toLowerCase()}` : ''}${a.fase === 'cerrada' ? ` · ${cuando(a.creada)}` : ''}`} />;
   };
   return <Sheet title="Movilizaciones" tall>
     {llevaFases() && <button type="button" class="acento" onClick={go({ t: 'mob_form' })}>Nueva activación</button>}
@@ -95,6 +95,7 @@ export function Mob({ id }: { id: string }) {
       {a.operacion && <button type="button" disabled={busy} onClick={() => { setBusy(true); void abrir(a).finally(() => setBusy(false)); }}>{busy ? 'Abriendo…' : 'Abrir en el mapa'}</button>}
       {llevaFases() && <button type="button" onClick={go({ t: 'mob_form', id })}>Editar datos</button>}
     </div>}
+    <Anexos a={a} />
     {a.detalle && <section><h3>Antecedentes</h3><p class="texto-libre">{a.detalle}</p></section>}
     <section><h3>Fases</h3><Fases a={a} /></section>
     <Nomina a={a} />

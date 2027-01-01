@@ -222,3 +222,147 @@ async fn llevar_las_fases_y_enviar_alertas_son_permisos_distintos() {
     assert_eq!(b.one(&rosa.t, &a).await["fase"], "alerta");
     assert!(b.alerts(&rosa.t).await.is_empty());
 }
+
+#[tokio::test]
+async fn abrir_en_monitoreo_avisa_al_mando_y_a_nadie_mas() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let (lider, plan, ops, salud, rosa) = (b.person("Laura", "lider", None).await, b.person("Pablo", "planificacion", None).await, b.person("Olga", "operaciones", None).await,
+        b.person("Sara", "rescatista", Some(&c1)).await, b.person("Rosa", "rescatista", Some(&c1)).await);
+    b.give(&salud, &["salud"]).await;
+    let a = id();
+    let open = json!({"id": a, "nombre": "Excursionista", "lugar": "Cajón inventado", "avisar": "instruccion"});
+    for _ in 0..2 {
+        assert_eq!(b.post(URL, &lider.t, open.clone()).await.0, 204);
+    }
+    for p in [&plan, &ops] {
+        let l = b.alerts(&p.t).await;
+        assert_eq!(l.len(), 1, "repetir el envío no avisa dos veces");
+        assert_eq!((l[0]["text"].as_str(), l[0]["mine"].as_bool(), l[0]["activacion"].as_str()), (Some("Excursionista, Cajón inventado: fase de monitoreo."), Some(true), Some(a.as_str())));
+    }
+    for p in [&salud, &rosa] {
+        assert!(b.alerts(&p.t).await.is_empty());
+        assert!(b.list(&p.t).await.is_empty());
+    }
+    // Corregir los datos no vuelve a sonar.
+    assert_eq!(b.post(URL, &lider.t, json!({"id": a, "nombre": "Otro nombre", "avisar": "urgente"})).await.0, 204);
+    assert_eq!(b.alerts(&ops.t).await.len(), 1);
+}
+
+#[tokio::test]
+async fn en_alerta_se_dice_disponible_o_enterado_y_en_las_demas_solo_enterado() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let (lider, rosa, raul, ines) = (b.person("Laura", "lider", None).await, b.person("Rosa", "rescatista", Some(&c1)).await, b.person("Raúl", "rescatista", Some(&c1)).await, b.person("Inés", "rescatista", Some(&c1)).await);
+    let a = b.activate(&lider.t, "Respuestas").await;
+    b.step(&lider.t, &a, "monitoreo", "alerta", Some("urgente")).await;
+    let phase = |v: &Value, f: &str| v["fases"].as_array().unwrap().iter().rev().find(|x| x["fase"] == f).unwrap().clone();
+    let alerta = phase(&b.one(&lider.t, &a).await, "alerta")["id"].as_str().unwrap().to_string();
+    let say = |estado: &str, fase: &str, at: i64| json!([{"activacion": a, "estado": estado, "fase": fase, "nota": "", "at": at}]);
+    assert!(b.say(&rosa.t, say("disponible", &alerta, 1000)).await.is_empty());
+    assert!(b.say(&raul.t, say("enterado", &alerta, 1000)).await.is_empty());
+    // Un teléfono con la 0.11 confirma por la alerta: es el mismo «Enterado».
+    let rev = |v: Value| v["rev"].as_i64().unwrap();
+    let before = rev(b.get("/api/gestion", &lider.t).await.1);
+    assert_eq!(b.post("/api/avisos/acuse", &ines.t, json!([{"id": alerta, "seen": true, "at": 1000}])).await.0, 204);
+    // El mando se entera de que cambió; repetirlo no hace ir a buscar nada.
+    let after = rev(b.get("/api/gestion", &lider.t).await.1);
+    assert!(after > before);
+    assert_eq!(b.post("/api/avisos/acuse", &ines.t, json!([{"id": alerta, "seen": true, "at": 2000}])).await.0, 204);
+    assert_eq!(rev(b.get("/api/gestion", &lider.t).await.1), after);
+    let v = b.one(&lider.t, &a).await;
+    assert_eq!((of(&v, &rosa)["disponible"].as_bool(), of(&v, &raul)["disponible"].is_null()), (Some(true), true));
+    let mut seen: Vec<String> = serde_json::from_value(phase(&v, "alerta")["enterados"].clone()).unwrap();
+    let mut want = vec![raul.id.clone(), ines.id.clone()];
+    seen.sort(); want.sort();
+    assert_eq!(seen, want);
+    // Cada rescatista ve solo su propio «Enterado».
+    assert_eq!(phase(&b.one(&raul.t, &a).await, "alerta")["enterados"], json!([raul.id]));
+    assert_eq!(phase(&b.one(&rosa.t, &a).await, "alerta")["enterados"], json!([]));
+    // Ya no sabe si puede: lo último que dice en alerta reemplaza lo anterior.
+    b.say(&rosa.t, say("enterado", &alerta, 2000)).await;
+    assert!(of(&b.one(&lider.t, &a).await, &rosa)["disponible"].is_null());
+    b.say(&rosa.t, say("no_disponible", &alerta, 3000)).await;
+    assert_eq!(of(&b.one(&lider.t, &a).await, &rosa)["disponible"], false);
+    // En movilización, «Enterado» no toca la disponibilidad.
+    b.step(&lider.t, &a, "alerta", "movilizacion", None).await;
+    let mov = phase(&b.one(&lider.t, &a).await, "movilizacion")["id"].as_str().unwrap().to_string();
+    b.say(&rosa.t, say("enterado", &mov, 4000)).await;
+    let v = b.one(&lider.t, &a).await;
+    assert_eq!((of(&v, &rosa)["disponible"].as_bool(), phase(&v, "movilizacion")["enterados"].clone()), (Some(false), json!([rosa.id])));
+    // Respuesta a la alerta dada sin señal, que llega ya en movilización: vale, y no cuenta como enterado de la fase nueva.
+    b.say(&raul.t, say("disponible", &alerta, 1500)).await;
+    let v = b.one(&lider.t, &a).await;
+    assert_eq!((of(&v, &raul)["disponible"].as_bool(), phase(&v, "movilizacion")["enterados"].clone()), (Some(true), json!([rosa.id])));
+    // El mando anota por radio y también deshace, con su rastro.
+    let note = |estado: &str, at: i64| json!([{"activacion": a, "persona": ines.id, "estado": estado, "fase": mov, "at": at}]);
+    assert!(b.say(&lider.t, note("enterado", 5000)).await.is_empty());
+    assert!(phase(&b.one(&lider.t, &a).await, "movilizacion")["enterados"].as_array().unwrap().contains(&json!(ines.id)));
+    b.say(&lider.t, note("sin_respuesta", 6000)).await;
+    assert_eq!(phase(&b.one(&lider.t, &a).await, "movilizacion")["enterados"], json!([rosa.id]));
+    let log: Vec<_> = b.log(&ines).await.into_iter().filter(|x| x.1 == "disponibilidad").map(|x| x.2).collect();
+    assert_eq!(log, ["Sin respuesta", "Enterado"]);
+    // Ni una fase ajena ni una respuesta vacía.
+    assert_eq!(b.say(&rosa.t, say("enterado", &id(), 7000)).await.len(), 1);
+    assert_eq!(b.say(&rosa.t, json!([{"activacion": a, "at": 7000}])).await.len(), 1);
+}
+
+#[tokio::test]
+async fn los_anexos_van_cifrados_y_los_ve_quien_ve_la_activacion() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let (lider, plan, rosa) = (b.person("Laura", "lider", None).await, b.person("Pablo", "planificacion", None).await, b.person("Rosa", "rescatista", Some(&c1)).await);
+    let a = b.activate(&lider.t, "Con papeles").await;
+    let url = format!("{URL}/{a}/anexos?nombre=Solicitud%20AC-14.pdf");
+    let pdf = b"%PDF-1.4 texto reconocible".to_vec();
+    assert_eq!(b.raw("POST", &url, &rosa.t, pdf.clone()).await.0, 403);
+    assert_eq!(b.raw("POST", &url, &plan.t, pdf.clone()).await.0, 403);
+    assert_eq!(b.raw("POST", &url, &lider.t, "<script>").await.0, 415);
+    assert_eq!(b.raw("POST", &format!("{URL}/{}/anexos", id()), &lider.t, pdf.clone()).await.0, 404);
+    let (s, r) = b.raw("POST", &url, &lider.t, pdf.clone()).await;
+    assert_eq!(s, 200);
+    let f = serde_json::from_slice::<Value>(&r).unwrap()["id"].as_str().unwrap().to_string();
+    let get = format!("/api/gestion/anexos/{f}");
+    // En monitoreo el grupo no lo ve, aunque conozca la dirección.
+    assert_eq!(b.raw("GET", &get, &rosa.t, "").await.0, 404);
+    assert_eq!(b.raw("GET", &get, &plan.t, "").await, (200, pdf.clone()));
+    let files: Vec<_> = std::fs::read_dir(b.dir.join("documentos")).unwrap().flatten().collect();
+    assert_eq!(files.len(), 1, "lo rechazado no deja archivos");
+    assert!(!std::fs::read(files[0].path()).unwrap().windows(11).any(|w| w == b"reconocible"));
+    b.step(&lider.t, &a, "monitoreo", "alerta", None).await;
+    assert_eq!(b.raw("GET", &get, &rosa.t, "").await, (200, pdf));
+    let v = b.one(&rosa.t, &a).await;
+    assert_eq!((v["anexos"][0]["nombre"].as_str(), v["anexos"][0]["mime"].as_str()), (Some("Solicitud AC-14.pdf"), Some("application/pdf")));
+    assert_eq!(b.post(&format!("{get}/quitar"), &rosa.t, json!({})).await.0, 403);
+    assert_eq!(b.post(&format!("{get}/quitar"), &lider.t, json!({})).await.0, 204);
+    assert_eq!(b.raw("GET", &get, &lider.t, "").await.0, 404);
+    assert_eq!(std::fs::read_dir(b.dir.join("documentos")).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn las_actas_son_del_mando_van_cifradas_y_dos_a_la_vez_no_se_pisan() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let (lider, plan, rosa) = (b.person("Laura", "lider", None).await, b.person("Pablo", "planificacion", None).await, b.person("Rosa", "rescatista", Some(&c1)).await);
+    let a = b.activate(&lider.t, "Con actas").await;
+    b.step(&lider.t, &a, "monitoreo", "alerta", None).await;
+    let url = format!("{URL}/{a}/formularios");
+    let f = id();
+    let form = |text: &str, at: i64| json!({"id": f, "tipo": "acta", "datos": {"acuerdos": text}, "actualizado": at});
+    assert_eq!(b.get(&url, &rosa.t).await.0, 403);
+    assert_eq!(b.post(&url, &rosa.t, form("x", 0)).await.0, 403);
+    let (s, v) = b.post(&url, &plan.t, form("Zarpamos al amanecer", 0)).await;
+    assert_eq!(s, 200, "{v}");
+    let at = v["actualizado"].as_i64().unwrap();
+    assert!(!std::fs::read_dir(&b.dir).unwrap().flatten().filter(|e| e.path().is_file()).any(|e| String::from_utf8_lossy(&std::fs::read(e.path()).unwrap()).contains("Zarpamos al amanecer")));
+    let (s, v) = b.post(&url, &lider.t, form("Salimos a las 7", at)).await;
+    assert_eq!(s, 200);
+    assert!(v["actualizado"].as_i64().unwrap() > at);
+    assert_eq!(b.post(&url, &plan.t, form("Lo mío", at)).await.0, 409, "editaba una versión vieja");
+    let l = b.get(&url, &plan.t).await.1;
+    assert_eq!((l.as_array().unwrap().len(), l[0]["datos"]["acuerdos"].as_str(), l[0]["por"].as_str()), (1, Some("Salimos a las 7"), Some("L1 Laura")));
+    assert_eq!(b.post(&url, &plan.t, json!({"id": id(), "tipo": "inventado", "datos": {}})).await.0, 400);
+    assert_eq!(b.post(&format!("/api/gestion/formularios/{f}/quitar"), &rosa.t, json!({})).await.0, 403);
+    assert_eq!(b.post(&format!("/api/gestion/formularios/{f}/quitar"), &plan.t, json!({})).await.0, 204);
+    assert!(b.get(&url, &lider.t).await.1.as_array().unwrap().is_empty());
+}

@@ -1,6 +1,6 @@
 // Gestión del grupo de punta a punta, con datos inventados: la ventana del computador y los teléfonos de planificación, una jefatura de cordada y dos rescatistas.
-// Son tres escenarios independientes, cada uno con su servidor, que corren a la vez.
-// Uso: npm run build && cargo build && node e2e/gestion.mjs [personas|material|movilizacion]   (CHROMIUM, CAPTURAS y RANAV_BIN como en campo.mjs; RANAV_WEB para probar otra compilación)
+// Son cuatro escenarios independientes, cada uno con su servidor, que corren a la vez.
+// Uso: npm run build && cargo build && node e2e/gestion.mjs [personas|material|movilizacion|parches]   (CHROMIUM, CAPTURAS y RANAV_BIN como en campo.mjs; RANAV_WEB para probar otra compilación)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -463,7 +463,7 @@ async function material({ office, phone, ask, step, BASE }) {
   await pc.has(/Falta que la persona confirme/);
   await raul.getByText('Falta que confirmes que lo recibiste').waitFor({ timeout: 45_000 });
   await raul.context().setOffline(true);
-  await raul.row('Mi material a cargo').click();
+  await raul.row('Mi hoja de cargo').click();
   await raul.has('Casco de altura');
   await raul.has('XX-CAS-07');
   assert.equal(await raul.getByText('Bandana').count(), 0, 'muestra solo lo que tiene');
@@ -484,6 +484,186 @@ async function material({ office, phone, ask, step, BASE }) {
   assert.match(await store(pablo), /XX-MAT/);
   for (const [w, n] of [[who.rosa, 0], [who.javier, 0], [who.olga, 8]]) assert.equal((await (await ask(w, '/api/gestion/material')).json()).articulos.length, n, `${w.code} inventario`);
   step('hoja de cargo entregada, confirmada sin señal y devuelta en parte');
+}
+
+/** Los parches pedidos por el grupo: equipos que se citan juntos, organigrama, anexos, actas y hojas para imprimir. */
+async function parches({ office, phone, ask, step, BASE }) {
+  const admin = { code: 'Oficina', key: KEY };
+  const post = async (path, body) => { const r = await ask(admin, path, { method: 'POST', body: JSON.stringify(body) }); assert.equal(r.status, 200, `${path}: ${await r.clone().text()}`); return r.json(); };
+  const norte = (await post('/api/equipo/cordadas', { name: 'Cordada Norte', active: true })).id;
+  const add = async (name, role, cordada = null) => { const r = await post('/api/equipo/personas', { name, role, cordada, active: true }); return { id: r.person.id, code: r.person.code, key: r.key, link: `${BASE}/#codigo=${encodeURIComponent(r.person.code)}&clave=${r.key}` }; };
+  const who = { laura: await add('Laura Soto', 'lider'), olga: await add('Olga Díaz', 'operaciones'), raul: await add('Raúl Pino', 'rescatista', norte) };
+  const [pc, olga, raul] = await Promise.all([office('Oficina'), phone('Olga Díaz', who.olga), phone('Raúl Pino', who.raul)]);
+  await pc.login(who.laura.code, who.laura.key);
+  // Lo que saldría en papel, leído del PDF que arma el navegador.
+  await pc.evaluate(() => { window.impresas = 0; window.print = () => { window.impresas++; }; });
+  const printed = async (name) => {
+    const n = await pc.evaluate(() => window.impresas);
+    await pc.getByRole('button', { name }).first().click();
+    await pc.waitForFunction((x) => window.impresas > x, n);
+    const pdf = await pc.pdf({ preferCSSPageSize: true, ...(process.env.CAPTURAS && { path: join(process.env.CAPTURAS, `${name.replace(/\W+/g, '-')}-${n}.pdf`) }) });
+    assert.ok(pdf.length > 5000);
+    await pc.emulateMedia({ media: 'print' });
+    assert.ok(!(await pc.locator('.oficina > nav').isVisible()) && !(await pc.locator('.oficina > main').isVisible()), 'solo se imprime la hoja');
+    const text = await pc.locator('.impresa').innerText();
+    await pc.emulateMedia({ media: null });
+    assert.ok(!(await pc.locator('.impresa').isVisible()), 'en pantalla no se ve');
+    return text;
+  };
+
+  // ---- Documento sin vencimiento
+  await pc.getByRole('button', { name: 'Raúl Pino', exact: true }).click();
+  await pc.getByRole('tab', { name: 'Hoja de cargo' }).waitFor();
+  await pc.getByRole('tab', { name: 'Ficha personal' }).click();
+  await pc.field('RUT').fill('11.111.111-1');
+  await pc.field('Cuerpo de Bomberos').fill('Pueblo Inventado');
+  await pc.btn('Guardar ficha').click();
+  await pc.has('Guardado');
+  await pc.getByRole('tab', { name: 'Cursos y documentos' }).click();
+  await pc.btn('Agregar curso o documento').click();
+  await pc.field('Nombre del documento').fill('Curso de cuerdas');
+  await pc.getByRole('switch', { name: 'Sin vencimiento' }).click();
+  assert.equal(await pc.getByLabel('Vence', { exact: true }).count(), 0, 'ya no pide la fecha');
+  await pc.btn('Guardar documento').click();
+  await pc.locator('.documentos', { hasText: 'Sin vencimiento' }).waitFor();
+  step('un curso sin vencimiento');
+
+  // ---- Organigrama: con la lista, con los botones y arrastrando
+  await pc.btn('Cargos').click();
+  await pc.btn('Modificar organigrama').click();
+  const order = () => pc.locator('.estructura li > b').allTextContents();
+  const depends = (n) => pc.field(`${n} depende de`).locator('option:checked').innerText();
+  const names = await order();
+  assert.ok(names.length >= 10, names.join());
+  const boss = names[0], [a, b] = names.filter((n) => /Logística|seguridad/i.test(n));
+  await pc.field(`${a} depende de`).selectOption({ label: `Depende de ${b}` });
+  assert.equal(await depends(a), `Depende de ${b}`);
+  assert.ok(!(await pc.field(`${b} depende de`).locator('option').allTextContents()).includes(`Depende de ${a}`), 'no ofrece dar una vuelta');
+  await pc.locator('.estructura li').filter({ has: pc.locator('b', { hasText: a }) }).dragTo(pc.locator('.estructura li').first(), { sourcePosition: { x: 30, y: 20 }, targetPosition: { x: 30, y: 20 } });
+  assert.equal(await depends(a), `Depende de ${boss}`, 'arrastrado bajo el primero');
+  await pc.getByRole('button', { name: `Subir ${a}` }).click();
+  const wanted = await order();
+  await pc.shot('120-organigrama');
+  await pc.btn('Guardar organigrama').click();
+  await pc.btn('Modificar organigrama').waitFor();
+  assert.deepEqual(await pc.locator('.organigrama b').allTextContents(), wanted, 'queda como se dejó');
+  await olga.profile();
+  await olga.row('Organigrama').click();
+  await olga.locator('.organigrama b').first().waitFor();
+  await olga.waitForFunction((x) => [...document.querySelectorAll('.organigrama b')].map((e) => e.textContent).join() === x, wanted.join(), { timeout: 45_000 });
+  await olga.back();
+  step('organigrama cambiado, y el teléfono lo recibe');
+
+  // ---- Citar a la gerencia y a la mesa técnica
+  await pc.btn('Asistencia').click();
+  await pc.btn('Citar').click();
+  assert.deepEqual(await pc.field('Tipo de actividad').locator('option').allTextContents(), ['Academia', 'Reunión', 'Movilización', 'Servicio', 'Otro']);
+  assert.deepEqual(await pc.field('A quién cita').locator('option').allTextContents(), ['Todo el grupo', 'Gerencia', 'Mesa técnica', 'C1 · Cordada Norte']);
+  await pc.field('Actividad').fill('Reunión de gerencia');
+  await pc.field('Tipo de actividad').selectOption('reunion');
+  await pc.field('A quién cita').selectOption({ label: 'Mesa técnica' });
+  await pc.has(/Todavía nadie forma la mesa técnica/);
+  assert.ok(await pc.btn('Crear citación').isDisabled());
+  await pc.field('A quién cita').selectOption({ label: 'Gerencia' });
+  await pc.field('Información / motivo').fill('Revisar el presupuesto');
+  await pc.shot('121-citar');
+  await pc.btn('Crear citación').click();
+  await pc.getByRole('heading', { name: 'Reunión de gerencia' }).waitFor();
+  assert.deepEqual((await pc.locator('.lista-asistencia p b').allTextContents()).map((t) => t.split(' · ')[1]).sort(), ['Laura Soto', 'Olga Díaz']);
+  await olga.tab('Citaciones');
+  await olga.locator('.citacion', { hasText: 'Reunión de gerencia' }).waitFor({ timeout: 45_000 });
+  await raul.tab('Citaciones');
+  await raul.has('Aún no hay actividades.');
+  const sheet = await printed('Imprimir lista');
+  for (const t of ['Lista de asistencia', 'Reunión de gerencia', 'Revisar el presupuesto', 'Gerencia', 'Olga Díaz', 'Firma']) assert.ok(sheet.includes(t), `la lista impresa trae ${t}`);
+  assert.ok(!sheet.includes('Raúl Pino'));
+  await pc.getByRole('group', { name: 'Asistencia de Laura Soto' }).getByRole('button', { name: 'Presente' }).click();
+  await pc.btn('Cerrar lista').click();
+  await pc.locator('.confirmar').getByRole('button', { name: 'Cerrar lista' }).click();
+  await pc.getByText(/^Lista cerrada/).waitFor();
+  await pc.btn('Asistencia').click();
+  await pc.getByRole('tab', { name: 'Libro de asistencia' }).click();
+  assert.deepEqual((await pc.locator('.libro thead th').allTextContents()).slice(0, 4), ['Nombre', 'Asistencia %', 'Asistencia N°', 'Total listas N°']);
+  const cells = async (n) => (await pc.locator('.libro tbody tr', { hasText: n }).locator('td').allTextContents()).slice(0, 3);
+  assert.deepEqual([await cells('Laura Soto'), await cells('Olga Díaz'), await cells('Raúl Pino')], [['100%', '1', '1'], ['0%', '0', '1'], ['—', '0', '0']]);
+  await pc.shot('122-libro');
+  assert.match(await printed('Imprimir libro'), /Laura Soto[\s\S]*100%/);
+  step('gerencia citada, lista y libro impresos');
+
+  // ---- Anexos: en monitoreo son del mando; desde la alerta, de todos
+  const NAME = 'Simulacro inventado';
+  await pc.btn('Movilizaciones').click();
+  await pc.btn('Nueva activación').click();
+  await pc.field('Nombre del incidente').fill(NAME);
+  await pc.field('Lugar del incidente').fill('Quebrada inventada');
+  await pc.field('Coordenadas').fill('19H 301754 6011594');
+  await pc.field('Aviso al mando').selectOption({ label: 'No avisar' });
+  await pc.btn('Crear activación').click();
+  await pc.getByRole('heading', { name: NAME }).waitFor();
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  await pc.locator('.anexos input[type=file]').setInputFiles({ name: 'Ficha de búsqueda.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await pc.locator('.anexos li', { hasText: 'Ficha de búsqueda.pdf' }).waitFor();
+  await pc.locator('.anexos input[type=file]').setInputFiles({ name: 'virus.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ no es un pdf') });
+  await pc.locator('.anexos .error').waitFor();
+  const acts = await (await ask(who.olga, '/api/gestion/movilizaciones')).json();
+  const aid = acts[0].anexos[0].id;
+  assert.notEqual((await ask(who.raul, `/api/gestion/anexos/${aid}`)).status, 200, 'en monitoreo el grupo no lo abre');
+  await pc.btn('Cambiar fase').click();
+  await pc.field('Mensaje').fill('Simulacro: respondan');
+  await pc.btn('Pasar a Alerta').click();
+  await raul.getByRole('alertdialog').getByText(/Trae un documento/).waitFor({ timeout: 45_000 });
+  await raul.shot('123-alerta-con-documento');
+  await raul.btn('Disponible').click();
+  await raul.tab('Movilizaciones');
+  await raul.row(NAME).click();
+  const d = raul.waitForEvent('download');
+  await raul.locator('.anexos').getByRole('button', { name: 'Abrir archivo' }).click();
+  assert.deepEqual(readFileSync(await (await d).path()), pdf, 'el documento llega igual');
+  assert.equal(await raul.locator('.anexos input[type=file]').count(), 0, 'solo el mando anexa');
+  await raul.shot('124-respuesta');
+  step('documento anexo en la alerta');
+
+  // ---- Actas y formularios
+  await pc.getByLabel('Raúl Pino va').check();
+  await pc.getByRole('button', { name: 'En la nómina 1' }).waitFor();
+  await pc.field('Crear acta o formulario').selectOption({ label: 'AC-3 · Lista de chequeo del personal concurrente' });
+  assert.equal(await pc.field('Lugar de concurrencia').inputValue(), 'Quebrada inventada');
+  assert.equal(await pc.field('Cuerpo de Bomberos de').inputValue(), 'Pueblo Inventado', 'sale de las fichas');
+  await pc.locator('.fija tbody tr', { hasText: '11111111-1' }).waitFor();
+  await pc.field('Teléfono fijo').fill('73 200 0000');
+  await pc.shot('125-formulario');
+  // Ir a otra sección no pierde lo escrito.
+  await pc.btn('Personal').click();
+  await pc.locator('.oficina > nav button', { hasText: 'Movilizaciones' }).click();
+  await pc.btn(NAME).click();
+  await pc.locator('.formularios tr', { hasText: 'Sin guardar' }).click();
+  assert.equal(await pc.field('Teléfono fijo').inputValue(), '73 200 0000');
+  await pc.btn('Guardar formulario').click();
+  await pc.has('Formulario guardado');
+  const ac3 = await printed('Imprimir o guardar PDF');
+  for (const t of ['AC-3', 'Pueblo Inventado', '73 200 0000', 'Raúl Pino', '11111111-1', 'Laura Soto']) assert.ok(ac3.includes(t), `el formulario impreso trae ${t}`);
+  // Otra persona lo cambia mientras: no se pisa.
+  const forms = async (w) => (await ask(w, `/api/gestion/movilizaciones/${acts[0].id}/formularios`)).json();
+  const [f] = await forms(who.olga);
+  assert.ok(!JSON.stringify(f.datos).includes('11111111-1'), 'lo de las fichas no se copia al formulario');
+  assert.equal((await ask(who.raul, `/api/gestion/movilizaciones/${acts[0].id}/formularios`)).status, 403);
+  await ask(who.olga, `/api/gestion/movilizaciones/${acts[0].id}/formularios`, { method: 'POST', body: JSON.stringify({ ...f, datos: { ...f.datos, telefono_fijo: 'de Olga' } }) });
+  await pc.field('Teléfono fijo').fill('de Laura');
+  await pc.btn('Guardar formulario').click();
+  await pc.has(/Otra persona guardó cambios/);
+  assert.equal((await forms(who.olga))[0].datos.telefono_fijo, 'de Olga');
+  await pc.btn('Descartar mis cambios').click();
+  await pc.waitForFunction(() => [...document.querySelectorAll('.grupo-ficha input')].some((x) => x.value === 'de Olga'));
+  // Los nueve abren e imprimen.
+  for (const label of (await (async () => { await pc.btn(NAME).click(); return pc.field('Crear acta o formulario').locator('option').allTextContents(); })()).slice(1)) {
+    await pc.field('Crear acta o formulario').selectOption({ label });
+    await pc.getByRole('heading', { name: label }).waitFor();
+    const t = await printed('Imprimir o guardar PDF');
+    assert.ok(t.includes(NAME), label);
+    await pc.btn(NAME).click();
+  }
+  await pc.shot('126-formularios');
+  step('actas y formularios: se llenan, se guardan, no se pisan y se imprimen');
 }
 
 async function movilizacion({ office, phone, ask, step, BASE }) {
@@ -536,8 +716,8 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await pc.btn('Movilizaciones').click();
   await pc.has('Todavía no hay activaciones.');
   await pc.btn('Nueva activación').click();
-  await pc.field('Qué pasó').fill(NAME);
-  await pc.field('Lugar').fill('Cajón inventado');
+  await pc.field('Nombre del incidente').fill(NAME);
+  await pc.field('Lugar del incidente').fill('Cajón inventado');
   await pc.field('Coordenadas').fill('en el estero');
   await pc.btn('Crear activación').click();
   await pc.has(/No se entienden las coordenadas/);
@@ -546,10 +726,17 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await pc.btn('Crear activación').click();
   await pc.getByRole('heading', { name: NAME }).waitFor();
   assert.equal(await pc.locator('.fases [aria-current=step] b').innerText(), 'Monitoreo');
+  // Al mando le suena desde el monitoreo; a quien la abrió, no.
+  await olga.getByRole('alertdialog').getByText(/fase de monitoreo/).waitFor({ timeout: 45_000 });
+  await olga.shot('101-aviso-monitoreo');
+  await olga.btn('Enterado').click();
+  await pc.getByRole('button', { name: 'Enterados 1' }).waitFor({ timeout: 45_000 });
+  assert.deepEqual(await pc.field('Respuesta de Olga Díaz').locator('option').allTextContents(), ['Enterado', 'Sin respuesta'], 'fuera de la alerta no se pregunta disponibilidad');
   await olga.tab('Movilizaciones');
   await olga.row(NAME).waitFor({ timeout: 45_000 });
   await raul.tab('Movilizaciones');
   await raul.has('No hay ninguna activación en curso.');
+  assert.deepEqual(await (await ask(who.raul, '/api/avisos')).json().then((x) => x.alerts ?? x), [], 'al grupo no le llega el aviso del monitoreo');
   assert.deepEqual(await (await ask(who.raul, '/api/gestion/movilizaciones')).json(), [], 'el servidor no la entrega al grupo');
   assert.equal(await raul.btn('Nueva activación').count(), 0);
   step('una activación en monitoreo solo la ve el mando');
@@ -563,39 +750,40 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await pc.btn('Pasar a Alerta').click();
   await raul.getByRole('alertdialog').waitFor({ timeout: 45_000 });
   await raul.has(/Presentarse a las 07:00/);
-  await raul.btn('Enterado, puedo ir').waitFor({ timeout: 20_000 });
+  await raul.btn('Disponible').waitFor({ timeout: 20_000 });
   await raul.shot('102-alerta');
-  await raul.btn('Enterado, puedo ir').click();
+  await raul.btn('Disponible').click();
   await raul.getByRole('alertdialog').waitFor({ state: 'detached' });
-  await pc.getByRole('button', { name: 'Pueden 1' }).waitFor({ timeout: 45_000 });
-  assert.equal(await pc.field('Disponibilidad de Raúl Pino').inputValue(), 'si');
-  // Rosa lo deja para después, queda pendiente y responde sin señal.
-  await rosa.btn('Enterado, respondo después').click({ timeout: 45_000 });
-  await rosa.getByRole('button', { name: 'Grupo: 1 por responder' }).waitFor();
+  await pc.getByRole('button', { name: 'Disponibles 1' }).waitFor({ timeout: 45_000 });
+  assert.equal(await pc.field('Respuesta de Raúl Pino').inputValue(), 'disponible');
+  // Rosa da el enterado, y después responde sin señal.
+  await rosa.getByRole('alertdialog').getByRole('button', { name: 'Enterado', exact: true }).click({ timeout: 45_000 });
+  await pc.getByRole('button', { name: 'Enterados 1' }).waitFor({ timeout: 45_000 });
+  assert.equal(await pc.field('Respuesta de Rosa Vidal').inputValue(), 'enterado');
   await rosa.context().setOffline(true);
   await rosa.tab('Movilizaciones');
-  await rosa.row('responde si puedes ir').click();
-  await rosa.has('¿Puedes ir?');
+  await rosa.row('enterado').click();
+  await rosa.has('Respondiste: enterado');
   await rosa.shot('103-puedes-ir');
-  await rosa.btn('No puedo ir').click();
+  await rosa.btn('No disponible').click();
   await rosa.btn('Agregar comentario').click();
   await rosa.field('Comentario para el mando').fill('De turno hasta el lunes');
   await rosa.btn('Enviar comentario').click();
   await rosa.waitForTimeout(600);
   await rosa.reload();
   await rosa.tab('Movilizaciones');
-  await rosa.row('no puedes ir').waitFor();
+  await rosa.row('no disponible').waitFor();
   await rosa.context().setOffline(false);
-  await pc.getByRole('button', { name: 'No pueden 1' }).waitFor({ timeout: 45_000 });
+  await pc.getByRole('button', { name: 'No disponibles 1' }).waitFor({ timeout: 45_000 });
   await pc.has(/De turno hasta el lunes/);
   // Quien avisa por teléfono lo anota el mando.
-  await pc.field('Disponibilidad de Olga Díaz').selectOption('si');
-  await pc.getByRole('button', { name: 'Pueden 2' }).waitFor();
+  await pc.field('Respuesta de Olga Díaz').selectOption('disponible');
+  await pc.getByRole('button', { name: 'Disponibles 2' }).waitFor();
   step('alerta respondida desde el aviso, sin señal y por teléfono');
 
   // ---- Nómina y movilización: la operación queda en el mapa
   for (const n of ['Raúl Pino', 'Rosa Vidal']) await pc.getByLabel(`${n} va`).check();
-  await pc.has('Está en la nómina, pero avisó que no puede');
+  await pc.has('Está en la nómina, pero avisó que no está disponible');
   await pc.shot('104-nomina');
   await pc.getByLabel('Rosa Vidal va').uncheck();
   await pc.getByRole('button', { name: 'En la nómina 1' }).waitFor();
@@ -617,6 +805,10 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   assert.equal(await pc.field('Fase').inputValue(), 'operaciones');
   await pc.btn('Cancelar').click();
   await raul.btn('Enterado').click({ timeout: 45_000 });
+  // En movilización la lista es de enterados: Olga, que la cambió, y Raúl.
+  await pc.locator('li', { hasText: 'Raúl Pino' }).locator('select.visto').waitFor({ timeout: 45_000 });
+  assert.deepEqual(await pc.field('Respuesta de Raúl Pino').locator('option').allTextContents(), ['Enterado', 'Sin respuesta']);
+  await pc.has(/no disponible en la alerta/);
   await raul.tab('Movilizaciones');
   await raul.row('estás en la nómina').click();
   await raul.has('Estás en la nómina.');
@@ -645,11 +837,11 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await raul.shot('110-movilizaciones');
   await raul.row(NAME).click();
   await raul.has('La activación terminó.');
-  assert.equal(await raul.btn('No puedo ir').count(), 0);
+  assert.equal(await raul.btn('No disponible').count(), 0);
   step('recorre las fases hasta el cierre');
 }
 
-const scenes = { personas: [8095, personas], material: [8096, material], movilizacion: [8094, movilizacion] };
+const scenes = { personas: [8095, personas], material: [8096, material], movilizacion: [8094, movilizacion], parches: [8093, parches] };
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(scenes);
 browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const ok = await Promise.all(wanted.map((n) => scene(n, ...scenes[n])));

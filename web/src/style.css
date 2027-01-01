@@ -487,3 +487,7 @@ input[type='checkbox'] { flex: none; width: 22px; height: 22px; min-height: 0; m
 .nomina .si { border-color: var(--bien); color: var(--bien); font-weight: 700; }
 .nomina .no { border-color: var(--error); color: var(--error); font-weight: 700; }
 .texto-libre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.nomina .visto { border-color: var(--agua); color: var(--agua); font-weight: 700; }
+.elegido { border-color: var(--tinta); background: var(--tinta); color: var(--panel); font-weight: 700; }
+.anexos .boton { justify-self: start; }
+.aviso-campo { margin: 0; color: var(--error); font-weight: 700; }

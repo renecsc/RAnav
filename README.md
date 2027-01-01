@@ -197,7 +197,7 @@ Leer y escribir se ajustan por separado: quien escribe más de lo que lee sigue 
 Perfiles, cargos, asistencia, movilizaciones e inventario, para todo el año. Usa el mismo servidor, las mismas personas y la misma clave que el mapa. Desde la versión 0.11.0: primero hay que actualizar el servidor, porque con uno anterior los teléfonos solo muestran que falta actualizarlo.
 
 - **En el computador:** la app **Gestión del grupo** (Arch y Windows) o `/gestion.html` en la dirección del servidor. Ahí se llevan el personal, los cargos, las citaciones, el libro de asistencia, las movilizaciones, el inventario, las bitácoras y las hojas de cargo. El inventario se importa desde una planilla de Excel, y las tablas se descargan en CSV.
-- **En el teléfono:** la vista **Grupo**, aparte del mapa. Se entra con el botón de la persona, junto a la campana, y se vuelve con **Mapa**. Cada vista conserva lo que tenía abierto, y la grabación sigue. Tiene tres secciones: **Perfil** (fichas, documentos, asistencia y material a cargo), **Citaciones** y **Movilizaciones**. Responder, pasar lista y anotar en bitácoras funciona sin señal y se envía al volver.
+- **En el teléfono:** la vista **Grupo**, aparte del mapa. Se entra con el botón de la persona, junto a la campana, y se vuelve con **Mapa**. Cada vista conserva lo que tenía abierto, y la grabación sigue. Tiene tres secciones: **Perfil** (fichas, documentos, asistencia y hoja de cargo), **Citaciones** y **Movilizaciones**. Responder, pasar lista y anotar en bitácoras funciona sin señal y se envía al volver.
 
 Cada cargo tiene sus propios permisos, y los de una persona se suman si cumple varios. Se cambian en **Cargos**.
 
@@ -208,11 +208,15 @@ Cada cargo tiene sus propios permisos, y los de una persona se suman si cumple v
 | Operaciones | Las ve | Todas | Sí | Sí | Sí | No |
 | Salud | No | Todas | No | No | No | No |
 | Jefatura de cordada | Ve las de su cordada | No | No | No | No | No |
-| Todos | La propia | Lee la propia | Responde las suyas | Dice si puede ir | Ve y confirma su material | No |
+| Todos | La propia | Lee la propia | Responde las suyas | Responde si está disponible | Ve y confirma su hoja de cargo | No |
 
-- **Movilizaciones:** el líder u operaciones abren una activación y confirman cada fase: monitoreo, alerta, movilización, operaciones, desmovilización, post misión y cierre. Ninguna avanza sola. En monitoreo solo la ve el mando; el grupo la conoce desde la alerta. Cada cambio puede salir como aviso.
-- **Disponibilidad y nómina:** desde el mismo aviso cada persona dice si puede ir. El mando ve las respuestas. El líder y operaciones anotan las que llegan por teléfono o radio y marcan quiénes van. El resto ve la nómina, pero no las respuestas de los demás.
+- **Movilizaciones:** el líder u operaciones abren una activación y confirman cada fase: monitoreo, alerta, movilización, operaciones, desmovilización, post misión y cierre. Ninguna avanza sola. Al abrirla en monitoreo les suena al líder, planificación y operaciones, y solo ellos la ven; el grupo la conoce desde la alerta. Cada cambio puede salir como aviso.
+- **Disponibilidad y nómina:** en la alerta cada persona responde **Disponible**, **No disponible** o **Enterado**, desde el mismo aviso. En las demás fases basta el **Enterado**. El mando ve las respuestas. El líder y operaciones anotan las que llegan por teléfono o radio y marcan quiénes van. El resto ve la nómina, pero no las respuestas de los demás.
 - **Operación en el mapa:** se crea sola al pasar a movilización, con el nombre de la activación.
+- **Documentos anexos:** PDF o fotos que acompañan la activación. Los agregan el líder y operaciones; el grupo los ve desde la alerta.
+- **Actas y formularios:** en la ventana del computador, dentro de cada activación: acta, A-M-1, AC-3, AC-3B, AC-7, O-8, O-9, R-1 y R-2. Parten con lo que ya está en la activación, la nómina y las fichas, se guardan cifrados, solo los ve el mando y se imprimen o guardan como PDF. Los datos de las fichas se leen al abrir el formulario: no se copian en él.
+- **Citaciones:** se cita a todo el grupo, a la gerencia, a la mesa técnica o a una cordada. Quiénes forman la gerencia y la mesa técnica se marca en cada cargo. La lista y el libro se imprimen, también en blanco para firmar.
+- **Organigrama:** en **Cargos → Modificar organigrama** se arrastran los cargos. Cambiarlo no cambia los permisos.
 - **Inventario:** importar la misma planilla otra vez no duplica: muestra qué cambió y pide confirmar. Un incidente anotado en la bitácora deja el artículo en revisión.
 
 - **Ficha médica:** nace vacía. La registran el mando o salud, y cada persona solo lee la suya. Se guarda cifrada en el servidor, y queda anotado quién la abre y quién la cambia. La clave de administración no la abre: hay que entrar como persona.

@@ -39,7 +39,7 @@ export function Login() {
     setBusy(true);
     setErr('');
     try {
-      if (local) await login(name.trim() || 'Puesto de mando', await localKey());
+      if (local) await login(name.trim() || 'PC', await localKey());
       else await login(name, key, SOLO ? origin(server) : '');
       panel.value = enGrupo.value ? { t: 'profile' } : operation.value ? null : { t: 'ops' };
     } catch (x) {

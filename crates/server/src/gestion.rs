@@ -3,7 +3,7 @@
 use crate::{asistencia, avisos, cargos, db, equipo, material, movilizacion, perfiles, planilla, tiles, Admin, ApiError, Res, Shared, User, now, checked, image_mime};
 use axum::{
     body::Bytes,
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post, put},
@@ -15,6 +15,7 @@ pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/api/gestion", get(pulse))
         .route("/api/gestion/cargos", get(chart).post(save_cargo))
+        .route("/api/gestion/cargos/orden", post(arrange))
         .route("/api/gestion/personas", get(summary))
         .route("/api/gestion/personas/{id}/cargos", post(assign))
         .route("/api/gestion/personas/{id}/ficha", get(personal).post(save_personal))
@@ -29,6 +30,11 @@ pub fn routes() -> Router<Shared> {
         .route("/api/gestion/movilizaciones/respuestas", post(answer_activations))
         .route("/api/gestion/movilizaciones/{id}/fase", post(advance))
         .route("/api/gestion/movilizaciones/{id}/nomina", post(activation_roster))
+        .route("/api/gestion/movilizaciones/{id}/anexos", post(attach).layer(DefaultBodyLimit::max(MAX_FILE + 1024)))
+        .route("/api/gestion/anexos/{id}", get(get_attachment))
+        .route("/api/gestion/anexos/{id}/quitar", post(detach))
+        .route("/api/gestion/movilizaciones/{id}/formularios", get(forms).post(save_form))
+        .route("/api/gestion/formularios/{id}/quitar", post(drop_form))
         .route("/api/gestion/categorias", post(save_category))
         .route("/api/gestion/articulos", post(save_items).layer(DefaultBodyLimit::max(8 << 20)))
         .route("/api/gestion/articulos/{id}/bitacora", get(item_log))
@@ -60,6 +66,11 @@ async fn chart(State(app): State<Shared>, _: User) -> Res<Json<cargos::Organigra
 async fn save_cargo(State(app): State<Shared>, User(a): User, _: Admin, Json(k): Json<cargos::Cargo>) -> Res<Json<Value>> {
     let id = checked(app.db(move |c| cargos::save(c, &a, k, now())).await?)?;
     Ok(Json(json!({ "id": id })))
+}
+
+async fn arrange(State(app): State<Shared>, User(a): User, _: Admin, Json(l): Json<Vec<cargos::Lugar>>) -> Res<StatusCode> {
+    checked(app.db(move |c| cargos::arrange(c, &a, &l, now())).await?)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn assign(State(app): State<Shared>, User(a): User, _: Admin, Path(id): Path<String>, Json(l): Json<Vec<cargos::Asignado>>) -> Res<StatusCode> {
@@ -117,21 +128,41 @@ fn path(app: &Shared, id: &str) -> std::path::PathBuf {
     app.data.join("documentos").join(id)
 }
 
-async fn put_file(State(app): State<Shared>, User(a): User, Path(id): Path<String>, body: Bytes) -> Res<StatusCode> {
-    let mime = if body.starts_with(b"%PDF-") { Some("application/pdf") } else { image_mime(&body) };
+fn accepted(body: &Bytes) -> Res<&'static str> {
+    let mime = if body.starts_with(b"%PDF-") { Some("application/pdf") } else { image_mime(body) };
     let Some(mime) = mime else { return Err(ApiError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Solo se aceptan archivos PDF, JPG, PNG o WebP")) };
     if body.len() > MAX_FILE {
         return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "El archivo pesa más de 15 MB"));
     }
+    Ok(mime)
+}
+
+fn no_key() -> ApiError {
+    ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Falta la llave de los documentos en el servidor (salud.clave)")
+}
+
+async fn write_file(app: &Shared, id: &str, body: Bytes) -> Res<()> {
+    let (s, i) = (app.clone(), id.to_string());
+    let sealed = tokio::task::spawn_blocking(move || s.vault.seal(&i, &body)).await??.ok_or_else(no_key)?;
+    tiles::save(&path(app, id), &sealed).await?;
+    Ok(())
+}
+
+async fn read_file(app: &Shared, id: String, mime: String) -> Res<Response> {
+    let sealed = tokio::fs::read(path(app, &id)).await.map_err(|_| missing())?;
+    let s = app.clone();
+    let plain = tokio::task::spawn_blocking(move || s.vault.unseal(&id, &sealed)).await??.ok_or_else(no_key)?;
+    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-store".into())], plain).into_response())
+}
+
+async fn put_file(State(app): State<Shared>, User(a): User, Path(id): Path<String>, body: Bytes) -> Res<StatusCode> {
+    let mime = accepted(&body)?;
     let i = id.clone();
     let Some((_, _, had)) = app.db(move |c| perfiles::document(c, &a, &i, true)).await? else { return Err(missing()) };
     if had.is_some() {
         return Err(ApiError::new(StatusCode::CONFLICT, "Ese documento ya tiene su archivo: quítalo y agrega otro"));
     }
-    let (s, i) = (app.clone(), id.clone());
-    let sealed = tokio::task::spawn_blocking(move || s.vault.seal(&i, &body)).await??;
-    let Some(sealed) = sealed else { return Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Falta la llave de los documentos en el servidor (salud.clave)")) };
-    tiles::save(&path(&app, &id), &sealed).await?;
+    write_file(&app, &id, body).await?;
     app.db(move |c| perfiles::document_file(c, &id, mime)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -139,11 +170,7 @@ async fn put_file(State(app): State<Shared>, User(a): User, Path(id): Path<Strin
 async fn get_file(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<Response> {
     let i = id.clone();
     let Some((_, _, Some(mime))) = app.db(move |c| perfiles::document(c, &a, &i, false)).await? else { return Err(missing()) };
-    let sealed = tokio::fs::read(path(&app, &id)).await.map_err(|_| missing())?;
-    let s = app.clone();
-    let plain = tokio::task::spawn_blocking(move || s.vault.unseal(&id, &sealed)).await??;
-    let Some(plain) = plain else { return Err(ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "Falta la llave de los documentos en el servidor (salud.clave)")) };
-    Ok(([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-store".into())], plain).into_response())
+    read_file(&app, id, mime).await
 }
 
 async fn drop_document(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<StatusCode> {
@@ -258,7 +285,11 @@ async fn activations(State(app): State<Shared>, User(a): User) -> Res<Json<Vec<m
 }
 
 async fn save_activation(State(app): State<Shared>, User(a): User, Json(d): Json<movilizacion::Datos>) -> Res<StatusCode> {
-    paso(app.db(move |c| movilizacion::save(c, &a, &d, now())).await?)?;
+    let alert = paso(app.db(move |c| match movilizacion::save(c, &a, &d, now())? {
+        Ok(()) => Ok(Ok(avisos::last(c)?)),
+        Err(e) => Ok(Err(e)),
+    }).await?)?;
+    app.alerts.send_replace(alert);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -290,4 +321,56 @@ async fn answer_activations(State(app): State<Shared>, User(a): User, Json(l): J
         Ok((r, movilizacion::list(c, &a)?))
     }).await?;
     Ok(Json(json!({ "rechazos": rechazos, "movilizaciones": list })))
+}
+
+#[derive(serde::Deserialize)]
+struct Archivo {
+    #[serde(default)]
+    nombre: String,
+}
+
+async fn attach(State(app): State<Shared>, User(a): User, Path(id): Path<String>, Query(q): Query<Archivo>, body: Bytes) -> Res<Json<Value>> {
+    let (b, i) = (a.clone(), id.clone());
+    paso(app.db(move |c| movilizacion::may_attach(c, &b, &i)).await?)?;
+    let mime = accepted(&body)?;
+    // El nombre en el disco lo pone el servidor: quien anexa no puede pisar otro documento.
+    let file = uuid::Uuid::new_v4().to_string();
+    write_file(&app, &file, body).await?;
+    let f = file.clone();
+    let r = app.db(move |c| movilizacion::attach(c, &a, &id, &f, &q.nombre, mime, now())).await;
+    if !matches!(r, Ok(Ok(()))) {
+        let _ = tokio::fs::remove_file(path(&app, &file)).await;
+    }
+    paso(r?)?;
+    Ok(Json(json!({ "id": file })))
+}
+
+async fn get_attachment(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<Response> {
+    let i = id.clone();
+    let mime = app.db(move |c| movilizacion::attachment(c, &a, &i)).await?.ok_or_else(missing)?;
+    read_file(&app, id, mime).await
+}
+
+async fn detach(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<StatusCode> {
+    let i = id.clone();
+    paso(app.db(move |c| movilizacion::detach(c, &a, &i, now())).await?)?;
+    let _ = tokio::fs::remove_file(path(&app, &id)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn forms(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<Response> {
+    let s = app.clone();
+    let l = paso(app.db(move |c| movilizacion::forms(c, &s.vault, &a, &id)).await?)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(l)).into_response())
+}
+
+async fn save_form(State(app): State<Shared>, User(a): User, Path(id): Path<String>, Json(f): Json<movilizacion::Formulario>) -> Res<Json<Value>> {
+    let s = app.clone();
+    let at = paso(app.db(move |c| movilizacion::save_form(c, &s.vault, &a, &id, &f, now())).await?)?;
+    Ok(Json(json!({ "actualizado": at })))
+}
+
+async fn drop_form(State(app): State<Shared>, User(a): User, Path(id): Path<String>) -> Res<StatusCode> {
+    paso(app.db(move |c| movilizacion::drop_form(c, &a, &id, now())).await?)?;
+    Ok(StatusCode::NO_CONTENT)
 }

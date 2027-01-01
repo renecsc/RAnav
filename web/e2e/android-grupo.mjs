@@ -93,24 +93,24 @@ try {
   await until('la alerta aparece con la pantalla apagada', () => shown('Presentarse a las 07:00'), 60_000);
   sh('input keyevent 224; wm dismiss-keyguard');
   await p.getByRole('alertdialog').getByText(/Presentarse a las 07:00/).waitFor();
-  await btn('Enterado, puedo ir').click();
+  await btn('Disponible').click();
   await until('el puesto recibe la respuesta', async () => (await hers())?.disponible === true);
   console.log('✓ avisada con la pantalla apagada y respondida desde el aviso');
 
   // Sin servidor cambia la respuesta, la app se cierra a la fuerza y la respuesta llega al volver la señal.
   await tab('Movilizaciones');
   await row(NAME).click();
-  await p.getByText('Avisaste que puedes ir').waitFor();
+  await p.getByText('Respondiste: disponible').waitFor();
   await stop(); // quitar el túnel de adb no basta: las conexiones abiertas siguen vivas
-  await btn('No puedo ir').click();
-  await p.getByText('Avisaste que no puedes ir').waitFor();
+  await btn('No disponible').click();
+  await p.getByText('Respondiste: no disponible').waitFor();
   await wait(1500);
   await device.close().catch(() => {});
   sh(`am force-stop ${PKG}`);
   await wait(1500);
   p = await open();
   await tab('Movilizaciones');
-  await row('no puedes ir').waitFor();
+  await row('no disponible').waitFor();
   await start();
   await until('llega al volver la señal', async () => (await hers()).disponible === false, 75_000);
   console.log('✓ respondida sin señal, sobrevive a un cierre y se envía sola');

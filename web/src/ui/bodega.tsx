@@ -223,7 +223,7 @@ function Hojas() {
   const people = (roster.value?.people ?? []).filter((p) => p.active || l?.some((h) => h.persona === p.id));
   return <section><Cabecera en="hojas" />
     {err ? <p class="error" role="alert">{err}</p> : !l && <p class="nota">Cargando…</p>}
-    {l && <div class="tabla"><table><thead><tr><th>Código</th><th>Nombre</th><th>Material a cargo</th><th>Entregado</th><th>Confirmación</th></tr></thead>
+    {l && <div class="tabla"><table><thead><tr><th>Código</th><th>Nombre</th><th>Especies</th><th>Entregado</th><th>Confirmación</th></tr></thead>
       <tbody>{people.map((p) => { const h = l.find((x) => x.persona === p.id); const has = h?.items.filter((i) => i.tiene) ?? []; return <tr key={p.id} onClick={ir({ v: 'personal', id: p.id, tab: 'material' })}>
         <td class="mono">{p.code}</td><td class="junto"><button type="button" class="enlace-fila">{p.name}</button></td><td>{h ? has.length ? `${has.length} ${has.length === 1 ? 'especie' : 'especies'}` : 'Nada a cargo' : 'Sin hoja de cargo'}</td>
         <td>{h ? cuando(h.at) : '—'}</td><td class={h && !h.recibida ? 'mal' : ''}>{!h ? '—' : h.recibida ? `Recibió conforme, ${cuando(h.recibida)}` : 'Falta que confirme'}</td></tr>; })}</tbody></table></div>}

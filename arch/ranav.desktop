@@ -2,7 +2,7 @@
 Type=Application
 Name=RAnav
 GenericName=Navegación para búsqueda y rescate
-Comment=Operaciones, cordadas y mapas del puesto de mando
+Comment=Operaciones, cordadas y mapas del PC
 Exec=ranav-escritorio %F
 Icon=ranav
 Terminal=false

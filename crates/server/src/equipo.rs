@@ -122,13 +122,15 @@ pub struct Access {
     pub sign: String,
     /// Qué puede ver y registrar en la gestión del grupo: la suma de sus cargos.
     pub permisos: Permisos,
+    /// Gerencia y mesa técnica, si alguno de sus cargos las integra.
+    pub equipos: Vec<&'static str>,
 }
 
 impl Access {
     /// Quien entra con la clave de administración.
     pub fn owner(c: &Connection, name: String, team_hash: &str) -> Result<Self> {
         let sign = sign_key(c, "", team_hash)?;
-        Ok(Self { name, code: String::new(), role: None, cordada: None, admin: true, read: Scope::Todo, write: Scope::Todo, id: String::new(), sign, permisos: cargos::owner() })
+        Ok(Self { name, code: String::new(), role: None, cordada: None, admin: true, read: Scope::Todo, write: Scope::Todo, id: String::new(), sign, permisos: cargos::owner(), equipos: vec![] })
     }
 
     /// Firma de cada edición: código y nombre.
@@ -410,6 +412,7 @@ fn seal(c: &Connection, found: Option<(Access, String)>) -> Result<Option<Access
     found.map(|(mut a, key_hash)| {
         a.sign = sign_key(c, &a.id, &key_hash)?;
         a.permisos = cargos::of(c, &a.id, a.role.map_or("", Role::text), a.admin)?;
+        a.equipos = cargos::teams(c, &a.id)?;
         a.admin = a.can(Permiso::Cargos).write == Scope::Todo;
         Ok(a)
     }).transpose()
@@ -473,6 +476,7 @@ fn access(r: &rusqlite::Row) -> rusqlite::Result<Access> {
         id: r.get(8)?,
         sign: String::new(),
         permisos: Permisos::new(),
+        equipos: vec![],
     })
 }
 

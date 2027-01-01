@@ -10,7 +10,7 @@ const go = (p: Panel) => () => { panel.value = p; };
 const PROFILE = { t: 'profile' } as const;
 const STOCK = { t: 'stock' } as const;
 
-export const Gear = () => <Sheet title="Mi material a cargo" back={PROFILE} tall><MiHoja /></Sheet>;
+export const Gear = () => <Sheet title="Mi hoja de cargo" back={PROFILE} tall><MiHoja /></Sheet>;
 
 export function Stock() {
   useEffect(() => { refrescar().catch(() => {}); }, []);

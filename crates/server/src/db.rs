@@ -45,11 +45,13 @@ pub fn open(path: &Path) -> Result<Connection> {
     }
     // Los avisos son anteriores a las activaciones.
     add_column(&c, "alerts", "activacion TEXT")?;
+    add_column(&c, "documentos", "sin_vencimiento INTEGER NOT NULL DEFAULT 0")?;
+    crate::cargos::teams_schema(&c)?;
     c.execute("INSERT OR IGNORE INTO meta VALUES ('server_id', ?1)", [uuid::Uuid::new_v4().to_string()])?;
     Ok(c)
 }
 
-fn add_column(c: &Connection, table: &str, column: &str) -> Result<()> {
+pub(crate) fn add_column(c: &Connection, table: &str, column: &str) -> Result<()> {
     let name = column.split(' ').next().unwrap_or_default();
     if !c.prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2")?.exists([table, name])? {
         c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column}"))?;

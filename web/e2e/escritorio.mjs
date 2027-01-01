@@ -223,7 +223,7 @@ try {
     await w.sees('Al día');
     await w.shot('73-junta');
     const got = (await saved(KEY)).map((e) => [e.data.kind, e.data.name, e.data.pattern?.type ?? '', e.updated_by].join(' · ')).sort();
-    assert.deepEqual(got, ['operation · Op Escritorio ·  · Puesto de mando', 'search · Abanico 1 · abanico · Puesto de mando']);
+    assert.deepEqual(got, ['operation · Op Escritorio ·  · PC', 'search · Abanico 1 · abanico · PC']);
     assert.deepEqual([...new Set(readFileSync(join(tmp, 'pkexec.txt'), 'utf8').trim().split('\n'))].sort(), ['/usr/bin/ranav clave', '/usr/bin/ranav iniciar']);
     console.log('✓ en un computador vacío junta la operación completa y la deja en su servidor');
     await w.close();
