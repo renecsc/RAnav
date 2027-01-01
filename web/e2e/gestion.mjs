@@ -1,6 +1,6 @@
 // Gestión del grupo de punta a punta, con datos inventados: la ventana del computador y los teléfonos de planificación, una jefatura de cordada y dos rescatistas.
 // Son tres escenarios independientes, cada uno con su servidor, que corren a la vez.
-// Uso: npm run build && cargo build && node e2e/gestion.mjs [personas|material|movilizacion]   (CHROMIUM, CAPTURAS y RANAV_BIN como en campo.mjs)
+// Uso: npm run build && cargo build && node e2e/gestion.mjs [personas|material|movilizacion]   (CHROMIUM, CAPTURAS y RANAV_BIN como en campo.mjs; RANAV_WEB para probar otra compilación)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -60,7 +60,7 @@ async function scene(title, PORT, run) {
   const step = (x) => console.log(`  · ${title}: ${x} (${((Date.now() - t) / 1000).toFixed(0)} s)`);
 
 
-  const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'warn' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: process.env.RANAV_WEB ?? `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'warn' }, stdio: ['ignore', 'ignore', 'inherit'] });
   let ok = true;
   try {
     for (let i = 0; !(await fetch(`${BASE}/api/salud`).then((r) => r.ok).catch(() => false)); i++) {
@@ -491,11 +491,11 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   const post = async (path, body) => { const r = await ask(admin, path, { method: 'POST', body: JSON.stringify(body) }); assert.equal(r.status, 200, `${path}: ${await r.clone().text()}`); return r.json(); };
   const norte = (await post('/api/equipo/cordadas', { name: 'Cordada Norte', active: true })).id, sur = (await post('/api/equipo/cordadas', { name: 'Cordada Sur', active: true })).id;
   const add = async (name, role, cordada = null) => { const r = await post('/api/equipo/personas', { name, role, cordada, active: true }); return { id: r.person.id, code: r.person.code, key: r.key, link: `${BASE}/#codigo=${encodeURIComponent(r.person.code)}&clave=${r.key}` }; };
-  const who = { laura: await add('Laura Soto', 'lider'), pablo: await add('Pablo Rivas', 'planificacion'), raul: await add('Raúl Pino', 'rescatista', norte), rosa: await add('Rosa Vidal', 'rescatista', sur) };
-  const pablo = await phone('Pablo Rivas', who.pablo);
-  await pablo.field('Nueva operación').fill('Entrenamiento inventado');
-  await pablo.btn('Crear operación').click();
-  await pablo.locator('.operacion-actual', { hasText: 'Al día' }).waitFor();
+  const who = { laura: await add('Laura Soto', 'lider'), olga: await add('Olga Díaz', 'operaciones'), raul: await add('Raúl Pino', 'rescatista', norte), rosa: await add('Rosa Vidal', 'rescatista', sur) };
+  const olga = await phone('Olga Díaz', who.olga);
+  await olga.field('Nueva operación').fill('Entrenamiento inventado');
+  await olga.btn('Crear operación').click();
+  await olga.locator('.operacion-actual', { hasText: 'Al día' }).waitFor();
   const [pc, raul, rosa] = await Promise.all([office('Oficina'), phone('Raúl Pino', who.raul), phone('Rosa Vidal', who.rosa)]);
   await pc.login(who.laura.code, who.laura.key);
   const NAME = 'Búsqueda inventada en el cajón';
@@ -546,8 +546,8 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await pc.btn('Crear activación').click();
   await pc.getByRole('heading', { name: NAME }).waitFor();
   assert.equal(await pc.locator('.fases [aria-current=step] b').innerText(), 'Monitoreo');
-  await pablo.tab('Movilizaciones');
-  await pablo.row(NAME).waitFor({ timeout: 45_000 });
+  await olga.tab('Movilizaciones');
+  await olga.row(NAME).waitFor({ timeout: 45_000 });
   await raul.tab('Movilizaciones');
   await raul.has('No hay ninguna activación en curso.');
   assert.deepEqual(await (await ask(who.raul, '/api/gestion/movilizaciones')).json(), [], 'el servidor no la entrega al grupo');
@@ -589,7 +589,7 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await pc.getByRole('button', { name: 'No pueden 1' }).waitFor({ timeout: 45_000 });
   await pc.has(/De turno hasta el lunes/);
   // Quien avisa por teléfono lo anota el mando.
-  await pc.field('Disponibilidad de Pablo Rivas').selectOption('si');
+  await pc.field('Disponibilidad de Olga Díaz').selectOption('si');
   await pc.getByRole('button', { name: 'Pueden 2' }).waitFor();
   step('alerta respondida desde el aviso, sin señal y por teléfono');
 
@@ -599,20 +599,20 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await pc.shot('104-nomina');
   await pc.getByLabel('Rosa Vidal va').uncheck();
   await pc.getByRole('button', { name: 'En la nómina 1' }).waitFor();
-  // El mando ya anotó la respuesta de Pablo: su aviso solo pide confirmarlo.
-  await pablo.btn('Enterado').click({ timeout: 45_000 });
-  // La oficina escribe un cambio mientras Pablo confirma otro: se entera y no pierde lo escrito.
+  // El mando ya anotó la respuesta de Olga: su aviso solo pide confirmarlo.
+  await olga.btn('Enterado').click({ timeout: 45_000 });
+  // La oficina escribe un cambio mientras Olga confirma otro: se entera y no pierde lo escrito.
   await pc.btn('Cambiar fase').click();
   await pc.field('Mensaje').fill('Borrador de la oficina');
-  await pablo.row(NAME).click();
-  await pablo.btn('Cambiar fase').click();
-  await pablo.has(/Se creará la operación en el mapa/);
-  await pablo.field('Mensaje').fill('Salida a las 08:00');
-  await pablo.shot('105-cambiar-fase-telefono');
-  await pablo.btn('Pasar a Movilización').click();
-  await pablo.btn('Abrir en el mapa').waitFor();
-  await pablo.shot('106-activacion-mando');
-  await pc.has(/Pablo Rivas la pasó a Movilización/);
+  await olga.row(NAME).click();
+  await olga.btn('Cambiar fase').click();
+  await olga.has(/Se creará la operación en el mapa/);
+  await olga.field('Mensaje').fill('Salida a las 08:00');
+  await olga.shot('105-cambiar-fase-telefono');
+  await olga.btn('Pasar a Movilización').click();
+  await olga.btn('Abrir en el mapa').waitFor();
+  await olga.shot('106-activacion-mando');
+  await pc.has(/Olga Díaz la pasó a Movilización/);
   assert.equal(await pc.field('Mensaje').inputValue(), 'Borrador de la oficina');
   assert.equal(await pc.field('Fase').inputValue(), 'operaciones');
   await pc.btn('Cancelar').click();

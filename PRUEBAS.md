@@ -104,7 +104,12 @@ En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o
 En la rama de trabajo, sin publicar. Las personas y los datos médicos de las pruebas son inventados.
 
 - **Servidor** (`cargo test -p ranav-server --test gestion`): la ficha médica nace vacía y solo la registran el mando o salud; queda cifrada, y una copia puesta a nombre de otra persona no se abre; los permisos de varios cargos se suman; nadie puede darse más de los que tiene; las alertas salen solo de las tres jefaturas; una lista marcada sin señal vale aunque llegue tarde o repetida; una base de la versión publicada recibe los cargos sin perder nada.
-- **Uso completo** (`node e2e/gestion.mjs`): un computador y tres teléfonos emulados. Fichas, documentos, una lista pasada sin señal, un cargo nuevo y el libro de asistencia comparado con las marcas. Se revisa qué queda guardado en cada equipo, y que lo propio se borre al cerrar sesión.
+- **Material** (`--test material`): la planilla se importa sin duplicar, una anotación repetida cuenta una vez, un incidente saca el artículo de servicio, y solo el mando recibe inventario, bitácoras y hojas.
+- **Movilizaciones** (`--test movilizacion`): solo el líder y operaciones cambian la fase o la nómina; un cargo que lleva las fases sin permiso de alertas no puede avisar; en monitoreo el grupo no recibe nada; dos personas que cambian la fase a la vez no se pisan; reintentar no avisa dos veces; cada quien responde solo por sí; una respuesta vieja no reemplaza a una nueva; nadie fuera del mando ve las respuestas ajenas; y la operación del mapa se crea una sola vez.
+- **Uso completo** (`node e2e/gestion.mjs`): un computador y varios teléfonos emulados, en tres escenarios.
+  - `personas`: fichas, documentos, una lista pasada sin señal, un cargo nuevo y el libro de asistencia comparado con las marcas. Se revisa qué queda guardado en cada equipo, y que lo propio se borre al cerrar sesión.
+  - `material`: importación, usos e incidentes anotados sin señal, revisión por unidad, visto bueno y hoja de cargo confirmada.
+  - `movilizacion`: las dos vistas del teléfono conservan lo que estaba a medias y la grabación sigue; el botón Atrás; una activación de monitoreo a cierre; respuestas desde el aviso, sin señal y por teléfono; nómina, y la operación abierta en el mapa.
 - **Ventanas de Linux y Windows** (`node e2e/escritorio.mjs`, `node e2e/windows.mjs`): la gestión se abre aparte, a la vez que el mapa, y guarda el libro en Descargas.
 - **Arch** (`arch/probar.sh`): se borra la carpeta de datos, y desde los respaldos vuelven la base, una ficha médica y un documento.
 
@@ -251,10 +256,14 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **`ranav estado` justo después de reiniciar:** decía «Servidor detenido» porque preguntaba una sola vez, antes de que partiera. Ahora insiste hasta 10 s, y la prueba de Arch lo exige.
 
 - **Gestión, antes de publicarla:** al cerrar sesión, quien entraba después caía en la ficha que la persona anterior dejó abierta; y una falta justificada perdía el motivo que había dado la propia persona si la lista se pasaba sin señal. Las encontró `gestion.mjs`.
+- **Movilizaciones, antes de publicarlas:** «Abrir en el mapa» fallaba si la operación aún no llegaba al teléfono; ahora la trae en ese momento. Y si otra persona cambiaba la fase mientras se escribía un aviso, el texto se perdía sin explicación; ahora se conserva y se dice quién la cambió.
 
 ## Valores de prueba que cambiaron, y por qué
 
 - **Tarjeta de coordenadas en la ventana (`puesto`):** la prueba esperaba la lista de operaciones al recargar, pero si la sincronización terminaba antes, RAnav abría directo en la operación. Medido: pasa igual en la 0.10.1. Ahora abre la lista desde «Más»; las comprobaciones no cambiaron.
+- **Citaciones, listas, inventario y bitácoras:** varias pruebas esperaban que las jefaturas de cordada citaran y pasaran lista, y que logística, seguridad, rescate técnico y telecomunicaciones anotaran en bitácoras. El grupo decidió que todo eso lo lleva el mando. Ahora se exige lo contrario: que el servidor se lo niegue.
+- **Fases:** la primera versión dejaba que planificación las cambiara. La tabla de permisos que aprobó el grupo se las da al líder y a operaciones, así que se corrigió el servidor y ahora se exige que a planificación se lo niegue.
+- **Vista del grupo:** cambiaron los pasos para llegar a cada pantalla en `gestion.mjs`; las comprobaciones son las mismas.
 - **Administrar el equipo:** una prueba exigía que el líder no pudiera crear personas ni cordadas. El grupo decidió que el líder administra, así que ese rechazo se comprueba ahora con planificación, y se agregó que el líder sí puede.
 
 - **Windows, dirección pública:** una corrida falló porque el DNS simulado de la prueba aún no había partido. Ahora espera a que responda; lo que se exige a RAnav no cambió.

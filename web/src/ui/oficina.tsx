@@ -306,7 +306,7 @@ function Historial({ persona }: { persona: string }) {
 
 const PERMISOS: [Permiso, string, string][] = [
   ['personal', 'Fichas personales y documentos', 'Contacto, emergencia, cursos'], ['salud', 'Fichas médicas', 'Cada apertura queda anotada'], ['asistencia', 'Asistencia', 'Citar, pasar lista y ver el libro'],
-  ['cargos', 'Cargos y accesos', 'Crear personas, dar claves y cambiar permisos'], ['alertas', 'Alertas del mando', 'Enviarlas desde RAnav'],
+  ['cargos', 'Cargos y accesos', 'Crear personas, dar claves y cambiar permisos'], ['alertas', 'Alertas del mando', 'Enviarlas desde RAnav'], ['activaciones', 'Movilizaciones', 'Abrirlas, cambiar la fase y armar la nómina'],
   ['inventario', 'Inventario', 'Agregar, editar e importar artículos'], ['bitacoras', 'Bitácoras del material', 'Anotar usos y revisiones'], ['hojas', 'Hojas de cargo', 'Entregar y recibir material de cada persona'],
 ];
 
@@ -349,7 +349,7 @@ function Cargo_({ k }: { k?: Cargo }) {
     <Select label="Depende de" value={v.depende ?? ''} options={[['', 'Nadie'], ...o.cargos.filter((x) => x.id !== k?.id && x.activo).map((x) => [x.id, x.nombre] as const)]} onChange={(d) => set({ depende: d || null })} />
     <table class="permisos"><thead><tr><th>Permiso</th><th>Ver</th><th>Registrar</th></tr></thead><tbody>{PERMISOS.map(([p, l, hint]) => {
       const x = v.permisos[p] ?? { read: 'nada', write: 'nada' };
-      const levels = (['nada', 'cordada', 'todo'] as Scope[]).filter((s) => s !== 'cordada' || !['cargos', 'alertas', 'inventario', 'bitacoras'].includes(p)).map((s) => <option key={s} value={s}>{{ nada: 'No', cordada: 'Su cordada', todo: 'Todo el grupo' }[s]}</option>);
+      const levels = (['nada', 'cordada', 'todo'] as Scope[]).filter((s) => s !== 'cordada' || !['cargos', 'alertas', 'activaciones', 'inventario', 'bitacoras'].includes(p)).map((s) => <option key={s} value={s}>{{ nada: 'No', cordada: 'Su cordada', todo: 'Todo el grupo' }[s]}</option>);
       return <tr key={p}><th scope="row">{l}<small>{hint}</small></th>
         <td><select aria-label={`Ver: ${l}`} value={x.read} onChange={(e) => perm(p, { read: e.currentTarget.value as Scope })}>{levels}</select></td>
         <td><select aria-label={`Registrar: ${l}`} value={x.write} onChange={(e) => perm(p, { write: e.currentTarget.value as Scope })}>{levels}</select></td></tr>;

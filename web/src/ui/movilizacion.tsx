@@ -1,9 +1,9 @@
 /** Activaciones: las mismas piezas en el teléfono y en la ventana de gestión. */
 import { useEffect, useState } from 'preact/hooks';
 import { LEVELS, type Level } from '../avisos';
-import { cordadaName, session } from '../equipo';
+import { can, cordadaName, session } from '../equipo';
 import { cuando, refrescar } from '../gestion';
-import { activacion, anotarRespuesta, cambiarFase, FASES, gente, guardar, laFase, llevaFases, nomina, pide, responder, respuesta, type Activacion, type Fase } from '../movilizacion';
+import { activacion, anotarRespuesta, cambiarFase, FASES, gente, guardar, laFase, llevaFases, nomina, pide, responder, respuesta, sigueFases, type Activacion, type Fase } from '../movilizacion';
 import { toast } from '../state';
 import { Choice, Select } from './forms';
 import { Area, In, sinSenal } from './gestion';
@@ -53,7 +53,7 @@ export function Nomina({ a, alerta }: { a: Activacion; alerta?: (persona: string
   const all = gente(a);
   const edit = llevaFases() && a.fase !== 'cerrada';
   const van = all.filter((p) => respuesta(a, p.id)?.va);
-  if (!llevaFases()) return <section><h3>Nómina <span class="cuenta">{van.length}</span></h3>
+  if (!sigueFases()) return <section><h3>Nómina <span class="cuenta">{van.length}</span></h3>
     {van.length ? <ul class="nomina">{van.map((p) => <li key={p.id}><span><b>{p.code} · {p.name}</b><small>{p.cordada ? cordadaName(p.cordada) : 'Mando'}</small></span></li>)}</ul> : <p class="nota">El mando todavía no define quiénes van.</p>}
   </section>;
   const is = { todas: () => true, si: (d: boolean | null | undefined) => d === true, no: (d: boolean | null | undefined) => d === false, falta: (d: boolean | null | undefined) => d == null };
@@ -85,7 +85,8 @@ export function CambiarFase({ a, listo }: { a: Activacion; listo: () => void }) 
   const next = FASES[FASES.findIndex((f) => f.id === a.fase) + 1] ?? FASES[1];
   const [fase, setFase] = useState<Fase>(next.id);
   const [msg, setMsg] = useState('');
-  const [level, setLevel] = useState<Level | ''>(next.nivel);
+  const alerts = can('alertas').write === 'todo';
+  const [level, setLevel] = useState<Level | ''>(alerts ? next.nivel : '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   // Reintentar tras un corte usa el mismo identificador: no avisa dos veces.
@@ -95,7 +96,7 @@ export function CambiarFase({ a, listo }: { a: Activacion; listo: () => void }) 
   const [base, setBase] = useState(a.fase);
   useEffect(() => {
     if (a.fase === base || last?.id === id) return;
-    setBase(a.fase); setFase(next.id); setLevel(next.nivel);
+    setBase(a.fase); setFase(next.id); setLevel(alerts ? next.nivel : '');
     setErr(`${last?.por ?? 'Otra persona'} la pasó a ${laFase(a.fase).nombre}. Revisa la fase antes de confirmar.`);
   }, [a.fase]);
   const f = laFase(fase);
@@ -113,10 +114,10 @@ export function CambiarFase({ a, listo }: { a: Activacion; listo: () => void }) 
     } catch (e) { setErr((was) => was || sinSenal(e)); } finally { setBusy(false); }
   };
   return <form class="contenido" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-    <Select label="Fase" value={fase} options={FASES.filter((x) => x.id !== a.fase).map((x) => [x.id, x.nombre] as const)} onChange={(v) => { setFase(v as Fase); setLevel(laFase(v as Fase).nivel); }} />
+    <Select label="Fase" value={fase} options={FASES.filter((x) => x.id !== a.fase).map((x) => [x.id, x.nombre] as const)} onChange={(v) => { setFase(v as Fase); setLevel(alerts ? laFase(v as Fase).nivel : ''); }} />
     <p class="nota">{f.que}{fase === 'movilizacion' && !a.operacion ? ' Se creará la operación en el mapa.' : ''}</p>
     <label class="campo"><span>Mensaje</span><textarea rows={3} maxLength={300} value={msg} placeholder="Hora y lugar de presentación, equipo que llevar" onInput={(e) => setMsg(e.currentTarget.value)} /></label>
-    <Select label="Aviso" value={level} options={[...LEVELS, ['', 'No avisar']]} onChange={(v) => setLevel(v as Level | '')} />
+    {alerts && <Select label="Aviso" value={level} options={[...LEVELS, ['', 'No avisar']]} onChange={(v) => setLevel(v as Level | '')} />}
     <p class="nota">{!level ? 'No sonará en ningún teléfono.' : known ? 'Llegará a todo el grupo.' : 'Llegará solo al mando: el grupo todavía no conoce esta activación.'}</p>
     {err && <p class="error" role="alert">{err}</p>}
     <button class="principal" disabled={busy}>{busy ? 'Enviando…' : fase === 'cerrada' ? 'Cerrar activación' : `Pasar a ${f.nombre}`}</button>

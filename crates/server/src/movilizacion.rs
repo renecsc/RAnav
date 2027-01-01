@@ -2,9 +2,9 @@
 //!
 //! El mando confirma cada fase según lo que indique el Sistema Nacional de Operaciones: aquí nada avanza solo.
 
-use crate::avisos::{self, commands, Level, NewAlert, Point};
-use crate::cargos;
-use crate::equipo::{tidy, Access, ALL, COMMAND};
+use crate::avisos::{self, Level, NewAlert, Point};
+use crate::cargos::{self, Permiso};
+use crate::equipo::{tidy, Access, Scope, ALL, COMMAND};
 use crate::perfiles::{note, Paso};
 use anyhow::Result;
 use ranav_core::{coords, model::Payload};
@@ -35,7 +35,7 @@ fn fase(id: &str) -> Option<&'static str> {
 /// Mientras solo hay monitoreo la conoce el mando: el grupo entra cuando se le pide disponibilidad.
 const DEL_GRUPO: &str = "EXISTS (SELECT 1 FROM fases f WHERE f.activacion = a.id AND f.fase NOT IN ('monitoreo', 'cerrada'))";
 
-const SOLO_MANDO: (u16, &str) = (403, "Las activaciones las lleva el mando");
+const SOLO_JEFES: (u16, &str) = (403, "Las fases y la nómina las lleva el líder o la jefatura de operaciones");
 const NO_EXISTE: (u16, &str) = (404, "Esa activación no existe");
 
 #[derive(Serialize)]
@@ -71,9 +71,18 @@ pub struct Convocado {
     pub va: bool,
 }
 
+/// Abre activaciones, cambia la fase y arma la nómina.
+fn leads(a: &Access) -> bool {
+    a.can(Permiso::Activaciones).write == Scope::Todo
+}
+/// Ve también el monitoreo y lo que respondió cada persona.
+fn follows(a: &Access) -> bool {
+    a.can(Permiso::Activaciones).read == Scope::Todo
+}
+
 /// Todas para el mando. El resto ve las del grupo, su propia respuesta y quiénes van, sin lo que respondió cada uno.
 pub fn list(c: &Connection, a: &Access) -> Result<Vec<Activacion>> {
-    let all = commands(a);
+    let all = follows(a);
     let mut l = c
         .prepare(&format!("SELECT id, nombre, lugar, lat, lon, detalle, fase, operacion, creada FROM activaciones a WHERE ?1 OR {DEL_GRUPO} ORDER BY creada DESC, id LIMIT 200"))?
         .query_map([all], |r| {
@@ -124,8 +133,8 @@ pub struct Datos {
 
 /// Crea una activación, en monitoreo, o corrige sus datos.
 pub fn save(c: &mut Connection, a: &Access, d: &Datos, now: i64) -> Paso<()> {
-    if !commands(a) {
-        return Ok(Err(SOLO_MANDO));
+    if !leads(a) {
+        return Ok(Err(SOLO_JEFES));
     }
     let (nombre, lugar) = (tidy(&d.nombre, 80), tidy(&d.lugar, 120));
     if nombre.is_empty() {
@@ -174,8 +183,12 @@ pub struct Avance {
 
 /// Cambia la fase y avisa. Al movilizar queda creada la operación en el mapa.
 pub fn advance(c: &mut Connection, a: &Access, id: &str, p: &Avance, now: i64) -> Paso<()> {
-    if !commands(a) {
-        return Ok(Err(SOLO_MANDO));
+    if !leads(a) {
+        return Ok(Err(SOLO_JEFES));
+    }
+    // Avisar es otro permiso: un cargo puede llevar las fases sin poder enviar alertas.
+    if p.avisar.is_some() && !avisos::commands(a) {
+        return Ok(Err((403, "Tu cargo no permite enviar alertas: elige «No avisar»")));
     }
     let Some(name) = fase(&p.fase) else { return Ok(Err((400, "Esa fase no existe"))) };
     if uuid::Uuid::parse_str(&p.id).is_err() {
@@ -228,8 +241,8 @@ fn operation(c: &Connection, a: &Access, name: &str, now: i64) -> Result<String>
 
 /// Agrega o saca personas de la nómina.
 pub fn roster(c: &mut Connection, a: &Access, id: &str, people: &[String], va: bool, now: i64) -> Paso<()> {
-    if !commands(a) {
-        return Ok(Err(SOLO_MANDO));
+    if !leads(a) {
+        return Ok(Err(SOLO_JEFES));
     }
     let tx = c.transaction()?;
     let Some((nombre, f)) = tx.query_row("SELECT nombre, fase FROM activaciones WHERE id = ?1", [id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).optional()? else {
@@ -277,11 +290,11 @@ pub fn answer(c: &mut Connection, a: &Access, l: Vec<Respuesta>, now: i64) -> Re
     let mut out = vec![];
     for r in l {
         let who = r.persona.as_deref().unwrap_or(&a.id);
-        let f: Option<String> = tx.prepare_cached(&format!("SELECT fase FROM activaciones a WHERE id = ?1 AND (?2 OR {DEL_GRUPO})"))?.query_row(params![r.activacion, commands(a)], |x| x.get(0)).optional()?;
+        let f: Option<String> = tx.prepare_cached(&format!("SELECT fase FROM activaciones a WHERE id = ?1 AND (?2 OR {DEL_GRUPO})"))?.query_row(params![r.activacion, follows(a)], |x| x.get(0)).optional()?;
         let error = match f.as_deref() {
             None => Some("Esa activación no existe"),
             _ if who.is_empty() => Some("La clave de administración no es una persona del grupo"),
-            _ if who != a.id && !commands(a) => Some("Solo el mando anota lo que respondió otra persona"),
+            _ if who != a.id && !leads(a) => Some("Solo quien lleva la nómina anota lo que respondió otra persona"),
             Some("cerrada") => Some("La activación ya está cerrada"),
             _ => None,
         };

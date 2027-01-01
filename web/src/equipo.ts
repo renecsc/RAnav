@@ -6,7 +6,7 @@ import type { Entity, Kind } from './types';
 export type Role = 'lider' | 'planificacion' | 'operaciones' | 'jefe' | 'navegacion' | 'rescatista';
 export type Scope = 'todo' | 'cordada' | 'nada';
 /** Lo que dan los cargos en la gestión del grupo. */
-export type Permiso = 'personal' | 'salud' | 'asistencia' | 'cargos' | 'alertas' | 'inventario' | 'bitacoras' | 'hojas';
+export type Permiso = 'personal' | 'salud' | 'asistencia' | 'cargos' | 'alertas' | 'activaciones' | 'inventario' | 'bitacoras' | 'hojas';
 export interface Me {
   name: string; code: string; role: Role | null; cordada: string | null; admin: boolean; read: Scope; write: Scope;
   /** Solo cuando la app no viene del servidor (Android o sitio de GitHub). */

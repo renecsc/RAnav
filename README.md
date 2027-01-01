@@ -194,21 +194,26 @@ Leer y escribir se ajustan por separado: quien escribe más de lo que lee sigue 
 
 ### Gestión del grupo
 
-Perfiles, cargos y asistencia, para todo el año. Usa el mismo servidor, las mismas personas y la misma clave que el mapa. Todavía no está en la versión publicada.
+Perfiles, cargos, asistencia, movilizaciones e inventario, para todo el año. Usa el mismo servidor, las mismas personas y la misma clave que el mapa. Todavía no está en la versión publicada.
 
-- **En el computador:** la app **Gestión del grupo** (Arch y Windows) o `/gestion.html` en la dirección del servidor. Ahí se llevan el personal, los cargos, las citaciones y el libro de asistencia, que se descarga en CSV.
-- **En el teléfono:** **Más → Mi perfil**. Cada persona ve sus fichas, sus documentos, su asistencia y el organigrama, y responde las citaciones. Las jefaturas de cordada citan y pasan lista. Funciona sin señal y se envía al volver.
+- **En el computador:** la app **Gestión del grupo** (Arch y Windows) o `/gestion.html` en la dirección del servidor. Ahí se llevan el personal, los cargos, las citaciones, el libro de asistencia, las movilizaciones, el inventario, las bitácoras y las hojas de cargo. El inventario se importa desde una planilla de Excel, y las tablas se descargan en CSV.
+- **En el teléfono:** la vista **Grupo**, aparte del mapa. Se entra con el botón de la persona, junto a la campana, y se vuelve con **Mapa**. Cada vista conserva lo que tenía abierto, y la grabación sigue. Tiene tres secciones: **Perfil** (fichas, documentos, asistencia y material a cargo), **Citaciones** y **Movilizaciones**. Responder, pasar lista y anotar en bitácoras funciona sin señal y se envía al volver.
 
 Cada cargo tiene sus propios permisos, y los de una persona se suman si cumple varios. Se cambian en **Cargos**.
 
-| Cargo | Fichas personales | Fichas médicas | Asistencia | Cargos y accesos | Alertas |
-|---|---|---|---|---|---|
-| Líder | Todas | Todas | Todo el grupo | Sí | Sí |
-| Planificación | Todas | Todas | Todo el grupo | No | Sí |
-| Operaciones | Las ve | Todas | Todo el grupo | No | Sí |
-| Salud | No | Todas | No | No | No |
-| Jefatura de cordada | Ve las de su cordada | No | Su cordada | No | No |
-| Todos | La propia | Lee la propia | La propia | No | No |
+| Cargo | Fichas personales | Fichas médicas | Citaciones y listas | Alertas y fases | Inventario, bitácoras y hojas de cargo | Cargos y accesos |
+|---|---|---|---|---|---|---|
+| Líder | Todas | Todas | Sí | Sí | Sí | Sí |
+| Planificación | Todas | Todas | Sí | Envía alertas; sigue las fases, sin cambiarlas | Sí | No |
+| Operaciones | Las ve | Todas | Sí | Sí | Sí | No |
+| Salud | No | Todas | No | No | No | No |
+| Jefatura de cordada | Ve las de su cordada | No | No | No | No | No |
+| Todos | La propia | Lee la propia | Responde las suyas | Dice si puede ir | Ve y confirma su material | No |
+
+- **Movilizaciones:** el líder u operaciones abren una activación y confirman cada fase: monitoreo, alerta, movilización, operaciones, desmovilización, post misión y cierre. Ninguna avanza sola. En monitoreo solo la ve el mando; el grupo la conoce desde la alerta. Cada cambio puede salir como aviso.
+- **Disponibilidad y nómina:** desde el mismo aviso cada persona dice si puede ir. El mando ve las respuestas. El líder y operaciones anotan las que llegan por teléfono o radio y marcan quiénes van. El resto ve la nómina, pero no las respuestas de los demás.
+- **Operación en el mapa:** se crea sola al pasar a movilización, con el nombre de la activación.
+- **Inventario:** importar la misma planilla otra vez no duplica: muestra qué cambió y pide confirmar. Un incidente anotado en la bitácora deja el artículo en revisión.
 
 - **Ficha médica:** nace vacía. La registran el mando o salud, y cada persona solo lee la suya. Se guarda cifrada en el servidor, y queda anotado quién la abre y quién la cambia. La clave de administración no la abre: hay que entrar como persona.
 - **La llave** de esas fichas es el archivo `salud.clave`, en la carpeta de datos. Sin él no se pueden leer: respáldalo.
@@ -256,7 +261,7 @@ cargo run -p ranav-server         # http://localhost:8080; la clave queda en dat
 cargo test                        # núcleo y servidor
 cd web && npm run check           # tipos
 npm run build && npm run test:e2e # jornada completa en teléfonos emulados
-node e2e/gestion.mjs              # fichas, cargos y asistencia, con un computador y tres teléfonos
+node e2e/gestion.mjs              # gestión del grupo: tres escenarios, con un computador y varios teléfonos
 node e2e/android.mjs app-debug.apk # grabación en segundo plano, con un emulador de Android encendido
 ```
 

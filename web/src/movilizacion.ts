@@ -30,7 +30,10 @@ export const laFase = (id: Fase) => FASES.find((f) => f.id === id) ?? FASES[0];
 /** En estas el grupo espera saber con quién cuenta. */
 const PIDE: Fase[] = ['alerta', 'movilizacion'];
 
-export const llevaFases = () => can('alertas').write === 'todo';
+/** Cambia fases y arma la nómina. */
+export const llevaFases = () => can('activaciones').write === 'todo';
+/** Ve lo que respondió cada persona. */
+export const sigueFases = () => can('activaciones').read === 'todo';
 
 /** Lo del servidor con lo respondido aquí encima. */
 export const activaciones = computed<Activacion[]>(() => {

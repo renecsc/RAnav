@@ -37,6 +37,8 @@ INSERT OR IGNORE INTO cargo_permiso VALUES
   ('planificacion','inventario','todo','todo'), ('planificacion','bitacoras','todo','todo'), ('planificacion','hojas','todo','todo'),
   ('operaciones','personal','todo','nada'), ('operaciones','salud','todo','todo'), ('operaciones','asistencia','todo','todo'), ('operaciones','alertas','todo','todo'),
   ('operaciones','inventario','todo','todo'), ('operaciones','bitacoras','todo','todo'), ('operaciones','hojas','todo','todo'),
+  -- Las fases las confirman el líder y operaciones. Planificación las sigue y ve quién puede ir.
+  ('lider','activaciones','todo','todo'), ('operaciones','activaciones','todo','todo'), ('planificacion','activaciones','todo','nada'),
   ('salud','salud','todo','todo'),
   -- Las listas, el inventario, las bitácoras y las hojas de cargo son solo del mando: líder, planificación y operaciones.
   ('jefe','personal','cordada','nada');
@@ -54,6 +56,8 @@ pub enum Permiso {
     /// Cargos, permisos y claves de acceso.
     Cargos,
     Alertas,
+    /// Movilizaciones: abrirlas, cambiar la fase y armar la nómina. Con solo verlas se sigue el monitoreo y quién puede ir.
+    Activaciones,
     /// Artículos del grupo.
     Inventario,
     /// Uso y revisión de cualquier artículo. Quien está a cargo de una categoría anota en ella sin este permiso.
@@ -63,7 +67,7 @@ pub enum Permiso {
 }
 
 impl Permiso {
-    pub const ALL: [Self; 8] = [Self::Personal, Self::Salud, Self::Asistencia, Self::Cargos, Self::Alertas, Self::Inventario, Self::Bitacoras, Self::Hojas];
+    pub const ALL: [Self; 9] = [Self::Personal, Self::Salud, Self::Asistencia, Self::Cargos, Self::Alertas, Self::Activaciones, Self::Inventario, Self::Bitacoras, Self::Hojas];
     fn text(self) -> &'static str {
         match self {
             Self::Personal => "personal",
@@ -71,6 +75,7 @@ impl Permiso {
             Self::Asistencia => "asistencia",
             Self::Cargos => "cargos",
             Self::Alertas => "alertas",
+            Self::Activaciones => "activaciones",
             Self::Inventario => "inventario",
             Self::Bitacoras => "bitacoras",
             Self::Hojas => "hojas",

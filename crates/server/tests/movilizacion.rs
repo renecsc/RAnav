@@ -55,7 +55,11 @@ async fn solo_el_mando_activa_y_el_grupo_entra_en_la_fase_de_alerta() {
         assert_eq!(b.post(&format!("{URL}/{a}/nomina"), &p.t, json!({"personas": [p.id], "va": true})).await.0, 403);
         assert_eq!(b.say(&p.t, json!([{"activacion": a, "disponible": true, "at": 1}])).await.len(), 1, "no responde a lo que no ve");
     }
-    assert_eq!(b.step(&plan.t, &a, "monitoreo", "alerta", Some("urgente")).await.0, 204);
+    // Planificación sigue todo, pero no mueve las fases ni la nómina.
+    assert_eq!(b.step(&plan.t, &a, "monitoreo", "alerta", None).await.0, 403);
+    assert_eq!(b.post(URL, &plan.t, json!({"id": id(), "nombre": "Otra"})).await.0, 403);
+    assert_eq!(b.post(&format!("{URL}/{a}/nomina"), &plan.t, json!({"personas": [rosa.id], "va": true})).await.0, 403);
+    assert_eq!(b.step(&ops.t, &a, "monitoreo", "alerta", Some("urgente")).await.0, 204);
     for p in [&jefe, &nav, &rosa] {
         let v = b.one(&p.t, &a).await;
         assert_eq!((v["fase"].as_str(), v["nombre"].as_str(), v["detalle"].as_str()), (Some("alerta"), Some("Persona extraviada"), Some("Dos personas")));
@@ -67,7 +71,7 @@ async fn solo_el_mando_activa_y_el_grupo_entra_en_la_fase_de_alerta() {
     // La cronología guarda cada paso con quien lo confirmó.
     let v = b.one(&rosa.t, &a).await;
     let steps: Vec<_> = v["fases"].as_array().unwrap().iter().map(|f| (f["fase"].as_str().unwrap(), f["por"].as_str().unwrap())).collect();
-    assert_eq!(steps, [("monitoreo", "L1 Laura"), ("alerta", "P1 Pablo")]);
+    assert_eq!(steps, [("monitoreo", "L1 Laura"), ("alerta", "O1 Olga")]);
 }
 
 #[tokio::test]
@@ -200,4 +204,21 @@ async fn una_base_publicada_conserva_sus_avisos_y_recibe_las_activaciones() {
     let l = b.alerts(&b.admin).await;
     let l: Vec<_> = l.iter().map(|x| (x["text"].as_str().unwrap(), x["activacion"].as_str())).collect();
     assert_eq!(l, [("De antes", None), ("Después de actualizar, Cajón inventado: fase de alerta. Presentarse en el cuartel", Some(a.as_str()))]);
+}
+
+#[tokio::test]
+async fn llevar_las_fases_y_enviar_alertas_son_permisos_distintos() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let (ana, rosa) = (b.person("Ana", "navegacion", Some(&c1)).await, b.person("Rosa", "rescatista", Some(&c1)).await);
+    let (s, k) = b.post("/api/gestion/cargos", &b.admin, json!({"nombre": "Oficial de guardia", "depende": "operaciones", "permisos": {"activaciones": {"read": "todo", "write": "todo"}}})).await;
+    assert_eq!(s, 200, "{k}");
+    b.give(&ana, &[k["id"].as_str().unwrap()]).await;
+    let a = b.activate(&ana.t, "Simulacro").await;
+    let (s, v) = b.step(&ana.t, &a, "monitoreo", "alerta", Some("urgente")).await;
+    assert_eq!((s, v["error"].as_str()), (403, Some("Tu cargo no permite enviar alertas: elige «No avisar»")));
+    assert_eq!(b.one(&ana.t, &a).await["fase"], "monitoreo", "lo rechazado no deja la fase a medias");
+    assert_eq!(b.step(&ana.t, &a, "monitoreo", "alerta", None).await.0, 204);
+    assert_eq!(b.one(&rosa.t, &a).await["fase"], "alerta");
+    assert!(b.alerts(&rosa.t).await.is_empty());
 }
