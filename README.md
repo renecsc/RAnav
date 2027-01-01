@@ -194,7 +194,7 @@ Leer y escribir se ajustan por separado: quien escribe más de lo que lee sigue 
 
 ### Gestión del grupo
 
-Perfiles, cargos, asistencia, movilizaciones e inventario, para todo el año. Usa el mismo servidor, las mismas personas y la misma clave que el mapa. Todavía no está en la versión publicada.
+Perfiles, cargos, asistencia, movilizaciones e inventario, para todo el año. Usa el mismo servidor, las mismas personas y la misma clave que el mapa. Desde la versión 0.11.0: primero hay que actualizar el servidor, porque con uno anterior los teléfonos solo muestran que falta actualizarlo.
 
 - **En el computador:** la app **Gestión del grupo** (Arch y Windows) o `/gestion.html` en la dirección del servidor. Ahí se llevan el personal, los cargos, las citaciones, el libro de asistencia, las movilizaciones, el inventario, las bitácoras y las hojas de cargo. El inventario se importa desde una planilla de Excel, y las tablas se descargan en CSV.
 - **En el teléfono:** la vista **Grupo**, aparte del mapa. Se entra con el botón de la persona, junto a la campana, y se vuelve con **Mapa**. Cada vista conserva lo que tenía abierto, y la grabación sigue. Tiene tres secciones: **Perfil** (fichas, documentos, asistencia y material a cargo), **Citaciones** y **Movilizaciones**. Responder, pasar lista y anotar en bitácoras funciona sin señal y se envía al volver.

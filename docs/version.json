@@ -1,7 +1,7 @@
 {
-  "codigo": 10,
-  "nombre": "0.10.0",
-  "novedades": "Avisos desde el puesto de mando, con confirmación de quien los recibe. Permite las notificaciones y quita la restricción de batería para recibirlos con la pantalla apagada. Los permisos de leer y escribir ahora son independientes.",
-  "bytes": 3061242,
-  "sha256": "06579b86ef5a6ecb608ca8ad51919dd0be4500e69c27fa9d106707ecc7298ea6"
+  "codigo": 11,
+  "nombre": "0.11.0",
+  "novedades": "Vista del grupo, aparte del mapa: perfil, fichas, citaciones y movilizaciones, para decir si puedes ir desde el mismo aviso. Necesita que el servidor del grupo también esté en la 0.11.0.",
+  "bytes": 3082378,
+  "sha256": "47902363b4e94fb19378995daeac3f23ddefd807fd8c4ed705a7d9905340d244"
 }

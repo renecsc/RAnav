@@ -32,7 +32,12 @@ const front = () => sh("dumpsys window displays | grep -E 'mCurrentFocus|mFocuse
 let failed = false;
 vigilar(PKG);
 console.log(`Android ${sh('getprop ro.build.version.release')}`);
-const server = spawn(process.argv[3], [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: data, RANAV_CLAVE: KEY, RANAV_DIRECCION: '127.0.0.1:8099', RUST_LOG: 'warn' }, stdio: ['ignore', 'ignore', 'inherit'] });
+let server;
+const start = async () => {
+  server = spawn(process.argv[3], [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: data, RANAV_CLAVE: KEY, RANAV_DIRECCION: '127.0.0.1:8099', RUST_LOG: 'warn' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  await until('el servidor responde', () => fetch(`${BASE}/api/salud`).then((r) => r.ok));
+};
+const stop = () => new Promise((ok) => { server.once('exit', ok); server.kill('SIGKILL'); });
 let device;
 const problems = [];
 const open = async () => {
@@ -44,7 +49,7 @@ const open = async () => {
   return p;
 };
 try {
-  await until('el servidor responde', () => fetch(`${BASE}/api/salud`).then((r) => r.ok));
+  await start();
   const enter = async (name, key) => (await api('', '/api/entrar', { name, key, token: true })).token;
   const admin = await enter('Puesto', KEY);
   const norte = await api(admin, '/api/equipo/cordadas', { name: 'Norte' });
@@ -92,11 +97,11 @@ try {
   await until('el puesto recibe la respuesta', async () => (await hers())?.disponible === true);
   console.log('✓ avisada con la pantalla apagada y respondida desde el aviso');
 
-  // Sin señal cambia la respuesta, la app se cierra a la fuerza y la respuesta llega al volver la señal.
+  // Sin servidor cambia la respuesta, la app se cierra a la fuerza y la respuesta llega al volver la señal.
   await tab('Movilizaciones');
   await row(NAME).click();
   await p.getByText('Avisaste que puedes ir').waitFor();
-  adb('reverse', '--remove', 'tcp:8099');
+  await stop(); // quitar el túnel de adb no basta: las conexiones abiertas siguen vivas
   await btn('No puedo ir').click();
   await p.getByText('Avisaste que no puedes ir').waitFor();
   await wait(1500);
@@ -106,8 +111,7 @@ try {
   p = await open();
   await tab('Movilizaciones');
   await row('no puedes ir').waitFor();
-  assert.equal((await hers()).disponible, true, 'todavía no llega al puesto');
-  adb('reverse', 'tcp:8099', 'tcp:8099');
+  await start();
   await until('llega al volver la señal', async () => (await hers()).disponible === false, 75_000);
   console.log('✓ respondida sin señal, sobrevive a un cierre y se envía sola');
 
@@ -146,6 +150,6 @@ try {
   try { console.error(adb('logcat', '-d', '-s', 'RAnav:*').split('\n').slice(-30).join('\n')); } catch { /* emulador caído */ }
 }
 await device?.close().catch(() => {});
-server.kill();
+server?.kill();
 console.log(failed ? 'Con fallas' : 'Todo correcto');
 process.exit(failed ? 1 : 0);
