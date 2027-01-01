@@ -21,7 +21,7 @@ h2 { font-size: 18px; }
 .oficina > main { min-width: 0; padding: 28px 32px 48px; }
 .oficina section { display: grid; gap: 20px; align-content: start; grid-template-columns: minmax(0, 1fr); }
 .angosto { max-width: 820px; }
-.oficina .botones > *, .contenido > :is(button, .boton):not(.peligro) { flex: none; justify-self: start; }
+.oficina .botones > *, section > button, .contenido > :is(button, .boton):not(.peligro) { flex: none; justify-self: start; }
 .junto { white-space: nowrap; }
 section > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .volver { justify-self: start; padding: 0 10px 0 4px; border: 0; background: none; color: var(--agua); margin-bottom: -12px; }
@@ -33,7 +33,7 @@ section > header { display: flex; flex-wrap: wrap; align-items: center; justify-
 .filtros .interruptor { gap: 12px; min-height: 42px; padding: 0 6px; }
 
 .pestanas { display: flex; flex-wrap: wrap; gap: 0 4px; border-bottom: 1px solid var(--linea); }
-.pestanas button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--tinta2); margin-bottom: -1px; }
+.pestanas button { padding: 0 10px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--tinta2); margin-bottom: -1px; }
 .pestanas [aria-selected='true'] { color: var(--tinta); font-weight: 700; border-bottom-color: var(--acento); }
 
 .tabla { overflow-x: auto; }
@@ -43,9 +43,7 @@ thead th { font-size: 13px; color: var(--tinta2); white-space: nowrap; vertical-
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--suave); }
 .n { text-align: right; font-variant-numeric: tabular-nums; }
-.mal { color: var(--error); font-weight: 700; }
 td.mono { font-size: 13.5px; white-space: nowrap; }
-.enlace-fila { min-height: 0; padding: 0; border: 0; background: none; font-weight: 700; text-align: left; }
 tr:hover .enlace-fila { text-decoration: underline; }
 .libro { max-height: calc(100vh - 290px); overflow: auto; }
 .libro table { width: auto; }
@@ -72,6 +70,22 @@ tr:hover .enlace-fila { text-decoration: underline; }
 .ingreso .principal { width: 100%; }
 .tostadas { position: fixed; top: auto; bottom: 16px; left: auto; right: 16px; justify-items: end; }
 .tostadas div { padding: 8px 8px 8px 16px; pointer-events: auto; }
+
+.bitacora > li { padding: 14px 0; }
+.especies td { padding: 5px 10px 5px 0; vertical-align: middle; }
+.especies tbody tr { cursor: default; }
+.especies tbody tr:hover { background: none; }
+.especies .grupo th { padding-top: 18px; font-size: 15px; }
+.especies input:not([type='checkbox']) { width: 100%; min-width: 72px; }
+.especies td:first-child { width: 34%; }
+.especies td:nth-child(2) { width: 14%; }
+.tilde { display: flex; align-items: center; gap: 10px; min-height: 42px; }
+details > summary { min-height: 40px; padding: 8px 0; cursor: pointer; }
+.unidades .marcas { grid-column: 2; }
+.unidades > li > :is(.dos, .campo) { grid-column: 1 / -1; }
+
+.amplios { grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+label.boton { justify-self: start; }
 
 @media (max-width: 860px) {
   .oficina { grid-template-columns: minmax(0, 1fr); }

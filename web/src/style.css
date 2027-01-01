@@ -432,3 +432,17 @@ input:disabled, select:disabled, textarea:disabled { opacity: 1; border-color: v
 .organigrama :is(p, li > button) { display: grid; justify-items: start; justify-content: stretch; gap: 0; width: 100%; min-height: 48px; align-content: center; padding: 6px 8px; text-align: left; }
 .organigrama li > button { border-color: transparent; background: none; border-radius: 10px; }
 .organigrama li > button[aria-pressed='true'] { background: var(--suave); border-color: var(--tinta2); }
+.filtros { display: grid; gap: 14px; }
+.grupo-ficha { display: grid; gap: 14px; }
+.dos-marcas { grid-template-columns: repeat(3, 1fr); }
+.bitacora { display: grid; }
+.bitacora > li { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--linea); overflow-wrap: anywhere; }
+.bitacora p:first-child { display: grid; justify-items: start; }
+.bitacora .mal, .mal { color: var(--error); font-weight: 700; }
+.bitacora .detalle { white-space: pre-line; }
+.bitacora .anulada > :is(p, small):not(:last-child) { text-decoration: line-through; color: var(--tinta2); font-weight: 400; }
+.enlace-fila { min-height: 0; padding: 0; border: 0; background: none; font-weight: 700; text-align: left; }
+.elegir label { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--linea); }
+.elegir label > span { display: grid; min-width: 0; }
+input[type='checkbox'] { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--bien); }
+.dos input { min-width: 0; }

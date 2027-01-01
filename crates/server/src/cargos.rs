@@ -36,12 +36,10 @@ INSERT OR IGNORE INTO cargo_permiso VALUES
   ('planificacion','personal','todo','todo'), ('planificacion','salud','todo','todo'), ('planificacion','asistencia','todo','todo'), ('planificacion','alertas','todo','todo'),
   ('planificacion','inventario','todo','todo'), ('planificacion','bitacoras','todo','todo'), ('planificacion','hojas','todo','todo'),
   ('operaciones','personal','todo','nada'), ('operaciones','salud','todo','todo'), ('operaciones','asistencia','todo','todo'), ('operaciones','alertas','todo','todo'),
-  ('operaciones','inventario','todo','nada'), ('operaciones','bitacoras','todo','nada'), ('operaciones','hojas','todo','nada'),
-  ('logistica','inventario','todo','todo'), ('logistica','bitacoras','todo','todo'), ('logistica','hojas','todo','todo'),
+  ('operaciones','inventario','todo','todo'), ('operaciones','bitacoras','todo','todo'), ('operaciones','hojas','todo','todo'),
   ('salud','salud','todo','todo'),
-  ('seguridad','inventario','todo','nada'), ('seguridad','bitacoras','todo','todo'), ('seguridad','hojas','todo','nada'),
-  -- Citar y pasar lista es del mando. La jefatura de cordada anota el uso y la revisión del material.
-  ('jefe','personal','cordada','nada'), ('jefe','inventario','todo','nada'), ('jefe','bitacoras','todo','todo');
+  -- Las listas, el inventario, las bitácoras y las hojas de cargo son solo del mando: líder, planificación y operaciones.
+  ('jefe','personal','cordada','nada');
 INSERT OR IGNORE INTO meta VALUES ('gestion_rev', '1');
 ";
 

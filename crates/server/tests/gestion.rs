@@ -179,8 +179,7 @@ async fn los_permisos_de_los_cargos_se_suman_y_se_pueden_cambiar() {
     let rosa = b.person("Rosa", "rescatista", Some(&c1)).await;
     assert_eq!(b.me(&rosa.t).await["permisos"], json!({}));
     b.give(&rosa, &["salud", "logistica"]).await;
-    let full = json!({"read": "todo", "write": "todo"});
-    assert_eq!(b.me(&rosa.t).await["permisos"], json!({"salud": full, "inventario": full, "bitacoras": full, "hojas": full}));
+    assert_eq!(b.me(&rosa.t).await["permisos"], json!({"salud": {"read": "todo", "write": "todo"}}));
     // Un cargo nuevo, con un permiso más.
     let (s, k) = b.post("/api/gestion/cargos", &b.admin, json!({"nombre": "Secretaría", "depende": "planificacion", "permisos": {"asistencia": {"read": "nada", "write": "todo"}}})).await;
     assert_eq!(s, 200);

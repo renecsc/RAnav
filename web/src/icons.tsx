@@ -42,6 +42,8 @@ export const P: Record<string, string> = {
   descarga: 'M12 4v10M8 10l4 4 4-4M5 20h14',
   carta: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14',
   ajustes: 'M5 7h9M18 7h1M5 17h1M10 17h9M16 5v4M8 15v4',
+  casco: 'M4 15a8 8 0 0 1 16 0M2.500 15h19v3h-19zM9.500 7.500V12M14.500 7.500V12',
+  caja: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
   lista: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   operacion: 'M4 7h6l2 2h8v10H4z',
   ir: 'M12 3l6 17-6-4-6 4z',

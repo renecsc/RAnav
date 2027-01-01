@@ -26,8 +26,8 @@ CREATE INDEX IF NOT EXISTS bitacora_articulo ON bitacora(articulo, at);
 CREATE TABLE IF NOT EXISTS hojas_cargo (
   id TEXT PRIMARY KEY, persona TEXT NOT NULL REFERENCES people(id), version INTEGER NOT NULL, items TEXT NOT NULL, nota TEXT NOT NULL, at INTEGER NOT NULL, por TEXT NOT NULL, recibida INTEGER, UNIQUE (persona, version));
 INSERT INTO categorias SELECT * FROM (VALUES
-  ('cuerdas', 'Material de cuerdas', 'rescate_tecnico', 1), ('comunicaciones', 'Equipo de comunicaciones', 'telecomunicaciones', 2), ('navegacion', 'Equipo de navegación', NULL, 3),
-  ('medico', 'Equipamiento médico', 'salud', 4), ('campamento', 'Equipamiento de campamento', NULL, 5), ('puesto', 'Equipamiento de puesto de mando', NULL, 6), ('bolsos', 'Bolsos, mochilas y otros', NULL, 7))
+  ('cuerdas', 'Material de cuerdas', NULL, 1), ('comunicaciones', 'Equipo de comunicaciones', NULL, 2), ('navegacion', 'Equipo de navegación', NULL, 3),
+  ('medico', 'Equipamiento médico', NULL, 4), ('campamento', 'Equipamiento de campamento', NULL, 5), ('puesto', 'Equipamiento de puesto de mando', NULL, 6), ('bolsos', 'Bolsos, mochilas y otros', NULL, 7))
   WHERE NOT EXISTS (SELECT 1 FROM categorias);
 ";
 
@@ -490,12 +490,13 @@ pub fn approve(c: &mut Connection, a: &Access, id: &str, now: i64) -> Paso<()> {
 pub fn entries(c: &Connection, a: &Access, articulo: Option<&str>) -> Result<Vec<Entrada>> {
     let all = a.can(Permiso::Bitacoras).read == Scope::Todo;
     let mine = in_charge(c, a)?;
-    Ok(c.prepare(&format!("SELECT {ENTRADA}, t.categoria FROM bitacora b JOIN articulos t ON t.id = b.articulo WHERE ?1 IS NULL OR b.articulo = ?1 ORDER BY b.fecha DESC, b.at DESC LIMIT 1000"))?
+    Ok(c.prepare(&format!("SELECT {ENTRADA}, t.categoria FROM bitacora b JOIN articulos t ON t.id = b.articulo WHERE ?1 IS NULL OR b.articulo = ?1 ORDER BY b.fecha DESC, b.at DESC"))?
         .query_map([articulo], |r| Ok((read_entry(r)?, r.get::<_, String>(17)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?
         .into_iter()
         .filter(|(_, cat)| all || mine.contains(cat))
         .map(|x| x.0)
+        .take(1000)
         .collect())
 }
 

@@ -43,83 +43,92 @@ impl Bodega for Bench {
     }
 }
 
+/// Un cargo creado por el grupo, con estos permisos, para una persona.
+async fn encargar(b: &Bench, p: &P, permisos: Value) -> String {
+    let (s, k) = b.post("/api/gestion/cargos", &b.admin, json!({"nombre": format!("Encargo {}", id()), "depende": "lider", "permisos": permisos})).await;
+    assert_eq!(s, 200, "{k}");
+    let k = k["id"].as_str().unwrap().to_string();
+    b.give(p, &[&k]).await;
+    k
+}
+
 #[tokio::test]
-async fn cada_cargo_anota_donde_le_corresponde() {
+async fn el_inventario_las_bitacoras_y_las_hojas_son_solo_del_mando() {
     let b = Bench::new().await;
     let c1 = b.cordada().await;
-    let (cuerda, botiquin, radio) = (b.item("MAT-1", "cuerdas").await, b.item("MED-1", "medico").await, b.item("TEL-1", "comunicaciones").await);
-    let rosa = b.person("Rosa", "rescatista", Some(&c1)).await;
-    let hoja = json!({"items": [{"grupo": "Uniforme", "especie": "Polera", "tiene": true}], "base": 0});
-    // Cargo, y qué puede: ver cuántos artículos, administrarlos, anotar en cuerdas, médico y comunicaciones, y entregar hojas de cargo.
-    let mesa = [
-        ("lider", None, 3, true, [true, true, true], true), ("planificacion", None, 3, true, [true, true, true], true), ("operaciones", None, 3, false, [false, false, false], false),
-        ("jefe", None, 3, false, [true, true, true], false), ("navegacion", None, 0, false, [false, false, false], false), ("rescatista", None, 0, false, [false, false, false], false),
-        ("rescatista", Some("logistica"), 3, true, [true, true, true], true), ("rescatista", Some("seguridad"), 3, false, [true, true, true], false),
-        ("rescatista", Some("salud"), 1, false, [false, true, false], false), ("rescatista", Some("rescate_tecnico"), 1, false, [true, false, false], false),
-        ("rescatista", Some("telecomunicaciones"), 1, false, [false, false, true], false),
-    ];
-    for (i, (role, cargo, sees, admin, logs, hojas)) in mesa.into_iter().enumerate() {
-        let p = b.person(&format!("Persona {i}"), role, (!["lider", "planificacion", "operaciones"].contains(&role)).then_some(c1.as_str())).await;
+    let cuerda = b.item("MAT-1", "cuerdas").await;
+    let duena = b.person("Rosa", "rescatista", Some(&c1)).await;
+    let hojas = format!("/api/gestion/personas/{}/hojas", duena.id);
+    b.write(&b.admin, &[&uso(&cuerda, 500, 1.0, false)]).await;
+    // Cargo principal, otro cargo y si es del mando.
+    let mesa = [("lider", None, true), ("planificacion", None, true), ("operaciones", None, true), ("jefe", None, false), ("navegacion", None, false), ("rescatista", None, false)];
+    let otros = ["logistica", "seguridad", "salud", "rescate_tecnico", "telecomunicaciones"].map(|k| ("rescatista", Some(k), false));
+    for (i, (role, cargo, mando)) in mesa.into_iter().chain(otros).enumerate() {
+        let p = b.person(&format!("Persona {i}"), role, (!mando).then_some(c1.as_str())).await;
         if let Some(k) = cargo {
             b.give(&p, &[k]).await;
         }
         let who = format!("{role} {cargo:?}");
-        assert_eq!(b.get(MATERIAL, &p.t).await.1["articulos"].as_array().unwrap().len(), sees, "{who}: artículos a la vista");
-        assert_eq!(b.post(ARTICULOS, &p.t, json!([articulo(&format!("NUEVO-{i}"), "campamento")])).await.0, if admin { 200 } else { 403 }, "{who}: inventario");
-        if admin {
-            let made = b.see(&b.admin, b.get(MATERIAL, &b.admin).await.1["articulos"].as_array().unwrap().iter().find(|a| a["codigo"] == format!("NUEVO-{i}")).unwrap()["id"].as_str().unwrap()).await;
-            assert_eq!(b.post(&format!("{ARTICULOS}/{}/quitar", made["id"].as_str().unwrap()), &p.t, json!({})).await.0, 204);
-        }
-        for (art, ok) in [&cuerda, &botiquin, &radio].into_iter().zip(logs) {
-            assert_eq!(b.write(&p.t, &[&uso(art, 1000, 1.0, false)]).await.is_empty(), ok, "{who}: bitácora");
-        }
-        assert_eq!(b.raw("POST", "/api/gestion/inventario/leer", &p.t, PLANILLA.to_vec()).await.0, if admin { 200 } else { 403 }, "{who}: planilla");
-        let v = b.get(&format!("/api/gestion/personas/{}/hojas", rosa.id), &p.t).await;
-        assert_eq!(v.0 == 200, hojas || role == "operaciones" || cargo == Some("seguridad"), "{who}: ver hojas");
-        let mut h = hoja.clone();
-        h["base"] = v.1.get(0).map_or(json!(0), |x| x["version"].clone());
-        assert_eq!(b.post(&format!("/api/gestion/personas/{}/hojas", rosa.id), &p.t, h).await.0, if hojas { 200 } else { 403 }, "{who}: entregar hojas");
+        // Quien no es del mando no recibe ni un artículo: tampoco quedan en su teléfono.
+        let v = b.get(MATERIAL, &p.t).await.1;
+        assert_eq!((v["articulos"].as_array().unwrap().len(), v["anota"].as_array().unwrap().is_empty()), (mando as usize, !mando), "{who}: inventario a la vista");
+        assert_eq!(b.get("/api/gestion/bitacora", &p.t).await.1.as_array().unwrap().is_empty(), !mando, "{who}: bitácoras a la vista");
+        assert_eq!(b.get(&format!("{ARTICULOS}/{cuerda}/bitacora"), &p.t).await.1.as_array().unwrap().is_empty(), !mando, "{who}: bitácora del artículo");
+        let no = if mando { 200 } else { 403 };
+        let (s, made) = b.post(ARTICULOS, &p.t, json!([articulo(&format!("NUEVO-{i}"), "campamento")])).await;
+        assert_eq!(s, no, "{who}: agregar artículos");
+        let target = made["ids"][0].as_str().unwrap_or(&cuerda).to_string();
+        assert_eq!(b.post(&format!("{ARTICULOS}/{target}/quitar"), &p.t, json!({})).await.0, if mando { 204 } else { 403 }, "{who}: eliminar");
+        assert_eq!(b.post("/api/gestion/categorias", &p.t, json!({"nombre": format!("Nueva {i}")})).await.0, no, "{who}: categorías");
+        assert_eq!(b.raw("POST", "/api/gestion/inventario/leer", &p.t, PLANILLA.to_vec()).await.0, no, "{who}: planilla");
+        let mine = [uso(&cuerda, 1000, 1.0, false), revision(&cuerda, 1000, "servicio", "")];
+        assert_eq!(b.write(&p.t, &[&mine[0], &mine[1]]).await.len(), if mando { 0 } else { 2 }, "{who}: anotar");
+        assert_eq!(b.get(&hojas, &p.t).await.0, no, "{who}: ver hojas de cargo");
+        assert_eq!(b.get("/api/gestion/hojas", &p.t).await.1.as_array().unwrap().is_empty(), !mando || i == 0, "{who}: lista de hojas");
+        assert_eq!(b.post(&hojas, &p.t, json!({"items": [{"grupo": "Uniforme", "especie": "Polera", "tiene": true}], "base": i})).await.0, no, "{who}: entregar hojas");
     }
+    // Lo anotado es solo lo del mando, y cada persona sí ve su propia hoja.
+    assert_eq!(b.see(&b.admin, &cuerda).await["usos"], 4);
+    assert_eq!(b.get(MATERIAL, &duena.t).await.1["hoja"]["version"], 3);
+    assert_eq!(b.get(&hojas, &duena.t).await.1.as_array().unwrap().len(), 3);
 }
 
 #[tokio::test]
 async fn el_estado_es_el_mismo_en_cualquier_orden_de_llegada() {
     let b = Bench::new().await;
-    let c1 = b.cordada().await;
-    let jefa = b.person("Juana", "jefe", Some(&c1)).await;
+    let juana = b.person("Juana", "operaciones", None).await;
     // Un roce a las 2, una revisión que lo deja fuera a las 3 y otra que lo devuelve a servicio a las 4.
     let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
     for (k, order) in orders.into_iter().enumerate() {
         let a = b.item(&format!("MAT-{k}"), "cuerdas").await;
-        assert_eq!(b.see(&jefa.t, &a).await["estado"], "servicio");
+        assert_eq!(b.see(&juana.t, &a).await["estado"], "servicio");
         let all = [uso(&a, 2000, 3.0, true), revision(&a, 3000, "revision", ""), revision(&a, 4000, "servicio", "2026-06-01")];
         for i in order {
             // Cada una llega dos veces, como cuando se corta la señal antes de la respuesta.
             for _ in 0..2 {
-                assert!(b.write(&jefa.t, &[&all[i]]).await.is_empty());
+                assert!(b.write(&juana.t, &[&all[i]]).await.is_empty());
             }
         }
-        let v = b.see(&jefa.t, &a).await;
+        let v = b.see(&juana.t, &a).await;
         assert_eq!((&v["estado"], &v["proximo"], &v["usos"], &v["horas"], v["ultimas"].as_array().unwrap().len()), (&json!("servicio"), &json!("2026-06-01"), &json!(1), &json!(3.0), 3), "{order:?}");
         // Sin la última, vale la anterior; sin ella, el roce; sin ninguna, lo que decía el inventario.
         for (e, estado, proximo) in [(&all[2], "revision", ""), (&all[1], "revision", ""), (&all[0], "servicio", "")] {
-            assert_eq!(b.post(&format!("/api/gestion/bitacora/{}/anular", e["id"].as_str().unwrap()), &jefa.t, json!({"motivo": "Me equivoqué"})).await.0, 204);
-            let v = b.see(&jefa.t, &a).await;
+            assert_eq!(b.post(&format!("/api/gestion/bitacora/{}/anular", e["id"].as_str().unwrap()), &juana.t, json!({"motivo": "Me equivoqué"})).await.0, 204);
+            let v = b.see(&juana.t, &a).await;
             assert_eq!((&v["estado"], &v["proximo"]), (&json!(estado), &json!(proximo)));
         }
-        let v = b.see(&jefa.t, &a).await;
+        let v = b.see(&juana.t, &a).await;
         assert_eq!((&v["usos"], &v["horas"], &v["revision"]), (&json!(0), &json!(0.0), &Value::Null), "lo anulado no suma");
-        assert!(v["ultimas"].as_array().unwrap().iter().all(|e| e["anulada"] == "C1-J1 Juana: Me equivoqué"), "pero sigue a la vista: {v}");
+        assert!(v["ultimas"].as_array().unwrap().iter().all(|e| e["anulada"] == "O1 Juana: Me equivoqué"), "pero sigue a la vista: {v}");
     }
 }
 
 #[tokio::test]
 async fn lo_fijado_a_mano_manda_hasta_la_proxima_anotacion() {
     let b = Bench::new().await;
-    let c1 = b.cordada().await;
-    let (plan, jefa) = (b.person("Pía", "planificacion", None).await, b.person("Juana", "jefe", Some(&c1)).await);
+    let (plan, juana) = (b.person("Pía", "planificacion", None).await, b.person("Juana", "operaciones", None).await);
     let a = b.item("MAT-1", "cuerdas").await;
-    assert!(b.write(&jefa.t, &[&uso(&a, 1000, 1.0, true)]).await.is_empty());
+    assert!(b.write(&juana.t, &[&uso(&a, 1000, 1.0, true)]).await.is_empty());
     assert_eq!(b.see(&plan.t, &a).await["estado"], "revision");
     // Corregir el nombre no lo devuelve a servicio sin querer.
     let mut x = articulo("MAT-1", "cuerdas");
@@ -130,15 +139,15 @@ async fn lo_fijado_a_mano_manda_hasta_la_proxima_anotacion() {
     (x["estado"], x["proximo"]) = (json!("baja"), json!("2026-12-01"));
     assert_eq!(b.post(ARTICULOS, &plan.t, json!([x])).await.0, 200);
     // Algo anotado antes, que llega después, ya no lo cambia; una revisión posterior sí.
-    assert!(b.write(&jefa.t, &[&revision(&a, 2000, "servicio", "2026-06-01")]).await.is_empty());
+    assert!(b.write(&juana.t, &[&revision(&a, 2000, "servicio", "2026-06-01")]).await.is_empty());
     let v = b.see(&plan.t, &a).await;
     assert_eq!((&v["estado"], &v["proximo"]), (&json!("baja"), &json!("2026-12-01")));
     let after = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64 + 1000;
-    assert!(b.write(&jefa.t, &[&revision(&a, after, "servicio", "2027-01-01")]).await.is_empty());
+    assert!(b.write(&juana.t, &[&revision(&a, after, "servicio", "2027-01-01")]).await.is_empty());
     let v = b.see(&plan.t, &a).await;
     assert_eq!((&v["estado"], &v["proximo"]), (&json!("servicio"), &json!("2027-01-01")));
     // Un teléfono con la hora adelantada un año no congela el estado.
-    assert!(b.write(&jefa.t, &[&uso(&a, after + 31_536_000_000, 1.0, true)]).await.is_empty());
+    assert!(b.write(&juana.t, &[&uso(&a, after + 31_536_000_000, 1.0, true)]).await.is_empty());
     let at = b.see(&plan.t, &a).await["ultimas"].as_array().unwrap().iter().map(|e| e["at"].as_i64().unwrap()).max().unwrap();
     assert!(at < after + 120_000, "{at}");
 }
@@ -148,19 +157,23 @@ async fn una_anotacion_no_se_cambia_y_el_visto_bueno_lo_da_otra_persona() {
     let b = Bench::new().await;
     let c1 = b.cordada().await;
     let (lead, plan) = (b.person("Laura", "lider", None).await, b.person("Pía", "planificacion", None).await);
-    let (jefa, otra) = (b.person("Juana", "jefe", Some(&c1)).await, b.person("Julia", "jefe", Some(&c1)).await);
+    // Dos personas a las que el líder dejó anotar, sin llevar el inventario.
+    let (juana, otra) = (b.person("Juana", "rescatista", Some(&c1)).await, b.person("Julia", "rescatista", Some(&c1)).await);
+    for p in [&juana, &otra] {
+        encargar(&b, p, json!({"bitacoras": {"read": "todo", "write": "todo"}})).await;
+    }
     let a = b.item("MAT-1", "cuerdas").await;
     let mut e = revision(&a, 1000, "servicio", "2026-06-01");
     assert!(b.write(&plan.t, &[&e]).await.is_empty());
     // Reenviar la misma con otro contenido, o a nombre de otra persona, no la altera.
     (e["detalle"], e["queda"]) = (json!("cambiada"), json!("baja"));
-    b.write(&jefa.t, &[&e]).await;
+    b.write(&juana.t, &[&e]).await;
     let v = b.see(&plan.t, &a).await;
     assert_eq!((&v["estado"], &v["ultimas"][0]["detalle"], &v["ultimas"][0]["por"], v["ultimas"].as_array().unwrap().len()), (&json!("servicio"), &json!(""), &json!("P1 Pía"), 1));
     assert_eq!(v["ultimas"][0]["unidades"][1]["serie"], "S-2");
     let on = |what: &str| format!("/api/gestion/bitacora/{}/{what}", e["id"].as_str().unwrap());
     // Ni quien la hizo, ni quien no lleva el inventario, ni la clave de administración, que no dice quién es.
-    for t in [&plan.t, &jefa.t, &b.admin] {
+    for t in [&plan.t, &juana.t, &b.admin] {
         assert_eq!(b.post(&on("visto"), t, json!({})).await.0, 403);
     }
     assert_eq!(b.post(&on("visto"), &lead.t, json!({})).await.0, 204);
@@ -169,8 +182,8 @@ async fn una_anotacion_no_se_cambia_y_el_visto_bueno_lo_da_otra_persona() {
     assert_eq!(b.post(&on("anular"), &otra.t, json!({"motivo": "x"})).await.0, 403);
     assert_eq!(b.post(&on("anular"), &plan.t, json!({"motivo": "  "})).await.0, 400);
     let suya = uso(&a, 2000, 4.0, false);
-    b.write(&jefa.t, &[&suya]).await;
-    assert_eq!(b.post(&format!("/api/gestion/bitacora/{}/anular", suya["id"].as_str().unwrap()), &jefa.t, json!({"motivo": "Eran 2 horas"})).await.0, 204);
+    b.write(&juana.t, &[&suya]).await;
+    assert_eq!(b.post(&format!("/api/gestion/bitacora/{}/anular", suya["id"].as_str().unwrap()), &juana.t, json!({"motivo": "Eran 2 horas"})).await.0, 204);
     assert_eq!(b.post(&format!("/api/gestion/bitacora/{}/visto", suya["id"].as_str().unwrap()), &lead.t, json!({})).await.0, 409);
 
     // Lo que no tiene sentido se rechaza con su motivo y no guarda nada.
@@ -180,7 +193,7 @@ async fn una_anotacion_no_se_cambia_y_el_visto_bueno_lo_da_otra_persona() {
         (bad("horas", json!(-1), "uso"), "horas"), (bad("motivo", json!("paseo"), "uso"), "motivo"), (bad("incidente", json!(true), "uso"), "Describe"),
         (bad("unidades", json!([]), "revision"), "unidades"), (bad("queda", json!("perdido"), "revision"), "resultado"), (bad("proximo", json!("mañana"), "revision"), "fecha"),
     ] {
-        let r = b.write(&jefa.t, &[&x]).await;
+        let r = b.write(&juana.t, &[&x]).await;
         assert!(r.len() == 1 && r[0].contains(e), "{x} {r:?}");
     }
     assert_eq!(b.get(&format!("{ARTICULOS}/{a}/bitacora"), &plan.t).await.1.as_array().unwrap().len(), 2);
@@ -303,7 +316,7 @@ async fn la_hoja_de_cargo_la_confirma_solo_su_duena_y_guarda_la_historia() {
     let mine = async |p: &P| b.get(MATERIAL, &p.t).await.1["hoja"].clone();
     let v = mine(&rosa).await;
     assert_eq!((&v["id"], &v["recibida"], &v["por"], v["items"].as_array().unwrap().len()), (&json!(h1), &Value::Null, &json!("P1 Pía"), 2));
-    // Nadie más la ve por su cargo, ni la confirma por ella.
+    // Nadie fuera del mando la ve, ni la confirma por ella.
     assert_eq!(mine(&raul).await, Value::Null);
     for p in [&raul, &jefa] {
         assert_eq!(b.get(&url(&rosa), &p.t).await.0, 403);

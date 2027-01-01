@@ -1,9 +1,8 @@
-/** Ventana de gestión: personal, cargos y asistencia, para quienes los llevan desde un computador. */
+/** Ventana de gestión: personal, cargos, asistencia y material, para quienes los llevan desde un computador. */
 import { computed, signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { can, cordadaName, cordadas, inCordada, invitationText, ROLES, roster, session, type Cordada, type Permiso, type Person, type Role, type Scope } from '../equipo';
 import { escritorio, localKey } from '../escritorio';
-import { save } from '../files';
 import {
   actos, APTITUD, cargosDe, cita, cuando, cuenta, falla, fila, guardarActo, miCargo, mio, nombreCargo, nombreDe, puedeListar, refrescar, TIPOS, urlDe, vence,
   type Acto, type Anotacion, type Cargo, type Resumen,
@@ -12,11 +11,9 @@ import { Icon } from '../icons';
 import { dismiss, settings, toast, toasts } from '../state';
 import { enter, link, logout, pendingMarks, renewKey, req, saveCordada, savePerson, send, serverOrigin } from '../sync';
 import { Choice, copy, Field, Select, Toggle } from './forms';
-import { ActoForm, AsistenciaDe, DatosActo, Documentos, ESTADO, FichaMedica, FichaPersonal, In, Lista, sinSenal, Tree } from './gestion';
-
-type Vista = { v: 'personal'; id?: string; tab?: string } | { v: 'nueva' } | { v: 'cordadas' } | { v: 'cargos'; id?: string } | { v: 'asistencia'; tab?: 'libro' } | { v: 'acto'; id: string } | { v: 'citar'; id?: string };
-const vista = signal<Vista>({ v: 'personal' });
-const ir = (v: Vista) => () => { vista.value = v; };
+import { Anotar, ArticuloForm, DetalleArticulo, Importar, Inventario, MaterialACargo, Revisar, veBodega } from './bodega';
+import { ActoForm, AsistenciaDe, CAMPOS_FICHA, DatosActo, Documentos, ESTADO, FichaMedica, FichaPersonal, In, Lista, sinSenal, Tree } from './gestion';
+import { ir, planilla, vista, Volver } from './marco';
 
 /** Resumen de cada persona según lo que puede ver quien mira. Solo en memoria. */
 const resumen = signal<Resumen[]>([]);
@@ -45,7 +42,7 @@ function Ingreso() {
   };
   return <main class="ingreso"><div>
     <h1>Gestión del grupo</h1>
-    <p>Personal, cargos y asistencia. Usa el mismo código y clave que en RAnav.</p>
+    <p>Personal, cargos, asistencia e inventario. Usa el mismo código y clave que en RAnav.</p>
     <form onSubmit={(e) => { e.preventDefault(); void go(() => enter(name, key)); }}>
       <label class="campo"><span>Tu código o nombre</span><input value={name} autocomplete="username" maxLength={60} placeholder="P1" onInput={(e) => setName(e.currentTarget.value)} /></label>
       <label class="campo"><span>Tu clave</span><input type="password" value={key} autocomplete="current-password" onInput={(e) => setKey(e.currentTarget.value)} /></label>
@@ -66,7 +63,7 @@ export function Oficina() {
   useEffect(() => { void cargarResumen().catch(() => {}); }, [mio.value.rev, m?.id, JSON.stringify(m?.permisos)]);
   if (!m) return <><Ingreso /><Tostadas /></>;
   const v = vista.value;
-  const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva', 'cordadas'] : ['cargos']).includes(v.v) ? 'page' : undefined;
+  const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva', 'cordadas'] : x === 'inventario' ? ['inventario', 'articulo', 'articulo_form', 'anotar', 'revisar', 'importar'] : ['cargos']).includes(v.v) ? 'page' : undefined;
   const mine = v.v === 'personal' && v.id === m.id;
   const estado = { local: 'Sin conexión', sin_senal: 'Sin conexión con el servidor', sincronizando: 'Actualizando…', al_dia: 'Al día', error: 'Con errores' }[link.value];
   return <div class="oficina">
@@ -75,6 +72,7 @@ export function Oficina() {
       {verPersonal.value && <button type="button" aria-current={mine ? undefined : on('personal')} onClick={ir({ v: 'personal' })}><Icon n="equipo" />Personal</button>}
       <button type="button" aria-current={on('cargos')} onClick={ir({ v: 'cargos' })}><Icon n="operacion" />Cargos</button>
       <button type="button" aria-current={on('asistencia')} onClick={ir({ v: 'asistencia' })}><Icon n="calendario" />Asistencia</button>
+      {veBodega() && <button type="button" aria-current={on('inventario')} onClick={ir({ v: 'inventario' })}><Icon n="caja" />Inventario</button>}
       {m.id && <button type="button" aria-current={mine ? 'page' : undefined} onClick={ir({ v: 'personal', id: m.id })}><Icon n="persona" />Mi perfil</button>}
       <div class="quien">
         <b>{`${m.code} ${m.name}`.trim()}</b><small>{miCargo(m).join(', ')}</small>
@@ -101,13 +99,18 @@ function Contenido() {
     case 'cordadas': return <Cordadas />;
     case 'cargos': return <Cargos id={v.id} />;
     case 'asistencia': return v.tab === 'libro' && verLibro.value ? <LibroAsistencia /> : <Actividades />;
+    case 'inventario': return <Inventario tab={v.tab} />;
+    case 'articulo': return <DetalleArticulo key={v.id} id={v.id} />;
+    case 'articulo_form': return <ArticuloForm key={v.id ?? ''} id={v.id} />;
+    case 'anotar': return <Anotar ids={v.ids} />;
+    case 'revisar': return <Revisar key={v.id} id={v.id} />;
+    case 'importar': return <Importar />;
     case 'acto': return <Actividad key={v.id} id={v.id} />;
     case 'citar': return <section class="angosto"><Volver a={v.id ? { v: 'acto', id: v.id } : { v: 'asistencia' }} texto="Asistencia" /><h1>{v.id ? 'Editar actividad' : 'Citar a una actividad'}</h1><ActoForm key={v.id ?? ''} id={v.id} listo={(id) => { vista.value = { v: 'acto', id }; }} /></section>;
   }
 }
 
 const Tostadas = () => <div class="tostadas" role="status">{toasts.value.map((t) => <div key={t.id} class={t.kind}><span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Cerrar aviso" onClick={() => dismiss(t.id)}><Icon n="cerrar" size={18} /></button></div>)}</div>;
-const Volver = ({ a, texto }: { a: Vista; texto: string }) => <button type="button" class="volver" onClick={ir(a)}><Icon n="volver" />{texto}</button>;
 
 // ---------- Personal ----------
 
@@ -181,6 +184,7 @@ function Detalle({ p, tab }: { p: Person; tab?: string }) {
     ['ficha', 'Ficha personal', own || can('personal').read !== 'nada'],
     ['salud', 'Ficha médica', own || can('salud').read !== 'nada' || !session.value?.id],
     ['documentos', 'Cursos y documentos', own || can('personal').read !== 'nada'],
+    ['material', 'Material a cargo', own || can('hojas').read !== 'nada'],
     ['asistencia', 'Asistencia', own || verLibro.value],
     ['acceso', 'Acceso y cargos', can('cargos').write === 'todo' || can('personal').write === 'todo'],
     ['historial', 'Historial', own || can('cargos').read === 'todo'],
@@ -195,6 +199,7 @@ function Detalle({ p, tab }: { p: Person; tab?: string }) {
       {t === 'ficha' && <FichaPersonal persona={p.id} />}
       {t === 'salud' && <FichaMedica persona={p.id} />}
       {t === 'documentos' && <Documentos persona={p.id} />}
+      {t === 'material' && <MaterialACargo p={p} />}
       {t === 'asistencia' && <AsistenciaDe persona={p.id} />}
       {t === 'acceso' && <><DatosAcceso p={p} />{can('cargos').write === 'todo' && <OtrosCargos p={p} />}</>}
       {t === 'historial' && <Historial persona={p.id} />}
@@ -267,11 +272,10 @@ function OtrosCargos({ p }: { p: Person }) {
 
 const QUE: Record<string, string> = {
   vio_salud: 'Abrió la ficha médica', ficha_medica: 'Cambió la ficha médica', ficha_personal: 'Cambió la ficha personal', documento: 'Agregó un documento', quita_documento: 'Quitó un documento',
-  cargos: 'Cambió sus otros cargos', marca_tras_cierre: 'Cambió su asistencia en una lista cerrada',
+  cargos: 'Cambió sus otros cargos', marca_tras_cierre: 'Cambió su asistencia en una lista cerrada', hoja_cargo: 'Cambió su hoja de cargo', recibe_cargo: 'Confirmó que recibió su material',
 };
 const CAMPO: Record<string, string> = {
-  rut: 'RUT', nacimiento: 'nacimiento', telefono: 'teléfono', correo: 'correo', direccion: 'dirección', emergencia_nombre: 'contacto de emergencia', emergencia_parentesco: 'parentesco', emergencia_telefono: 'teléfono de emergencia',
-  compania: 'compañía', ingreso: 'ingreso', talla_ropa: 'talla de ropa', talla_calzado: 'talla de calzado', grupo_sanguineo: 'grupo sanguíneo', evaluacion: 'evaluación', vence: 'vencimiento', prevision: 'previsión',
+  ...CAMPOS_FICHA, grupo_sanguineo: 'grupo sanguíneo', evaluacion: 'evaluación', vence: 'vencimiento', prevision: 'previsión',
 };
 function Historial({ persona }: { persona: string }) {
   const [l, setL] = useState<Anotacion[] | null>(null);
@@ -288,6 +292,7 @@ function Historial({ persona }: { persona: string }) {
 const PERMISOS: [Permiso, string, string][] = [
   ['personal', 'Fichas personales y documentos', 'Contacto, emergencia, cursos'], ['salud', 'Fichas médicas', 'Cada apertura queda anotada'], ['asistencia', 'Asistencia', 'Citar, pasar lista y ver el libro'],
   ['cargos', 'Cargos y accesos', 'Crear personas, dar claves y cambiar permisos'], ['alertas', 'Alertas del mando', 'Enviarlas desde RAnav'],
+  ['inventario', 'Inventario', 'Agregar, editar e importar artículos'], ['bitacoras', 'Bitácoras del material', 'Anotar usos y revisiones'], ['hojas', 'Hojas de cargo', 'Entregar y recibir material de cada persona'],
 ];
 
 function Cargos({ id }: { id?: string }) {
@@ -329,7 +334,7 @@ function Cargo_({ k }: { k?: Cargo }) {
     <Select label="Depende de" value={v.depende ?? ''} options={[['', 'Nadie'], ...o.cargos.filter((x) => x.id !== k?.id && x.activo).map((x) => [x.id, x.nombre] as const)]} onChange={(d) => set({ depende: d || null })} />
     <table class="permisos"><thead><tr><th>Permiso</th><th>Ver</th><th>Registrar</th></tr></thead><tbody>{PERMISOS.map(([p, l, hint]) => {
       const x = v.permisos[p] ?? { read: 'nada', write: 'nada' };
-      const levels = (['nada', 'cordada', 'todo'] as Scope[]).filter((s) => s !== 'cordada' || !['cargos', 'alertas'].includes(p)).map((s) => <option key={s} value={s}>{{ nada: 'No', cordada: 'Su cordada', todo: 'Todo el grupo' }[s]}</option>);
+      const levels = (['nada', 'cordada', 'todo'] as Scope[]).filter((s) => s !== 'cordada' || !['cargos', 'alertas', 'inventario', 'bitacoras'].includes(p)).map((s) => <option key={s} value={s}>{{ nada: 'No', cordada: 'Su cordada', todo: 'Todo el grupo' }[s]}</option>);
       return <tr key={p}><th scope="row">{l}<small>{hint}</small></th>
         <td><select aria-label={`Ver: ${l}`} value={x.read} onChange={(e) => perm(p, { read: e.currentTarget.value as Scope })}>{levels}</select></td>
         <td><select aria-label={`Registrar: ${l}`} value={x.write} onChange={(e) => perm(p, { write: e.currentTarget.value as Scope })}>{levels}</select></td></tr>;
@@ -393,15 +398,10 @@ function LibroAsistencia() {
   const l = actos.value.filter((a) => a.estado === 'cerrado' && a.inicio >= from && a.inicio < to).reverse();
   const people = (roster.value?.people ?? []).filter((p) => p.active || l.some((a) => fila(a.id, p.id)?.estado));
   const day = (ms: number) => new Date(ms).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' });
-  const csv = () => {
-    // Un texto que empieza como fórmula no debe ejecutarse al abrirlo en una planilla.
-    const q = (x: string | number) => { const s = String(x); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
-    const rows = [
-      ['Código', 'Nombre', 'Cargo', 'Cordada', 'Porcentaje', 'Presentes', 'Obligación', 'Justificadas', 'Ausentes', 'Abono', ...l.map((a) => `${new Date(a.inicio).toLocaleDateString('es-CL')} ${a.titulo}${a.obliga ? '' : ' (abono)'}`)],
-      ...people.map((p) => { const c = cuenta(p.id, from, to); return [p.code, p.name, cargoDe(p), p.cordada ? cordadaName(p.cordada) : 'Mando', c.pct ?? '', c.presentes, c.total, c.justificadas, c.ausentes, c.abono, ...l.map((a) => { const e = fila(a.id, p.id)?.estado; return e ? LETRA[e] : ''; })]; }),
-    ];
-    void save(`\ufeff${rows.map((r) => r.map(q).join(';')).join('\r\n')}\r\n`, 'csv', `libro-de-asistencia-${y}`, 'text/csv;charset=utf-8');
-  };
+  const csv = () => planilla(`libro-de-asistencia-${y}`, [
+    ['Código', 'Nombre', 'Cargo', 'Cordada', 'Porcentaje', 'Presentes', 'Obligación', 'Justificadas', 'Ausentes', 'Abono', ...l.map((a) => `${new Date(a.inicio).toLocaleDateString('es-CL')} ${a.titulo}${a.obliga ? '' : ' (abono)'}`)],
+    ...people.map((p) => { const c = cuenta(p.id, from, to); return [p.code, p.name, cargoDe(p), p.cordada ? cordadaName(p.cordada) : 'Mando', c.pct, c.presentes, c.total, c.justificadas, c.ausentes, c.abono, ...l.map((a) => { const e = fila(a.id, p.id)?.estado; return e ? LETRA[e] : ''; })]; }),
+  ]);
   return <section><Cabecera libro />
     <div class="filtros"><Select label="Período" value={y} options={[...years.map((x) => [String(x), String(x)] as const), ['todo', 'Todo']]} onChange={setY} /><button type="button" disabled={!l.length} onClick={csv}><Icon n="descarga" />Descargar libro (CSV)</button></div>
     {!l.length ? <p class="nota">No hay listas cerradas en este período.</p> : <><div class="tabla libro"><table>

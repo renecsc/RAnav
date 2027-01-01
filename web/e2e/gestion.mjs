@@ -1,6 +1,6 @@
-// Gestión del grupo de punta a punta: la ventana del computador y los teléfonos de un líder, una jefatura y dos rescatistas.
-// Usa su propio servidor, con datos inventados.
-// Uso: npm run build && cargo build && node e2e/gestion.mjs   (CHROMIUM, CAPTURAS y RANAV_BIN como en campo.mjs)
+// Gestión del grupo de punta a punta, con datos inventados: la ventana del computador y los teléfonos de planificación, una jefatura de cordada y dos rescatistas.
+// Son dos escenarios independientes, cada uno con su servidor, que corren a la vez.
+// Uso: npm run build && cargo build && node e2e/gestion.mjs [personas|material]   (CHROMIUM, CAPTURAS y RANAV_BIN como en campo.mjs)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -8,49 +8,78 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, devices } from 'playwright-core';
 
+const PLANILLA = new URL('../../crates/server/tests/inventario-inventado.xlsx', import.meta.url).pathname;
 const root = new URL('../../', import.meta.url).pathname;
-const PORT = 8097;
-const BASE = `http://localhost:${PORT}`;
 const KEY = 'clave-de-prueba-123';
-const data = mkdtempSync(join(tmpdir(), 'ranav-gestion-'));
 const bin = process.env.RANAV_BIN ?? ['release', 'debug'].map((p) => `${root}target/${p}/ranav-server`).find(existsSync);
-const problems = [];
-const pages = [];
 let browser;
+/** Todo lo que un equipo tiene guardado. */
+const store = (p) => p.evaluate(async () => { const db = await new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => ok(r.result); }); const all = []; for (const s of db.objectStoreNames) all.push(await new Promise((ok) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); })); return JSON.stringify(all); });
 
-async function open(name, options) {
-  const ctx = await browser.newContext({ locale: 'es-CL', permissions: ['geolocation', 'clipboard-read', 'clipboard-write'], geolocation: { latitude: -36.02, longitude: -71.2 }, acceptDownloads: true, ...options });
-  ctx.setDefaultTimeout(12_000);
-  const p = await ctx.newPage();
-  pages.push([name, p]);
-  p.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
-  p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
-  p.shot = async (n) => { if (process.env.CAPTURAS) { await p.waitForTimeout(250); await p.screenshot({ path: join(process.env.CAPTURAS, `${n}.png`) }); } };
-  p.btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
-  p.row = (n) => p.locator('.fila', { hasText: n }).first();
-  p.has = (t) => p.getByText(t).first().waitFor();
-  // Por el rótulo del campo, tenga o no una indicación debajo.
-  p.field = (n) => p.getByLabel(n, { exact: true }).or(p.locator('label').filter({ has: p.locator('span').getByText(n, { exact: true }) }).locator('input, select, textarea')).first();
-  p.login = async (code, key) => { await p.getByLabel('Tu código o nombre').fill(code); await p.getByLabel('Tu clave').fill(key); await p.btn('Ingresar').click(); };
-  return p;
-}
-const office = async (name) => { const p = await open(name, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: process.env.CAPTURAS ? 2 : 1 }); await p.goto(`${BASE}/gestion.html`); return p; };
-async function phone(name, w) {
-  const p = await open(name, { ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1 });
-  await p.goto(w.link);
-  await p.btn('Ingresar').click();
-  await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
-  p.profile = async () => { await p.btn('Más').click(); await p.row('Mi perfil').click(); await p.getByRole('heading', { name: new RegExp(`^${name}`) }).waitFor(); };
-  p.back = () => p.locator('.hoja').getByRole('button', { name: 'Volver', exact: true }).click();
-  return p;
-}
-const ask = async (w, path, init = {}) => {
-  const { token } = await (await fetch(`${BASE}/api/entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: w.code, key: w.key, token: true }) })).json();
-  return fetch(`${BASE}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.body && { 'content-type': 'application/json' }) } });
-};
-const step = (t) => console.log(`  · ${t}`);
+/** Un escenario con su propio servidor y sus propios equipos. */
+async function scene(title, PORT, run) {
+  const BASE = `http://localhost:${PORT}`;
+  const data = mkdtempSync(join(tmpdir(), 'ranav-gestion-'));
+  const problems = [];
+  const pages = [];
 
-async function run() {
+  async function open(name, options) {
+    const ctx = await browser.newContext({ locale: 'es-CL', permissions: ['geolocation', 'clipboard-read', 'clipboard-write'], geolocation: { latitude: -36.02, longitude: -71.2 }, acceptDownloads: true, ...options });
+    ctx.setDefaultTimeout(12_000);
+    const p = await ctx.newPage();
+    pages.push([name, p]);
+    p.on('pageerror', (e) => problems.push(`${name}: ${e.message}`));
+    p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
+    p.shot = async (n) => { if (process.env.CAPTURAS) { await p.waitForTimeout(250); await p.screenshot({ path: join(process.env.CAPTURAS, `${n}.png`) }); } };
+    p.btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
+    p.row = (n) => p.locator('.fila', { hasText: n }).first();
+    p.has = (t) => p.getByText(t).first().waitFor();
+    // Por el rótulo del campo, tenga o no una indicación debajo.
+    p.field = (n) => p.getByLabel(n, { exact: true }).or(p.locator('label').filter({ has: p.locator('span').getByText(n, { exact: true }) }).locator('input, select, textarea')).first();
+    p.login = async (code, key) => { await p.getByLabel('Tu código o nombre').fill(code); await p.getByLabel('Tu clave').fill(key); await p.btn('Ingresar').click(); };
+    return p;
+  }
+  const office = async (name) => { const p = await open(name, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: process.env.CAPTURAS ? 2 : 1 }); await p.goto(`${BASE}/gestion.html`); return p; };
+  async function phone(name, w) {
+    const p = await open(name, { ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1 });
+    await p.goto(w.link);
+    await p.btn('Ingresar').click();
+    await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+    p.profile = async () => { await p.btn('Más').click(); await p.row('Mi perfil').click(); await p.getByRole('heading', { name: new RegExp(`^${name}`) }).waitFor(); };
+    p.back = () => p.locator('.hoja').getByRole('button', { name: 'Volver', exact: true }).click();
+    return p;
+  }
+  const ask = async (w, path, init = {}) => {
+    const { token } = await (await fetch(`${BASE}/api/entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: w.code, key: w.key, token: true }) })).json();
+    return fetch(`${BASE}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.body && { 'content-type': 'application/json' }) } });
+  };
+  const step = (t) => console.log(`  · ${title}: ${t}`);
+
+
+  const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'warn' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  let ok = true;
+  const t = Date.now();
+  try {
+    for (let i = 0; !(await fetch(`${BASE}/api/salud`).then((r) => r.ok).catch(() => false)); i++) {
+      if (i > 50) throw new Error('el servidor no respondió');
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await run({ office, phone, ask, step, BASE, data });
+    assert.deepEqual(problems, [], 'errores en la consola');
+    console.log(`✓ ${title} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+  } catch (e) {
+    ok = false;
+    console.error(`✗ ${title}\n${e.stack}`, problems.slice(0, 5));
+    for (const [n, p] of pages) await p.shot(`fallo-${title}-${n.split(' ')[0]}`).catch(() => {});
+  } finally {
+    for (const [, p] of pages) await p.context().close().catch(() => {});
+    server.kill();
+    rmSync(data, { recursive: true, force: true });
+  }
+  return ok;
+}
+
+async function personas({ office, phone, ask, step, BASE, data }) {
   const pc = await office('Oficina');
   await pc.shot('80-ingreso');
   await pc.login('Oficina', KEY);
@@ -138,7 +167,7 @@ async function run() {
   step('fichas y documentos guardados por el mando');
 
   // ---- Cada teléfono ve lo suyo
-  const [raul, rosa, javier] = [await phone('Raúl Pino', who.raul), await phone('Rosa Vidal', who.rosa), await phone('Javier Mora', who.javier)];
+  const [raul, rosa, javier, pablo] = [await phone('Raúl Pino', who.raul), await phone('Rosa Vidal', who.rosa), await phone('Javier Mora', who.javier), await phone('Pablo Rivas', who.pablo)];
   await raul.profile();
   await raul.has('Apto con restricciones');
   await raul.shot('84-perfil');
@@ -151,6 +180,9 @@ async function run() {
   await raul.row('Ficha personal').click();
   assert.ok(await raul.field('Compañía').isDisabled(), 'la compañía la registra el mando');
   await raul.field('Dirección').fill('Calle Inventada 123');
+  await raul.field('Profesión, oficio o carrera').fill('Electricista');
+  await raul.field('Cargos ocupados en el cuerpo y sus períodos').fill('Ayudante, 2020-2021');
+  await raul.shot('85-mi-ficha-personal');
   await raul.btn('Guardar ficha').click();
   await raul.has('Guardado');
   await raul.back();
@@ -181,36 +213,44 @@ async function run() {
   await pc.getByRole('heading', { name: 'Entrenamiento de cuerdas' }).waitFor();
   const cited = async (p) => { await p.locator('.citacion', { hasText: 'Entrenamiento de cuerdas' }).waitFor({ timeout: 45_000 }); };
   await rosa.profile();
-  await Promise.all([rosa, raul, javier].map(cited));
+  await pablo.profile();
+  await Promise.all([rosa, raul, javier, pablo].map(cited));
   await rosa.shot('87-citacion');
   await rosa.context().setOffline(true);
   await rosa.btn('No podré ir').click();
   await rosa.field('Motivo').fill('Turno de noche');
   await rosa.btn('Avisar que no asisto').click();
-  await rosa.has('1 cambio de asistencia por enviar.');
+  await rosa.has('1 cambio por enviar.');
   await rosa.context().setOffline(false);
   await raul.btn('Asistiré').click();
   await pc.has('Avisó que no asiste: Turno de noche');
   await pc.has('Avisó que asiste');
 
-  await javier.context().setOffline(true);
-  await javier.row('Citaciones y listas').click();
+  // La jefatura de cordada ve la citación, pero no cita ni pasa lista: eso lo lleva el mando.
+  await javier.row('Citaciones').click();
+  assert.equal(await javier.btn('Citar a una actividad').count(), 0);
   await javier.row('Entrenamiento de cuerdas').click();
-  const people = javier.locator('.lista-asistencia > li');
+  await javier.btn('Asistiré').waitFor();
+  assert.equal(await javier.locator('.lista-asistencia, .marcas').count(), 0);
+  await javier.back(); await javier.back();
+  // Planificación la pasa desde su teléfono, sin señal.
+  await pablo.context().setOffline(true);
+  await pablo.row('Citaciones y listas').click();
+  await pablo.row('Entrenamiento de cuerdas').click();
+  const people = pablo.locator('.lista-asistencia > li');
   await people.first().waitFor();
-  assert.deepEqual((await people.locator('p b').allTextContents()).map((t) => t.split(' · ')[1]).sort(), ['Javier Mora', 'Rosa Vidal'], 'la jefatura pasa lista solo de su cordada');
-  assert.equal(await javier.btn('Cerrar lista').count(), 0, 'la lista de todo el grupo la cierra el mando');
-  await javier.getByRole('group', { name: 'Asistencia de Javier Mora' }).getByRole('button', { name: 'Presente' }).click();
-  await javier.getByRole('group', { name: 'Asistencia de Rosa Vidal' }).getByRole('button', { name: 'Justificado' }).click();
-  await javier.shot('88-pasar-lista');
+  assert.deepEqual((await people.locator('p b').allTextContents()).map((t) => t.split(' · ')[1]).sort(), ['Javier Mora', 'Laura Soto', 'Olga Díaz', 'Pablo Rivas', 'Raúl Pino', 'Rosa Vidal'], 'la lista trae a todo el grupo');
+  await pablo.getByRole('group', { name: 'Asistencia de Javier Mora' }).getByRole('button', { name: 'Presente' }).click();
+  await pablo.getByRole('group', { name: 'Asistencia de Rosa Vidal' }).getByRole('button', { name: 'Justificado' }).click();
+  await pablo.shot('88-pasar-lista');
   // Cierra la app y vuelve a abrirla, todavía sin señal: la lista sigue ahí.
-  await javier.waitForTimeout(600);
-  await javier.reload();
-  await javier.getByRole('button', { name: 'Más', exact: true }).waitFor();
-  await javier.profile();
-  await javier.has('2 cambios de asistencia por enviar.');
-  await javier.context().setOffline(false);
-  await javier.getByText(/cambios? de asistencia por enviar/).waitFor({ state: 'detached', timeout: 45_000 });
+  await pablo.waitForTimeout(600);
+  await pablo.reload();
+  await pablo.getByRole('button', { name: 'Más', exact: true }).waitFor();
+  await pablo.profile();
+  await pablo.has('2 cambios por enviar.');
+  await pablo.context().setOffline(false);
+  await pablo.getByText(/cambios? por enviar/).waitFor({ state: 'detached', timeout: 45_000 });
   await pc.locator('.totales', { hasText: '1 presente · 1 justificado' }).waitFor({ timeout: 20_000 });
   await pc.getByRole('group', { name: 'Asistencia de Raúl Pino' }).getByRole('button', { name: 'Presente' }).click();
   await pc.shot('89-lista');
@@ -263,7 +303,6 @@ async function run() {
   await pc.shot('93-historial');
   const files = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
   for (const f of files(data)) for (const secret of ['Alergia-inventada', 'Sin carga sobre', 'archivo inventado para la prueba']) assert.ok(!readFileSync(f).includes(secret), `${f} contiene «${secret}» sin cifrar`);
-  const store = (p) => p.evaluate(async () => { const db = await new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => ok(r.result); }); const all = []; for (const s of db.objectStoreNames) all.push(await new Promise((ok) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); })); return JSON.stringify(all); });
   assert.match(await store(raul), /Alergia-inventada/, 'su ficha queda en su teléfono');
   await raul.context().setOffline(true);
   await raul.reload();
@@ -279,27 +318,175 @@ async function run() {
   assert.doesNotMatch(await store(raul), /Alergia-inventada|5555 0101|Marta Pino/, 'al cerrar sesión su ficha no queda en el teléfono');
   assert.doesNotMatch(await store(pc), /Alergia-inventada|5555 0101|Marta Pino/, 'tampoco en el computador de la oficina');
   step('lo privado queda donde corresponde');
-  assert.deepEqual(problems, [], 'errores en la consola');
 }
 
-const server = spawn(bin, [], { env: { ...process.env, RANAV_DATOS: data, RANAV_WEB: `${root}web/dist`, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'warn' }, stdio: ['ignore', 'ignore', 'inherit'] });
-let failed = 0;
-try {
-  for (let i = 0; !(await fetch(`${BASE}/api/salud`).then((r) => r.ok).catch(() => false)); i++) {
-    if (i > 50) throw new Error('el servidor no respondió');
-    await new Promise((r) => setTimeout(r, 200));
+async function material({ office, phone, ask, step, BASE }) {
+  // Las personas se crean directo en el servidor: crearlas desde la ventana ya se prueba en el otro escenario.
+  const admin = { code: 'Oficina', key: KEY };
+  const post = async (path, body) => { const r = await ask(admin, path, { method: 'POST', body: JSON.stringify(body) }); assert.equal(r.status, 200, `${path}: ${await r.clone().text()}`); return r.json(); };
+  const norte = (await post('/api/equipo/cordadas', { name: 'Cordada Norte', active: true })).id;
+  const add = async (name, role, cordada = null) => { const r = await post('/api/equipo/personas', { name, role, cordada, active: true }); return { id: r.person.id, code: r.person.code, key: r.key, link: `${BASE}/#codigo=${encodeURIComponent(r.person.code)}&clave=${r.key}` }; };
+  const who = { laura: await add('Laura Soto', 'lider'), pablo: await add('Pablo Rivas', 'planificacion'), olga: await add('Olga Díaz', 'operaciones'), javier: await add('Javier Mora', 'jefe', norte), rosa: await add('Rosa Vidal', 'rescatista', norte), raul: await add('Raúl Pino', 'rescatista', norte) };
+  const [pc, raul, olga, pablo] = await Promise.all([office('Oficina'), phone('Raúl Pino', who.raul), phone('Olga Díaz', who.olga), phone('Pablo Rivas', who.pablo)]);
+  await pc.login(who.laura.code, who.laura.key);
+  await pc.getByRole('heading', { name: 'Personal' }).waitFor();
+  for (const p of [raul, olga, pablo]) await p.profile();
+
+  // ---- Inventario: la planilla del grupo se importa, y volver a importarla no cambia nada
+  await pc.btn('Inventario').click();
+  await pc.has('Todavía no hay artículos.');
+  const load = async () => { await pc.btn('Inventario').click(); await pc.btn('Importar planilla').click(); await pc.locator('input[type=file]').setInputFiles(PLANILLA); await pc.getByText('8 artículos', { exact: true }).waitFor(); };
+  const counts = async () => (await pc.locator('.cifras b').allTextContents()).map(Number);
+  await load();
+  assert.equal(await pc.locator('.avisos li').count(), 5, 'avisa de cada fila que no entiende');
+  await pc.has(/Polea sin número/);
+  assert.equal(await pc.field('Material de cuerdas (4)').inputValue(), 'cuerdas');
+  assert.equal(await pc.field('Drones inventados (1)').inputValue(), 'nueva', 'una sección sin categoría se propone crear');
+  assert.deepEqual(await counts(), [8, 0, 0]);
+  await pc.shot('94-importar');
+  await pc.btn('Importar 8 artículos').click();
+  await pc.getByRole('cell', { name: 'Cuerda estática inventada 11 mm' }).waitFor();
+  await pc.getByRole('cell', { name: 'Drones inventados' }).waitFor();
+  await load();
+  assert.deepEqual(await counts(), [0, 0, 8]);
+  assert.ok(await pc.btn('No hay nada que importar').isDisabled());
+  await pc.btn('Inventario').click();
+  // Se corrige uno a mano: la planilla lo mostraría como cambio, con lo de antes y lo de ahora.
+  await pc.getByRole('cell', { name: 'Brújula inventada' }).click();
+  await pc.btn('Editar').click();
+  await pc.field('Cantidad').fill('6');
+  await pc.btn('Guardar artículo').click();
+  await pc.btn('Editar').waitFor();
+  await load();
+  assert.deepEqual(await counts(), [0, 1, 7]);
+  await pc.has('cantidad: 6 → 4');
+  await pc.btn('Inventario').click();
+  const inv = pc.waitForEvent('download');
+  await pc.btn('Descargar (CSV)').click();
+  const table = readFileSync(await (await inv).path(), 'utf8').replace(/^\ufeff/, '').trim().split('\r\n').map((l) => l.slice(1, -1).split('";"'));
+  assert.equal(table.length, 9);
+  assert.deepEqual(table.find((r) => r[1] === 'XX-MAT-02').slice(2, 10), ['Cuerda estática inventada 11 mm', 'Bolsa', '2', '4,5', '9', 'XX-BOL-01', 'Material de cuerdas', 'En servicio']);
+  step('inventario importado de la planilla, sin duplicar');
+
+  // ---- Operaciones anota en la bitácora sin señal; el incidente saca la cuerda de servicio
+  await olga.row('Inventario y bitácoras').click();
+  await olga.row('Cuerda estática').waitFor({ timeout: 45_000 });
+  await olga.context().setOffline(true);
+  await olga.field('Buscar').fill('cuerda estat');
+  assert.equal(await olga.locator('.hoja .fila').count(), 1, 'la búsqueda no distingue tildes');
+  await olga.row('Cuerda estática').click();
+  await olga.btn('Anotar uso').click();
+  await olga.field('Tiempo de uso (horas)').fill('3.5');
+  await olga.getByRole('switch', { name: /Hubo un incidente/ }).click();
+  assert.ok(await olga.locator('.principal').isDisabled(), 'un incidente se describe');
+  await olga.field('Qué pasó y a cuál unidad').fill('Roce en un filo, unidad 2');
+  await olga.shot('95-anotar-uso');
+  await olga.locator('.principal').click();
+  await olga.has('En revisión: no usar');
+  await olga.has('Guardada aquí: se enviará cuando haya señal.');
+  await olga.has('1 vez, 3,5 h');
+  await olga.back();
+  await olga.field('Buscar').fill('');
+  // Varios a la vez, al terminar el entrenamiento.
+  await olga.btn('Anotar uso de varios').click();
+  for (const n of ['Arnés inventado', 'Mosquetón inventado']) await olga.getByLabel(new RegExp(n)).check();
+  await olga.btn('Anotar uso de 2').click();
+  await olga.locator('.principal').click();
+  await olga.row('Arnés inventado').waitFor();
+  await olga.waitForTimeout(600);
+  await olga.reload();
+  await olga.profile();
+  await olga.has('3 cambios por enviar.');
+  await olga.context().setOffline(false);
+  await olga.getByText(/cambios? por enviar/).waitFor({ state: 'detached', timeout: 45_000 });
+  const rope = pc.getByRole('row', { name: /XX-MAT-02/ });
+  await rope.getByText('En revisión').waitFor({ timeout: 20_000 });
+  await pc.shot('96-inventario');
+  step('uso e incidente anotados sin señal, a la vista en el computador');
+
+  // ---- Planificación revisa cada unidad; el líder da el visto bueno
+  await pablo.row('Inventario y bitácoras').click();
+  await pablo.field('Mostrar').selectOption({ label: 'Por atender' });
+  await pablo.row('Cuerda estática').click();
+  await pablo.btn('Registrar revisión').click();
+  await pablo.getByRole('group', { name: 'Motivo de la revisión' }).getByRole('button', { name: 'Detalle' }).click();
+  assert.equal(await pablo.locator('.unidades > li').count(), 2, 'una fila por unidad');
+  await pablo.btn('Datos').click();
+  await pablo.field('Marca').fill('Marca inventada');
+  await pablo.field('N° de serie').fill('SN-001');
+  await pablo.getByRole('group', { name: 'Unidad 2' }).getByRole('button', { name: 'Malo' }).click();
+  assert.ok(await pablo.btn('Guardar revisión').isDisabled(), 'falta marcar la unidad 1');
+  await pablo.getByRole('group', { name: 'Unidad 1' }).getByRole('button', { name: 'Bueno' }).click();
+  await pablo.shot('97-revision');
+  // Volver atrás y entrar de nuevo no pierde lo marcado.
+  await pablo.back();
+  await pablo.btn('Registrar revisión').click();
+  assert.equal(await pablo.locator('.unidades [aria-pressed=true]').count(), 2);
+  await pablo.getByRole('group', { name: 'El artículo queda' }).getByRole('button', { name: 'En servicio' }).click();
+  await pablo.btn('Guardar revisión').click();
+  await pablo.has('1 de 2 en mal estado; quedó en servicio');
+  await rope.getByText('En servicio').waitFor({ timeout: 45_000 });
+  await pc.getByRole('tab', { name: 'Bitácoras' }).click();
+  await pc.field('Mostrar').selectOption('visto');
+  await pc.btn('Dar visto bueno').click();
+  await pc.has('No hay anotaciones que mostrar.');
+  await pc.field('Mostrar').selectOption('todas');
+  assert.equal(await pc.locator('.bitacora > li').count(), 4);
+  await pc.has(/Visto bueno de .*Laura Soto/);
+  await pc.shot('98-bitacoras');
+  // Una anotación equivocada se anula con su motivo y el artículo lo refleja.
+  await pc.getByRole('button', { name: /Arnés inventado/ }).click();
+  await pc.has('1 vez, 2 h');
+  await pc.btn('Anular').click();
+  await pc.field('Por qué se anula').fill('Ese día no se usó');
+  await pc.btn('Anular anotación').click();
+  await pc.has(/Anulada por .*Laura Soto: Ese día no se usó/);
+  await pc.getByText('Ninguno', { exact: true }).waitFor();
+  step('revisión por unidad, visto bueno y anulación');
+
+  // ---- Hoja de cargo: la entrega planificación o el líder, y la confirma quien recibe
+  await pc.btn('Inventario').click();
+  await pc.getByRole('tab', { name: 'Hojas de cargo' }).click();
+  await pc.getByRole('row', { name: /Raúl Pino/ }).getByText('Sin hoja de cargo').waitFor();
+  await pc.getByRole('cell', { name: 'Raúl Pino' }).click();
+  await pc.btn('Crear hoja de cargo').click();
+  assert.equal(await pc.locator('.especies input[type=checkbox]').count(), 19, 'trae las especies del formulario');
+  for (const [n, talla, code] of [['Polera alta visibilidad', 'L', ''], ['Casco de altura', '', 'XX-CAS-07']]) {
+    await pc.getByLabel(n, { exact: true }).check();
+    if (talla) await pc.getByLabel(`Talla de ${n}`).fill(talla);
+    if (code) await pc.getByLabel(`Código de ${n}`).fill(code);
   }
-  browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-  const t = Date.now();
-  await run();
-  console.log(`✓ gestion (${((Date.now() - t) / 1000).toFixed(1)} s)`);
-} catch (e) {
-  failed++;
-  console.error(`✗ gestion\n${e.stack}`, problems.slice(0, 5));
-  for (const [n, p] of pages) await p.shot(`fallo-gestion-${n.split(' ')[0]}`).catch(() => {});
-} finally {
-  await browser?.close();
-  server.kill();
-  rmSync(data, { recursive: true, force: true });
+  await pc.shot('99-hoja-de-cargo');
+  await pc.btn('Guardar hoja de cargo').click();
+  await pc.has(/Falta que la persona confirme/);
+  await raul.getByText('Falta que confirmes que lo recibiste').waitFor({ timeout: 45_000 });
+  await raul.context().setOffline(true);
+  await raul.row('Mi material a cargo').click();
+  await raul.has('Casco de altura');
+  await raul.has('XX-CAS-07');
+  assert.equal(await raul.getByText('Bandana').count(), 0, 'muestra solo lo que tiene');
+  await raul.shot('99-mi-material');
+  await raul.btn('Confirmar que lo recibí').click();
+  await raul.has(/Recibido conforme/);
+  await raul.back();
+  await raul.context().setOffline(false);
+  await pc.has(/Recibido conforme/);
+  await pc.btn('Entregar o recibir material').click();
+  await pc.getByLabel('Casco de altura', { exact: true }).uncheck();
+  await pc.btn('Guardar hoja de cargo').click();
+  await pc.locator('details', { hasText: '2 especies' }).waitFor();
+  for (const [w, code] of [[who.rosa, 403], [who.javier, 403], [who.raul, 200], [who.olga, 200]]) assert.equal((await ask(w, `/api/gestion/personas/${who.raul.id}/hojas`)).status, code, `${w.code} hojas`);
+  // Fuera del mando nadie ve el inventario: no aparece, no se baja y el servidor no lo entrega.
+  assert.equal(await raul.row('Inventario y bitácoras').count(), 0, 'un rescatista ve su material, no el inventario');
+  assert.doesNotMatch(await store(raul), /XX-MAT|XX-NAV/, 'ni queda en su teléfono');
+  assert.match(await store(pablo), /XX-MAT/);
+  for (const [w, n] of [[who.rosa, 0], [who.javier, 0], [who.olga, 8]]) assert.equal((await (await ask(w, '/api/gestion/material')).json()).articulos.length, n, `${w.code} inventario`);
+  step('hoja de cargo entregada, confirmada sin señal y devuelta en parte');
 }
-process.exit(failed ? 1 : 0);
+
+const scenes = { personas: [8095, personas], material: [8096, material] };
+const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(scenes);
+browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+const ok = await Promise.all(wanted.map((n) => scene(n, ...scenes[n])));
+await browser.close();
+process.exit(ok.every(Boolean) ? 0 : 1);

@@ -53,7 +53,7 @@ export const In = (p: { label: string; value: string; onInput: (v: string) => vo
   const o = { value: p.value, disabled: p.off, onInput: (e: { currentTarget: { value: string } }) => p.onInput(e.currentTarget.value) };
   return <Field label={p.label} hint={p.hint}>{p.type ? <input type="date" {...o} /> : <input inputMode={p.mode} maxLength={p.max ?? 200} autocomplete="off" {...o} />}</Field>;
 };
-const Area = (p: { label: string; value: string; onInput: (v: string) => void }) => (
+export const Area = (p: { label: string; value: string; onInput: (v: string) => void }) => (
   <Field label={p.label}><textarea rows={2} maxLength={1000} value={p.value} onInput={(e) => p.onInput(e.currentTarget.value)} /></Field>
 );
 const Pie = ({ f }: { f: Ficha<unknown> }) => (f.actualizado ? <p class="nota">Última modificación: {cuando(f.actualizado)}, {f.por}.</p> : null);
@@ -63,7 +63,30 @@ const alDia = () => refrescar().catch(() => {});
 
 // ---------- Ficha personal ----------
 
-const PERSONAL: Personal = { rut: '', nacimiento: '', telefono: '', correo: '', direccion: '', emergencia_nombre: '', emergencia_parentesco: '', emergencia_telefono: '', compania: '', ingreso: '', talla_ropa: '', talla_calzado: '' };
+/** Los campos del formato «Ficha personal» del grupo. Con `mando`, los confirma quien lleva las fichas. */
+type Campo = { k: keyof Personal; l: string; t?: 'date'; m?: 'tel' | 'email'; max?: number; ancho?: boolean; area?: boolean; mando?: boolean };
+const FICHA: [string, Campo[]][] = [
+  ['Datos personales', [
+    { k: 'rut', l: 'RUT', max: 16 }, { k: 'nacionalidad', l: 'Nacionalidad', max: 40 }, { k: 'nacimiento', l: 'Fecha de nacimiento', t: 'date' }, { k: 'lugar_nacimiento', l: 'Lugar de nacimiento', max: 80 },
+    { k: 'telefono', l: 'Teléfono', m: 'tel', max: 30 }, { k: 'correo', l: 'Correo', m: 'email', max: 120 }, { k: 'direccion', l: 'Dirección' }, { k: 'comuna', l: 'Comuna', max: 60 },
+  ]],
+  ['En una emergencia avisar a', [
+    { k: 'emergencia_nombre', l: 'Nombre del contacto', max: 80 }, { k: 'emergencia_parentesco', l: 'Parentesco', max: 40 }, { k: 'emergencia_telefono', l: 'Teléfono del contacto', m: 'tel', max: 30 }, { k: 'emergencia_correo', l: 'Correo del contacto', m: 'email', max: 120 },
+    { k: 'emergencia_direccion', l: 'Dirección del contacto' }, { k: 'emergencia_comuna', l: 'Comuna del contacto', max: 60 },
+  ]],
+  ['Datos bomberiles', [
+    { k: 'cuerpo', l: 'Cuerpo de Bomberos', max: 80, mando: true }, { k: 'compania', l: 'Compañía', max: 80, mando: true }, { k: 'ingreso', l: 'Ingreso al grupo', t: 'date', mando: true }, { k: 'cargos_cuerpo', l: 'Cargos ocupados en el cuerpo y sus períodos', area: true },
+  ]],
+  ['Trabajo o estudios', [
+    { k: 'ocupacion', l: 'Profesión, oficio o carrera', max: 80 }, { k: 'empresa', l: 'Empresa o establecimiento', max: 120 }, { k: 'empresa_representante', l: 'Representante legal', max: 80 }, { k: 'empresa_telefono', l: 'Teléfono del trabajo o estudio', m: 'tel', max: 30 },
+    { k: 'empresa_correo', l: 'Correo del trabajo o estudio', m: 'email', max: 120 }, { k: 'empresa_direccion', l: 'Dirección del trabajo o estudio' }, { k: 'empresa_comuna', l: 'Comuna del trabajo o estudio', max: 60 },
+  ]],
+  ['Tallas', [{ k: 'talla_ropa', l: 'Talla de ropa', max: 20 }, { k: 'talla_calzado', l: 'Talla de calzado', max: 20 }]],
+];
+const PERSONAL = Object.fromEntries(FICHA.flatMap(([, l]) => l.map((c) => [c.k, '']))) as unknown as Personal;
+/** Nombre de cada campo, para el historial. */
+export const CAMPOS_FICHA = Object.fromEntries(FICHA.flatMap(([, l]) => l.map((c) => [c.k, c.l])));
+const enlace = (c: Campo, v: string) => (c.m === 'tel' ? <a href={`tel:${v.replace(/\s/g, '')}`}>{v}</a> : c.m === 'email' ? <a href={`mailto:${v}`}>{v}</a> : c.t ? fecha(v) : v);
 
 export function FichaPersonal({ persona }: { persona: string }) {
   const { v: f, err, again } = usePedido<Ficha<Personal>>(persona, 'ficha', mio.value.ficha);
@@ -72,39 +95,19 @@ export function FichaPersonal({ persona }: { persona: string }) {
   const { v, set } = b;
   if (!f.edita) return <>
     {!f.datos && <p class="nota">Esta ficha está vacía.</p>}
-    <Facts rows={([
-      ['RUT', v.rut], ['Nacimiento', fecha(v.nacimiento)], ['Teléfono', v.telefono && <a href={`tel:${v.telefono.replace(/\s/g, '')}`}>{v.telefono}</a>], ['Correo', v.correo && <a href={`mailto:${v.correo}`}>{v.correo}</a>], ['Dirección', v.direccion],
-      ['En una emergencia avisar a', [v.emergencia_nombre, v.emergencia_parentesco].filter(Boolean).join(', ')], ['Teléfono de emergencia', v.emergencia_telefono && <a href={`tel:${v.emergencia_telefono.replace(/\s/g, '')}`}>{v.emergencia_telefono}</a>],
-      ['Compañía', v.compania], ['Ingreso al grupo', fecha(v.ingreso)], ['Talla de ropa', v.talla_ropa], ['Talla de calzado', v.talla_calzado],
-    ] as [string, ComponentChildren][]).filter((x) => x[1])} />
+    {FICHA.map(([t, l]) => { const rows = l.filter((c) => v[c.k]); return rows.length > 0 && <section key={t}><h3>{t}</h3><Facts rows={rows.map((c) => [c.l, enlace(c, v[c.k])])} /></section>; })}
     <Pie f={f} />
   </>;
-  // La compañía y la antigüedad las confirma quien lleva las fichas.
   const all = can('personal').write === 'todo';
   return <>
     {!f.datos && <p class="nota">Aún no hay datos. Ningún campo es obligatorio.</p>}
-    <div class="dos">
-      <In label="RUT" value={v.rut} max={16} onInput={(rut) => set({ rut })} />
-      <In label="Fecha de nacimiento" type="date" value={v.nacimiento} onInput={(nacimiento) => set({ nacimiento })} />
-      <In label="Teléfono" mode="tel" max={30} value={v.telefono} onInput={(telefono) => set({ telefono })} />
-      <In label="Correo" mode="email" max={120} value={v.correo} onInput={(correo) => set({ correo })} />
-    </div>
-    <In label="Dirección" value={v.direccion} onInput={(direccion) => set({ direccion })} />
-    <h3>En una emergencia avisar a</h3>
-    <div class="dos">
-      <In label="Nombre del contacto" max={80} value={v.emergencia_nombre} onInput={(emergencia_nombre) => set({ emergencia_nombre })} />
-      <In label="Parentesco" max={40} value={v.emergencia_parentesco} onInput={(emergencia_parentesco) => set({ emergencia_parentesco })} />
-      <In label="Teléfono del contacto" mode="tel" max={30} value={v.emergencia_telefono} onInput={(emergencia_telefono) => set({ emergencia_telefono })} />
-    </div>
-    <h3>En el grupo</h3>
-    <div class="dos">
-      <In label="Compañía" off={!all} max={80} value={v.compania} onInput={(compania) => set({ compania })} />
-      <In label="Ingreso al grupo" type="date" off={!all} value={v.ingreso} onInput={(ingreso) => set({ ingreso })} />
-      <In label="Talla de ropa" max={20} value={v.talla_ropa} onInput={(talla_ropa) => set({ talla_ropa })} />
-      <In label="Talla de calzado" max={20} value={v.talla_calzado} onInput={(talla_calzado) => set({ talla_calzado })} />
-    </div>
-    {!all && <p class="nota">La compañía y la fecha de ingreso las registra el mando.</p>}
+    {FICHA.map(([t, l]) => <section key={t} class="grupo-ficha"><h3>{t}</h3>
+      <div class="dos">{l.filter((c) => !c.area).map((c) => <In key={c.k} label={c.l} type={c.t} mode={c.m} max={c.max} off={c.mando && !all} value={v[c.k]} onInput={(x) => set({ [c.k]: x })} />)}</div>
+      {l.filter((c) => c.area).map((c) => <Area key={c.k} label={c.l} value={v[c.k]} onInput={(x) => set({ [c.k]: x })} />)}
+      {!all && l.some((c) => c.mando) && <p class="nota">El cuerpo, la compañía y la fecha de ingreso los registra el mando.</p>}
+    </section>)}
     <Guardar dirty={b.dirty} onSave={async () => { await send(urlDe(persona, 'ficha'), v); await alDia(); again(); }}>Guardar ficha</Guardar>
+    <p class="nota">Lo que declares debe ser verídico y tener respaldo. Los cursos van en Cursos y documentos, y el grupo sanguíneo, en la ficha médica.</p>
     <Pie f={f} />
   </>;
 }
