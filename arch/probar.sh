@@ -122,7 +122,9 @@ dice=$(PATH=/usr/local/bin:$PATH ranav estado)
 rm /usr/local/bin/curl; kill %1
 ok "«ranav estado» reconoce una dirección que responde, y exige un certificado válido"
 
-instalar "$1"; systemctl restart ranav; listo
+instalar "$1"; systemctl restart ranav
+grep -q '✓ Servidor funcionando' <<<"$(ranav estado)" || no "«ranav estado» da por detenido un servidor recién reiniciado"
+listo
 equipo "$t" | jq -e '.cordadas[] | select(.name == "Norte")' >/dev/null || no "actualizar borró datos"
 grep -q puesto.prueba /etc/ranav.conf || no "actualizar borró la configuración"
 ok "actualizar conserva los datos y la configuración"

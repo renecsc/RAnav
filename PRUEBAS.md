@@ -227,6 +227,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Permisos por rol:** cambiar uno movía el otro sin decirlo.
 - **Tarjeta de coordenadas en el computador:** la hoja de abajo tapaba el nombre de la operación.
 - **La misma tarjeta en la ventana de Arch y Windows (0.10.1):** seguía cortando el nombre. La ventana le ponía la clase `fija`, que otra regla usa con fondo blanco y márgenes. La prueba solo miraba la versión web y el centro de cada texto; ahora revisa también la ventana real, arriba, al medio y abajo. Además, los mensajes ya no tapan la tarjeta.
+- **`ranav estado` justo después de reiniciar:** decía «Servidor detenido» porque preguntaba una sola vez, antes de que partiera. Ahora insiste hasta 10 s, y la prueba de Arch lo exige.
 
 ## Valores de prueba que cambiaron, y por qué
 

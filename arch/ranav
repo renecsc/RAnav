@@ -8,6 +8,8 @@ conf=/etc/ranav.conf
 falla() { echo "✗ $*" >&2; exit 1; }
 root() { [ "$EUID" = 0 ] || falla "Ejecuta: sudo ranav $orden"; }
 responde() { curl -fsS -m 10 "$@" 2>/dev/null | grep -q '"ok":true'; }
+# Recién encendido o reiniciado, tarda un momento en atender.
+espera() { for _ in $(seq "$1"); do responde $local/api/salud && return; sleep 1; done; return 1; }
 publica() { sed -n 's/^RANAV_PUBLICA=//p' "$conf" 2>/dev/null | tail -1; }
 
 # En este computador Tailscale resuelve la dirección por dentro. Para comprobarla de verdad se pregunta
@@ -23,8 +25,7 @@ case $orden in
   iniciar)
     root
     systemctl enable --now ranav.service ranav-respaldo.timer
-    for _ in {1..30}; do responde $local/api/salud && break; sleep 1; done
-    responde $local/api/salud || falla "No responde. Mira: journalctl -u ranav -n 50"
+    espera 30 || falla "No responde. Mira: journalctl -u ranav -n 50"
     echo "✓ RAnav funciona en $local y partirá solo al encender el computador"
     echo "  Falta publicarlo para los teléfonos: sudo ranav publicar" ;;
   publicar)
@@ -46,7 +47,7 @@ case $orden in
     done
     falla "$url todavía no responde desde internet. Revisa Starlink y prueba después: ranav estado" ;;
   estado)
-    if responde $local/api/salud; then echo "✓ Servidor funcionando"; else echo "✗ Servidor detenido: sudo ranav iniciar"; fi
+    if espera 10; then echo "✓ Servidor funcionando"; else echo "✗ Servidor detenido: sudo ranav iniciar"; fi
     url=$(publica)
     if [ -z "$url" ]; then echo "✗ Sin publicar: sudo ranav publicar"
     elif desde_afuera "$url"; then echo "✓ Los teléfonos llegan por $url"
