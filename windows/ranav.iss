@@ -43,6 +43,7 @@ Type: filesandordirs; Name: "{app}\web"
 
 [Icons]
 Name: "{group}\RAnav"; Filename: "{app}\ranav-escritorio.exe"
+Name: "{group}\Gestión del grupo"; Filename: "{app}\ranav-escritorio.exe"; Parameters: "--gestion"
 Name: "{group}\Publicar para los teléfonos"; Filename: "{app}\ranav.exe"; Parameters: "publicar --pausa"; IconFilename: "{app}\ranav-escritorio.exe"
 Name: "{group}\Estado del servidor"; Filename: "{app}\ranav.exe"; Parameters: "estado --pausa"; IconFilename: "{app}\ranav-escritorio.exe"
 Name: "{autodesktop}\RAnav"; Filename: "{app}\ranav-escritorio.exe"; Tasks: escritorio

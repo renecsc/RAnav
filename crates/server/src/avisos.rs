@@ -2,7 +2,8 @@
 //!
 //! No viajan con las fichas: no son un registro de la búsqueda, y una versión anterior de la app no sabría mostrarlas.
 
-use crate::equipo::{self, Access, Role, Scope, ALL, COMMAND};
+use crate::cargos::{Permiso, COMMANDERS};
+use crate::equipo::{self, Access, Scope, ALL, COMMAND};
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,9 @@ pub struct NewAlert {
     pub cordada: String,
     #[serde(default)]
     pub pos: Option<Point>,
+    /// La pone el cambio de fase, no quien envía.
+    #[serde(skip)]
+    pub activacion: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -74,6 +78,9 @@ pub struct Alert {
     pub at: i64,
     pub by: String,
     pub cancelled: bool,
+    /// Activación de la que habla: el teléfono pregunta ahí mismo si la persona puede ir.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activacion: Option<String>,
     /// Va dirigida a esta persona: su teléfono suena y pide confirmar.
     pub mine: bool,
     /// Cuándo la confirmó esta persona.
@@ -108,9 +115,9 @@ pub struct Ack {
     pub at: i64,
 }
 
-/// El mando: administración, liderazgo y planificación.
+/// El mando: quienes pueden enviar alertas por su cargo, y la clave de administración.
 pub fn commands(a: &Access) -> bool {
-    a.admin || matches!(a.role, Some(Role::Lider | Role::Planificacion))
+    a.can(Permiso::Alertas).write == Scope::Todo
 }
 
 fn addressed(a: &Access, cordada: &str) -> bool {
@@ -144,8 +151,8 @@ pub fn send(c: &Connection, a: &Access, n: &NewAlert, now: i64) -> equipo::Check
         return Ok(Err("La cordada no existe en el servidor"));
     }
     c.execute(
-        "INSERT INTO alerts (id, level, text, cordada, lat, lon, at, sender, sender_id) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(id) DO NOTHING",
-        params![n.id, n.level.text(), text, n.cordada, n.pos.map(|p| p.lat), n.pos.map(|p| p.lon), now, a.signature(), a.id],
+        "INSERT INTO alerts (id, level, text, cordada, lat, lon, at, sender, sender_id, activacion) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(id) DO NOTHING",
+        params![n.id, n.level.text(), text, n.cordada, n.pos.map(|p| p.lat), n.pos.map(|p| p.lon), now, a.signature(), a.id, n.activacion],
     )?;
     Ok(Ok(()))
 }
@@ -158,7 +165,7 @@ pub fn cancel(c: &Connection, id: &str) -> Result<bool> {
 
 pub fn since(c: &Connection, a: &Access, cursor: i64) -> Result<Page> {
     let mut st = c.prepare_cached(
-        "SELECT a.rev, a.id, a.level, a.text, a.cordada, a.lat, a.lon, a.at, a.sender, a.sender_id, a.cancelled, k.seen
+        "SELECT a.rev, a.id, a.level, a.text, a.cordada, a.lat, a.lon, a.at, a.sender, a.sender_id, a.cancelled, k.seen, a.activacion
          FROM alerts a LEFT JOIN acks k ON k.alert = a.id AND k.person = ?2 WHERE a.rev > ?1 ORDER BY a.rev LIMIT ?3",
     )?;
     let mut rows = st.query(params![cursor, a.id, PAGE])?;
@@ -186,6 +193,7 @@ pub fn since(c: &Connection, a: &Access, cursor: i64) -> Result<Page> {
             by: r.get(8)?,
             cancelled: r.get(10)?,
             seen: r.get(11)?,
+            activacion: r.get(12)?,
         });
     }
     out.more = n == PAGE;
@@ -220,11 +228,11 @@ pub fn ack(c: &mut Connection, a: &Access, list: &[Ack], now: i64) -> Result<()>
 
 /// A quiénes iba y qué se sabe de cada persona. Vacío si la alerta no existe.
 pub fn receipts(c: &Connection, id: &str) -> Result<Vec<Receipt>> {
-    let mut st = c.prepare(
+    let mut st = c.prepare(&format!(
         "SELECT p.code, p.name, k.received, k.seen FROM alerts a JOIN people p ON p.active = 1 AND p.id <> a.sender_id
-           AND (a.cordada = '*' OR p.cordada = a.cordada OR (a.cordada = '' AND (p.admin OR p.role IN ('lider','planificacion'))))
+           AND (a.cordada = '*' OR p.cordada = a.cordada OR (a.cordada = '' AND {COMMANDERS}))
          LEFT JOIN acks k ON k.alert = a.id AND k.person = p.id WHERE a.id = ?1 ORDER BY length(p.code), p.code",
-    )?;
+    ))?;
     let l = st.query_map([id], |r| Ok(Receipt { code: r.get(0)?, name: r.get(1)?, received: r.get(2)?, seen: r.get(3)? }))?.collect::<rusqlite::Result<_>>()?;
     Ok(l)
 }

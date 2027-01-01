@@ -81,7 +81,7 @@ pub fn listen(bus: Bus) {
 }
 
 pub fn data_dir() -> PathBuf {
-    let d = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("RAnav");
+    let d = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join(if crate::gestion() { r"RAnav\gestion" } else { "RAnav" });
     let _ = std::fs::create_dir_all(&d);
     d
 }

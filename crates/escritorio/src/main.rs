@@ -38,6 +38,15 @@ enum Msg {
 }
 type Bus = EventLoopProxy<Msg>;
 
+/// Con `--gestion` abre la gestión del grupo en vez del mapa. Son dos ventanas independientes y pueden estar abiertas a la vez.
+fn gestion() -> bool {
+    std::env::args_os().nth(1).is_some_and(|a| a == "--gestion")
+}
+/// Cómo se llama esta ventana en los archivos del sistema.
+fn id() -> &'static str {
+    if gestion() { "ranav-gestion" } else { "ranav" }
+}
+
 fn base() -> String {
     std::env::var("RANAV_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into())
 }
@@ -94,7 +103,8 @@ fn run() -> anyhow::Result<()> {
     listen(bus.clone());
 
     let url = base();
-    let window = WindowBuilder::new().with_title("RAnav").with_inner_size(LogicalSize::new(1280.0, 800.0)).with_min_inner_size(LogicalSize::new(400.0, 500.0)).build(&el)?;
+    let page = if gestion() { format!("{url}/gestion.html") } else { url.clone() };
+    let window = WindowBuilder::new().with_title(if gestion() { "Gestión del grupo" } else { "RAnav" }).with_inner_size(LogicalSize::new(1280.0, 800.0)).with_min_inner_size(LogicalSize::new(400.0, 500.0)).build(&el)?;
     let mut ctx = WebContext::new(Some(data_dir()));
     ctx.set_allows_automation(std::env::var_os("RANAV_AUTOMATIZAR").is_some());
     let (b1, b2, b3, home, home2) = (bus.clone(), bus.clone(), bus.clone(), url.clone(), url.clone());
@@ -128,7 +138,7 @@ fn run() -> anyhow::Result<()> {
             let _ = b2.send_event(Msg::Saved(path, ok));
         });
     let up = healthy(&url);
-    let view = sistema::attach(if up { view.with_url(&url) } else { view.with_html(include_str!("inicio.html")) }, &window)?;
+    let view = sistema::attach(if up { view.with_url(&page) } else { view.with_html(include_str!("inicio.html")) }, &window)?;
     if !up {
         // También sirve si alguien lo enciende desde una terminal.
         let (u, b) = (url.clone(), bus.clone());
@@ -152,7 +162,7 @@ fn run() -> anyhow::Result<()> {
             Event::UserEvent(m) => match m {
                 Msg::ServerUp => {
                     ready = false;
-                    let _ = view.load_url(&url);
+                    let _ = view.load_url(&page);
                 }
                 Msg::Tell(name, detail) => tell(name, detail),
                 Msg::Saved(path, ok) => tell("ranav-guardado", json!({ "ruta": path, "ok": ok })),

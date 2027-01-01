@@ -1,7 +1,7 @@
 # RAnav para el computador del puesto de mando: servidor y ventana. Desde esta carpeta: makepkg -si
 pkgbase=ranav
 pkgname=(ranav-servidor ranav-escritorio)
-pkgver=0.10.1
+pkgver=0.11.0
 pkgrel=1
 arch=(x86_64 aarch64)
 url="https://github.com/renecsc/RAnav"
@@ -46,7 +46,8 @@ package_ranav-escritorio() {
   depends=(ranav-servidor glibc gcc-libs gtk3 webkit2gtk-4.1 polkit perl-file-mimeinfo libnotify gst-plugins-base gst-plugins-good)
   install -Dm755 "$srcdir/target/release/ranav-escritorio" "$pkgdir/usr/bin/ranav-escritorio"
   cd "$startdir"
-  install -Dm644 ranav.desktop "$pkgdir/usr/share/applications/ranav.desktop"
+  install -Dm644 -t "$pkgdir/usr/share/applications" ranav.desktop ranav-gestion.desktop
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" ranav-gestion.svg
   install -Dm644 ranav-mime.xml "$pkgdir/usr/share/mime/packages/ranav.xml"
   install -Dm644 "$(_repo)/web/public/icono.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/ranav.svg"
   install -Dm644 "$(_repo)/web/public/icono-512.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/ranav.png"

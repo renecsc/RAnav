@@ -1538,8 +1538,9 @@ const scenarios = {
     // El conteo informado es el de la base de datos del teléfono, leída aparte.
     const n = await q.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('entities').objectStore('entities').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result.filter((e) => e.data.kind === 'waypoint').length); }; }; }));
     assert.ok(n >= 2 && new RegExp(`\\nFichas: .*waypoint ${n}(,|\\n)`).test(text), `el registro debe informar ${n} puntos`);
-    // Debe poder salir del equipo sin exponer la búsqueda.
-    for (const x of [KEY, 'Reservada', 'secreto', 'perez', '36.02', '71.20', '301754', '6011594', 'Iris']) assert.ok(!text.includes(x), `el registro no debe incluir «${x}»`);
+    // Debe poder salir del equipo sin exponer la búsqueda. Sin la hora de cada línea: «20:10:36.021» no es la latitud 36.02.
+    const exposes = (t, words) => { for (const l of t.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d+/g, '').split('\n')) for (const x of words) assert.ok(!l.includes(x), `el registro no debe incluir «${x}»: ${l}`); };
+    exposes(text, [KEY, 'Reservada', 'secreto', 'perez', '36.02', '71.20', '301754', '6011594', 'Iris']);
     assert.ok(text.includes('== SERVIDOR ==\nNo se pudo obtener'), 'sin señal lo dice');
     if (process.env.EVIDENCIA) writeFileSync(join(process.env.EVIDENCIA, 'registro.txt'), text);
 
@@ -1555,11 +1556,15 @@ const scenarios = {
     if (!await q.getByRole('heading', { name: 'Registros' }).isVisible()) await open();
     const full = await get();
     assert.match(full, /== SERVIDOR ==\n[^]*INFO sincronización: \d+ recibidos/);
-    for (const x of [KEY, 'Reservada', 'secreto', '36.02', 'Iris']) assert.ok(!full.includes(x), `el registro del servidor no debe incluir «${x}»`);
+    exposes(full, [KEY, 'Reservada', 'secreto', '36.02', 'Iris']);
     await q.getByRole('button', { name: 'Borrar registro' }).click();
+    const cleared = await q.evaluate(() => Date.now());
     await q.locator('.confirmar').getByRole('button', { name: 'Borrar registro' }).click();
     await q.getByText('Registro borrado por el usuario').waitFor();
-    assert.equal(await q.locator('.registro li').count(), 1);
+    // Nada anterior sobrevive, leído en la base del teléfono. Lo que la app anote después sí queda.
+    const left = await q.evaluate(() => new Promise((ok) => { const r = indexedDB.open('ranav'); r.onsuccess = () => { const g = r.result.transaction('log').objectStore('log').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result); }; }; }));
+    assert.ok(left.some((e) => e.text === 'Registro borrado por el usuario'));
+    assert.deepEqual(left.filter((e) => e.t < cleared), []);
   },
 
   async actualizacion(log) {
@@ -1757,6 +1762,8 @@ const scenarios = {
     }
     const name = 'Búsqueda Cajón del Achibueno sector alto';
     if (ventana) { // sin GPS: no hay precisión que esperar
+      // Si alcanzó a sincronizar antes de recargar, abre en la operación de la primera vuelta; si no, en la lista.
+      await pc.more(/^Operaciones/);
       await pc.getByPlaceholder(/^Búsqueda/).fill(name);
       await pc.btn('Crear operación').click();
       await pc.getByText(name).first().waitFor();

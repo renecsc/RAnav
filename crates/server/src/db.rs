@@ -37,15 +37,24 @@ pub fn open(path: &Path) -> Result<Connection> {
     c.execute_batch(SCHEMA)?;
     // Bases anteriores a las cordadas: lo que ya había queda para el mando.
     for (table, column) in [("entities", "cordada TEXT NOT NULL DEFAULT ''"), ("history", "cordada TEXT NOT NULL DEFAULT ''"), ("sessions", "person TEXT")] {
-        let name = column.split(' ').next().unwrap_or_default();
-        if !c.prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2")?.exists([table, name])? {
-            c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column}"))?;
-        }
+        add_column(&c, table, column)?;
     }
     c.execute_batch(equipo::SCHEMA)?;
-    c.execute_batch(crate::avisos::SCHEMA)?;
+    for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA, crate::material::SCHEMA, crate::movilizacion::SCHEMA] {
+        c.execute_batch(s)?;
+    }
+    // Los avisos son anteriores a las activaciones.
+    add_column(&c, "alerts", "activacion TEXT")?;
     c.execute("INSERT OR IGNORE INTO meta VALUES ('server_id', ?1)", [uuid::Uuid::new_v4().to_string()])?;
     Ok(c)
+}
+
+fn add_column(c: &Connection, table: &str, column: &str) -> Result<()> {
+    let name = column.split(' ').next().unwrap_or_default();
+    if !c.prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2")?.exists([table, name])? {
+        c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column}"))?;
+    }
+    Ok(())
 }
 
 pub fn server_id(c: &Connection) -> Result<String> {
@@ -70,6 +79,8 @@ pub struct SyncResult {
     pub gone: Vec<String>,
     pub me: Access,
     pub team_rev: i64,
+    /// Cambia cuando hay algo nuevo en perfiles, cargos o asistencia.
+    pub gestion_rev: i64,
     pub changes: Vec<Value>,
     pub rejected: Vec<Rejected>,
 }
@@ -132,7 +143,7 @@ pub fn sync(c: &mut Connection, a: &Access, team_hash: &str, client_server: Opti
             Applied::Invalid(error) => rejected.push(Rejected { id, error }),
         }
     }
-    let mut out = SyncResult { server_id: sid, cursor, more: false, reset, scope, gone: vec![], me: a.clone(), team_rev: equipo::rev(&tx)?, changes: vec![], rejected };
+    let mut out = SyncResult { server_id: sid, cursor, more: false, reset, scope, gone: vec![], me: a.clone(), team_rev: equipo::rev(&tx)?, gestion_rev: crate::cargos::rev(&tx)?, changes: vec![], rejected };
     {
         let mut st = tx.prepare(&format!("SELECT {COLS} FROM entities WHERE rev > ?1 ORDER BY rev"))?;
         let mut rows = st.query([cursor])?;

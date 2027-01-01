@@ -175,7 +175,7 @@ async fn solo_administracion_cambia_el_equipo() {
     let b = Bench::new().await;
     let c1 = b.cordada().await;
     let c2 = b.cordada().await;
-    let (lead, lp, _) = b.person("Laura", "lider", None).await;
+    let (lead, lp, _) = b.person("Laura", "planificacion", None).await;
     let (r1, rp, key) = b.person("Rosa", "rescatista", Some(&c1)).await;
     b.person("Raúl", "rescatista", Some(&c2)).await;
     let new = json!({"name": "Colado", "role": "lider"});
@@ -194,6 +194,10 @@ async fn solo_administracion_cambia_el_equipo() {
     let full = get(&lead).await;
     assert!(full.contains("Laura") && full.contains("Raúl") && !full.contains("key") && !full.contains(&key));
 
+    // Quien lidera administra por su cargo.
+    let (boss, ..) = b.person("Lidia", "lider", None).await;
+    assert_eq!(b.post("/api/equipo/personas", &boss, json!({"name": "Óscar", "role": "operaciones"})).await.0, 200);
+    assert_eq!(b.post("/api/equipo/cordadas", &boss, json!({"name": "Apoyo", "code": "C8"})).await.0, 200);
     // Con la marca de administración una persona sí puede.
     let mut lp = lp;
     lp["admin"] = true.into();

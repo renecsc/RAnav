@@ -15,7 +15,6 @@ const real = process.env.PKEXEC === 'real';
 const PORT = real ? 8080 : 8097;
 const BASE = `http://127.0.0.1:${PORT}`;
 const KEY = real ? '' : 'clave-de-prueba-123';
-const DRIVER = 'http://127.0.0.1:4497';
 const tmp = mkdtempSync(join(tmpdir(), 'ranav-esc-'));
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const until = async (what, f, ms = 20_000) => {
@@ -46,8 +45,9 @@ const person = (name) => {
 };
 const server = (data) => run(RANAV_BIN, [], { RANAV_DATOS: join(tmp, data), RANAV_WEB, RANAV_CLAVE: KEY, RANAV_DIRECCION: `127.0.0.1:${PORT}`, RUST_LOG: 'warn' });
 
-async function open(who, args = []) {
-  const driver = run('WebKitWebDriver', ['--port=4497'], who.env);
+async function open(who, args = [], port = 4497) {
+  const DRIVER = `http://127.0.0.1:${port}`;
+  const driver = run('WebKitWebDriver', [`--port=${port}`], who.env);
   await until('WebKitWebDriver responde', () => fetch(`${DRIVER}/status`).then((r) => r.ok));
   const call = async (method, path, body) => {
     const r = await fetch(DRIVER + path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -158,6 +158,48 @@ try {
   for (let i = 0; i < 30; i++) ends.push(await again([]));
   assert.deepEqual(ends.filter((e) => e !== 0), [], 'alguna segunda ventana no terminó bien');
   console.log('✓ 30 aperturas repetidas, y todas terminan bien');
+
+  // La gestión del grupo es otra ventana, abierta a la vez que el mapa y con su propio ingreso.
+  const g = await open(ana, ['--gestion'], 4498);
+  try {
+    await g.click('button', 'Administrar desde este computador');
+    await g.sees('Todavía no hay personas');
+    await g.click('[role=tab]', 'Cordadas');
+    await g.click('button', 'Agregar cordada');
+    await g.type('.tarjeta input', 'Cordada Ventana');
+    await g.click('button', 'Guardar cordada');
+    await g.sees('En servicio');
+    await g.click('[role=tab]', 'Personas');
+    await g.click('button', 'Agregar persona');
+    await g.type('.angosto input', 'Rosa Vidal');
+    await g.click('button', 'Crear acceso');
+    await g.click('button', 'Completar su ficha');
+    await g.sees('Ficha médica');
+    await g.click('nav button', 'Asistencia');
+    await g.click('button', 'Citar');
+    await g.type('.angosto input', 'Reunión de prueba');
+    await g.click('button', 'Crear citación');
+    await g.sees('1 sin marcar');
+    await pause(1500);
+    await g.shot('75-gestion-ventana');
+    await g.click('button', 'Cerrar lista');
+    await g.click('.confirmar button', 'Cerrar lista');
+    await g.sees('Lista cerrada');
+    await g.click('nav button', 'Asistencia');
+    await g.click('[role=tab]', 'Libro de asistencia');
+    await g.click('button', 'Descargar libro (CSV)');
+    await g.sees('Guardado en Descargas');
+    const csv = readdirSync(join(ana.home, 'Descargas')).find((f) => f.endsWith('.csv'));
+    assert.match(readFileSync(join(ana.home, 'Descargas', csv), 'utf8'), /"Rosa Vidal";"Rescatista";"Cordada Ventana";"0";"0";"1";"0";"1";"0";"A"/);
+    assert.equal(await again(['--gestion']), 0, 'la segunda ventana de gestión debía cerrarse sola');
+    await w.click('button', 'Mapa'); // la del mapa sigue viva
+    console.log('✓ la gestión del grupo se abre aparte, a la vez que el mapa, y guarda el libro de asistencia');
+  } catch (e) {
+    await g.shot('fallo-gestion').catch(() => {});
+    console.error('  gestión:', await g.js(`return document.body.innerText.replace(/\\s+/g, ' ').slice(-500)`).catch(() => 'sin respuesta'));
+    throw e;
+  }
+  await g.close();
   await w.close();
 
   // Otro computador, vacío: el doble clic abre la app con el archivo y todo llega a su servidor.

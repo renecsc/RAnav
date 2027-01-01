@@ -135,8 +135,33 @@ export async function remove(id: string) {
 export type Panel =
   | { t: 'menu' } | { t: 'ops' } | { t: 'list' } | { t: 'detail'; id: string } | { t: 'search'; id?: string; pattern?: Pattern }
   | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'receive'; files: File[] } | { t: 'offline' } | { t: 'chart' }
-  | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'team' } | { t: 'person'; id?: string } | { t: 'cordada'; id?: string } | { t: 'roles' } | { t: 'alerts' } | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
+  | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'team' } | { t: 'person'; id?: string } | { t: 'cordada'; id?: string } | { t: 'roles' } | { t: 'alerts' }
+  | { t: 'profile' } | { t: 'sheet' } | { t: 'health' } | { t: 'docs' } | { t: 'attendance' } | { t: 'rolls' } | { t: 'roll'; id: string } | { t: 'act'; id?: string } | { t: 'contacts' } | { t: 'org' }
+  | { t: 'gear' } | { t: 'stock' } | { t: 'item'; id: string } | { t: 'use'; ids: string[] } | { t: 'check'; id: string }
+  | { t: 'mobs' } | { t: 'mob'; id: string } | { t: 'mob_form'; id?: string } | { t: 'phase'; id: string }
+  | { t: 'logs' } | { t: 'weather' } | { t: 'photo'; files: File[]; waypoint?: string; at: Pos | null; heading: number | null };
 export const panel = signal<Panel | null>(null);
+
+/** El grupo tiene su propia vista, aparte del mapa: cada una conserva lo que tenía abierto. */
+const DEL_GRUPO = ['profile', 'sheet', 'health', 'docs', 'attendance', 'rolls', 'roll', 'act', 'contacts', 'org', 'gear', 'stock', 'item', 'use', 'check', 'mobs', 'mob', 'mob_form', 'phase'];
+/** Se abren sobre la vista en que se esté. */
+const DE_AMBAS = ['alerts', 'team', 'person', 'cordada', 'roles', 'login'];
+export const enGrupo = signal(false);
+/** Lo que quedó abierto en la vista que no se está mirando. */
+export const aparte = signal<Panel | null>(null);
+let antes: Panel | null = null;
+panel.subscribe((p) => {
+  const va = !!p && (DEL_GRUPO.includes(p.t) || (enGrupo.peek() && DE_AMBAS.includes(p.t)));
+  if (va !== enGrupo.peek()) { aparte.value = antes; enGrupo.value = va; }
+  antes = p;
+});
+/** Pasa del mapa al grupo, o al revés, tal como estaban. */
+export function cambiarVista() {
+  const p = aparte.value ?? (enGrupo.value ? null : { t: 'profile' as const });
+  aparte.value = panel.value;
+  enGrupo.value = !enGrupo.value;
+  panel.value = p;
+}
 /** Capa del mapa del tiempo, si está abierto. */
 export const weather = signal<'lluvia' | 'viento' | 'nubes' | null>(null);
 export const mapSources = signal<MapSource[]>([]);

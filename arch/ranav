@@ -8,6 +8,8 @@ conf=/etc/ranav.conf
 falla() { echo "✗ $*" >&2; exit 1; }
 root() { [ "$EUID" = 0 ] || falla "Ejecuta: sudo ranav $orden"; }
 responde() { curl -fsS -m 10 "$@" 2>/dev/null | grep -q '"ok":true'; }
+# Recién encendido o reiniciado, tarda un momento en atender.
+espera() { for _ in $(seq "$1"); do responde $local/api/salud && return; sleep 1; done; return 1; }
 publica() { sed -n 's/^RANAV_PUBLICA=//p' "$conf" 2>/dev/null | tail -1; }
 
 # En este computador Tailscale resuelve la dirección por dentro. Para comprobarla de verdad se pregunta
@@ -23,8 +25,7 @@ case $orden in
   iniciar)
     root
     systemctl enable --now ranav.service ranav-respaldo.timer
-    for _ in {1..30}; do responde $local/api/salud && break; sleep 1; done
-    responde $local/api/salud || falla "No responde. Mira: journalctl -u ranav -n 50"
+    espera 30 || falla "No responde. Mira: journalctl -u ranav -n 50"
     echo "✓ RAnav funciona en $local y partirá solo al encender el computador"
     echo "  Falta publicarlo para los teléfonos: sudo ranav publicar" ;;
   publicar)
@@ -46,7 +47,7 @@ case $orden in
     done
     falla "$url todavía no responde desde internet. Revisa Starlink y prueba después: ranav estado" ;;
   estado)
-    if responde $local/api/salud; then echo "✓ Servidor funcionando"; else echo "✗ Servidor detenido: sudo ranav iniciar"; fi
+    if espera 10; then echo "✓ Servidor funcionando"; else echo "✗ Servidor detenido: sudo ranav iniciar"; fi
     url=$(publica)
     if [ -z "$url" ]; then echo "✗ Sin publicar: sudo ranav publicar"
     elif desde_afuera "$url"; then echo "✓ Los teléfonos llegan por $url"
@@ -59,6 +60,7 @@ case $orden in
   respaldar)
     root
     [ -f $datos/ranav.db ] || exit 0
+    umask 077
     destino=/var/backups/ranav
     install -d -m 700 $destino
     copia=$destino/ranav-$(date +%Y-%m-%d_%H%M%S).db
@@ -68,6 +70,29 @@ case $orden in
     mv $datos/.respaldo.db "$copia" && chown root: "$copia" && chmod 600 "$copia"
     # Las 72 más recientes: tres días encendido.
     find $destino -name 'ranav-*.db' | sort -r | tail -n +73 | xargs -r rm --
+    # La llave de las fichas médicas y los documentos van aparte: una copia suelta de la base no revela la salud de nadie.
+    if [ -f $datos/salud.clave ]; then
+      fichas=$destino-fichas
+      install -d -m 700 $fichas $fichas/documentos
+      runuser -u ranav -- cat $datos/salud.clave > $fichas/.copiando
+      # Sin «cmp», que un Arch mínimo no trae. Sin llave guardada, la comparación tampoco coincide.
+      if [ "$(sha256sum < $fichas/.copiando)" != "$([ ! -f $fichas/salud.clave ] || sha256sum < $fichas/salud.clave)" ]; then
+        # Una llave distinta no borra la anterior: con ella se abren las copias antiguas.
+        [ ! -f $fichas/salud.clave ] || mv $fichas/salud.clave "$fichas/salud.clave.anterior-$(date +%s)"
+        mv $fichas/.copiando $fichas/salud.clave
+      fi
+      rm -f $fichas/.copiando
+      nombrados=
+      for d in $(runuser -u ranav -- ls $datos/documentos 2>/dev/null); do
+        [ -f "$fichas/documentos/$d" ] || { runuser -u ranav -- cat "$datos/documentos/$d" > $fichas/.copiando && mv $fichas/.copiando "$fichas/documentos/$d"; }
+      done
+      # Un documento quitado se conserva mientras alguna copia de la base lo nombre.
+      for d in $(ls $fichas/documentos); do
+        [ ! -f "$datos/documentos/$d" ] || continue
+        [ -n "$nombrados" ] || nombrados=$(for c in $destino/ranav-*.db; do sqlite3 -readonly "$c" 'SELECT id FROM documentos' 2>/dev/null || true; done; echo fin)
+        grep -qxF -- "$d" <<<"$nombrados" || rm -- "$fichas/documentos/$d"
+      done
+    fi
     echo "✓ $copia" ;;
   *)
     cat <<'FIN'

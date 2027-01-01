@@ -1,20 +1,37 @@
 # Resultados de las pruebas
 
-Última revisión: 30 de diciembre de 2026, versión 0.9.0, sobre teléfonos **emulados**. Falta probar en teléfonos reales y en terreno.
+Última revisión: 1 de enero de 2027, versión 0.11.0. Las corridas automáticas usan teléfonos **emulados**; lo comprobado a mano en equipos reales está en la sección siguiente.
+
+## Comprobado en equipos reales
+
+Lo informó quien administra el servidor del grupo, sin mediciones ni registros adjuntos:
+
+- Servidor y ventana en un computador con Arch Linux, publicado con Tailscale.
+- Alertas del puesto en el teléfono, también con la pantalla apagada.
+- Caminata grabada con la pantalla apagada.
+
+No se anotó la marca de los teléfonos, la duración exacta ni el gasto de batería.
+
+## Corridas automáticas
 
 | Conjunto | Resultado |
 |---|---|
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
-| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos y archivos firmados | 15 de 15 |
-| Jornada completa en teléfonos emulados | 16 de 16 escenarios (el del giro, repetido aparte) |
+| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material y movilizaciones | 51 de 51 |
+| Jornada completa en teléfonos emulados | 18 de 18 escenarios |
+| Gestión del grupo, con un computador y varios teléfonos emulados | 3 de 3 escenarios |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
-| App de Android, en Android 14 y 16 emulados | 16 de 16 corridas |
+| App de Android, en Android 14 y 16 emulados | 26 de 26 corridas, una repetida |
 | App de iPhone, iPhone 17 simulado con iOS 26 | **Pendiente.** Pasan la grabación (80 de 80 posiciones, también bloqueado), guardar, compartir y la zona sin red. Un `.ranav` se abre desde Archivos y se junta, pero faltan los últimos pasos de esa prueba y una corrida completa sin fallas |
 | App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | **Pendiente.** Abre, pide la ubicación y dibuja el mapa; falta el resto. El simulador entrega una sola posición a cualquier app, así que ahí no se puede probar la grabación |
 
-Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
+**Android 0.11.0** (GitHub Actions 53193774911): pasaron 25 de 26 a la primera. En la otra, Android 14 cerró la app porque su tarjeta gráfica simulada dejó de dibujar («stuck fence»). Se congeló el teléfono emulado completo: también la pantalla de inicio y los procesos del sistema perdieron unos 5 segundos. Pasó al repetirla sin cambios.
+
+En la corrida anterior, con la misma app salvo el APK firmado (53191997620), fallaron dos más en Android 14 que después pasaron: un toque en Archivos que no abrió el `.ranav`, y la espera de 23 s a que Google Play Services suelte el pedido de letras, que ya se explica más abajo.
+
+**Versiones anteriores.** Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
 
 **La app no respondía al abrirse, corregido en parte en la 0.8.0:** dos veces Android 16 cerró la app recién instalada por no responder durante 5 s. El hilo principal esperaba el primer dibujo de la pantalla. Se midió en emuladores saturados, que dibujan con el procesador:
 
@@ -87,6 +104,22 @@ El contraste de textos y rótulos se calcula en los siete temas, y se lee en pan
 
 En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
 
+## Gestión del grupo
+
+Las personas y los datos médicos de las pruebas son inventados.
+
+- **Servidor** (`cargo test -p ranav-server --test gestion`): la ficha médica nace vacía y solo la registran el mando o salud; queda cifrada, y una copia puesta a nombre de otra persona no se abre; los permisos de varios cargos se suman; nadie puede darse más de los que tiene; las alertas salen solo de las tres jefaturas; una lista marcada sin señal vale aunque llegue tarde o repetida; una base de la versión publicada recibe los cargos sin perder nada.
+- **Material** (`--test material`): la planilla se importa sin duplicar, una anotación repetida cuenta una vez, un incidente saca el artículo de servicio, y solo el mando recibe inventario, bitácoras y hojas.
+- **Movilizaciones** (`--test movilizacion`): solo el líder y operaciones cambian la fase o la nómina; un cargo que lleva las fases sin permiso de alertas no puede avisar; en monitoreo el grupo no recibe nada; dos personas que cambian la fase a la vez no se pisan; reintentar no avisa dos veces; cada quien responde solo por sí; una respuesta vieja no reemplaza a una nueva; nadie fuera del mando ve las respuestas ajenas; y la operación del mapa se crea una sola vez.
+- **Uso completo** (`node e2e/gestion.mjs`): un computador y varios teléfonos emulados, en tres escenarios.
+  - `personas`: fichas, documentos, una lista pasada sin señal, un cargo nuevo y el libro de asistencia comparado con las marcas. Se revisa qué queda guardado en cada equipo, y que lo propio se borre al cerrar sesión.
+  - `material`: importación, usos e incidentes anotados sin señal, revisión por unidad, visto bueno y hoja de cargo confirmada.
+  - `movilizacion`: las dos vistas del teléfono conservan lo que estaba a medias y la grabación sigue; el botón Atrás; una activación de monitoreo a cierre; respuestas desde el aviso, sin señal y por teléfono; nómina, y la operación abierta en el mapa.
+- **Ventanas de Linux y Windows** (`node e2e/escritorio.mjs`, `node e2e/windows.mjs`): la gestión se abre aparte, a la vez que el mapa, y guarda el libro en Descargas.
+- **Android** (`node e2e/android-grupo.mjs`): con el servidor real, la alerta de una activación llega con la pantalla apagada y se responde desde el aviso; una respuesta dada sin conexión sobrevive a que Android cierre la app y se envía sola; el botón Atrás del teléfono vuelve del grupo al mapa; y la grabación avanza mientras se mira el grupo.
+- **Versiones mezcladas:** la app 0.11.0 con el servidor 0.10.1 sigue sincronizando y recibiendo avisos, y sus pantallas del grupo dicen que falta actualizar el servidor; al actualizarlo aparecen sin volver a ingresar. La web 0.10.1 con el servidor 0.11.0 pasó sus escenarios de equipo, avisos, sin red, mando y puesto.
+- **Arch** (`arch/probar.sh`): se borra la carpeta de datos, y desde los respaldos vuelven la base, una ficha médica y un documento.
+
 ## Avisos del puesto y novedades del equipo
 
 - **Servidor** (`cargo test -p ranav-server --test avisos`): quién puede enviar, a quién le llega aunque su rol no lea nada, acuses con la hora del teléfono, repetición sin duplicar, anulación, espera abierta que despierta y base restaurada.
@@ -148,7 +181,7 @@ La prueba falló antes dos veces, y el margen no se tocó:
 - **Android 14:** faltó una posición. No se podía saber si la había entregado el sistema, así que se agregó esa confirmación.
 - **Android 16:** faltó otra que el sistema sí había entregado. La app pedía un mínimo de 1 s entre lecturas y Android descartaba las que se adelantaban. Al pedirlas todas, pasaron de unas 147 a unas 233 por corrida.
 
-Falta probar en teléfonos reales, sobre todo de marcas con ahorro de batería propio, y durante varias horas. Estas corridas usan la compilación de prueba; la versión firmada tiene el mismo código.
+En un teléfono real ya funcionó una caminata con la pantalla apagada. Falta repetirla en otras marcas con ahorro de batería propio y durante varias horas. Estas corridas usan la compilación de prueba; la versión firmada tiene el mismo código.
 
 ## Independencia de Google Play Services
 
@@ -181,7 +214,7 @@ Las corridas anteriores de la 0.5.0 fallaron varias veces. Estas fueron las caus
   - `ranav estado` no confunde otro sitio con RAnav y exige un certificado válido;
   - actualizar el paquete conserva los datos y la configuración.
 
-  Tailscale se reemplaza por un doble, porque el real exige una cuenta. **La publicación por Tailscale y Starlink todavía no se ha probado.**
+  Tailscale se reemplaza por un doble, porque el real exige una cuenta. La publicación con una cuenta real de Tailscale ya funcionó en el computador del grupo; **con Starlink falta probarla**.
 - **Windows:** `windows/probar.ps1`, `web/e2e/windows.mjs` y `windows/quitar.ps1` usan el instalador real en Windows Server 2022 y 2025 (corrida 52845155330). Comprueban lo mismo que en Arch Linux y además:
   - otra cuenta real del computador no lee la clave ni cambia la configuración;
   - el puerto no queda abierto a la red del lugar;
@@ -227,9 +260,20 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Permisos por rol:** cambiar uno movía el otro sin decirlo.
 - **Tarjeta de coordenadas en el computador:** la hoja de abajo tapaba el nombre de la operación.
 - **La misma tarjeta en la ventana de Arch y Windows (0.10.1):** seguía cortando el nombre. La ventana le ponía la clase `fija`, que otra regla usa con fondo blanco y márgenes. La prueba solo miraba la versión web y el centro de cada texto; ahora revisa también la ventana real, arriba, al medio y abajo. Además, los mensajes ya no tapan la tarjeta.
+- **`ranav estado` justo después de reiniciar:** decía «Servidor detenido» porque preguntaba una sola vez, antes de que partiera. Ahora insiste hasta 10 s, y la prueba de Arch lo exige.
+
+- **Gestión, antes de publicarla:** al cerrar sesión, quien entraba después caía en la ficha que la persona anterior dejó abierta; y una falta justificada perdía el motivo que había dado la propia persona si la lista se pasaba sin señal. Las encontró `gestion.mjs`.
+- **Movilizaciones, antes de publicarlas:** «Abrir en el mapa» fallaba si la operación aún no llegaba al teléfono; ahora la trae en ese momento. Y si otra persona cambiaba la fase mientras se escribía un aviso, el texto se perdía sin explicación; ahora se conserva y se dice quién la cambió.
 
 ## Valores de prueba que cambiaron, y por qué
 
+- **Tarjeta de coordenadas en la ventana (`puesto`):** la prueba esperaba la lista de operaciones al recargar, pero si la sincronización terminaba antes, RAnav abría directo en la operación. Medido: pasa igual en la 0.10.1. Ahora abre la lista desde «Más»; las comprobaciones no cambiaron.
+- **Citaciones, listas, inventario y bitácoras:** varias pruebas esperaban que las jefaturas de cordada citaran y pasaran lista, y que logística, seguridad, rescate técnico y telecomunicaciones anotaran en bitácoras. El grupo decidió que todo eso lo lleva el mando. Ahora se exige lo contrario: que el servidor se lo niegue.
+- **Fases:** la primera versión dejaba que planificación las cambiara. La tabla de permisos que aprobó el grupo se las da al líder y a operaciones, así que se corrigió el servidor y ahora se exige que a planificación se lo niegue.
+- **Vista del grupo:** cambiaron los pasos para llegar a cada pantalla en `gestion.mjs`; las comprobaciones son las mismas.
+- **Administrar el equipo:** una prueba exigía que el líder no pudiera crear personas ni cordadas. El grupo decidió que el líder administra, así que ese rechazo se comprueba ahora con planificación, y se agregó que el líder sí puede.
+
+- **Windows, dirección pública:** una corrida falló porque el DNS simulado de la prueba aún no había partido. Ahora espera a que responda; lo que se exige a RAnav no cambió.
 - **Punto PSAD56 de la jornada emulada:** se esperaba 299818 E y era un error de quien escribió la prueba. PROJ da 299815,3 E, 6009623,2 N.
 - **Calibración de cartas:** durante el desarrollo el margen se amplió de 6 a 15 m sin necesidad. Volvió a 6 m y pasa.
 - **Triangulación:** los rumbos de la primera versión de la prueba no se cortaban, y la app los rechazaba con razón. Se corrigieron los rumbos.
@@ -247,12 +291,17 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Permisos por rol:** una prueba del servidor exigía rechazar que un rol escribiera más de lo que lee. Esa regla se quitó a pedido del grupo; ahora se prueban las 9 combinaciones y qué ve cada una.
 
 - **Compartir un `.ranav` en Android 14:** la prueba fallaba igual con la 0.9.0 (3 de 8) que con la 0.10.0 (1 de 8). El menú sí se abría: el guion leía una copia antigua del informe de ventanas de Android, y tocaba el archivo antes de que la pantalla recibiera toques. También leía los conteos antes de que se dibujaran. Ahora espera cada cosa; lo que exige no cambió.
+- **Registros, sin posiciones ni nombres:** la prueba buscaba «36.02» también en la hora de cada línea, y una vez falló, al parecer, por una como «20:10:36.021». Ahora revisa todo menos la hora.
+- **Borrar el registro:** exigía una sola línea después de borrar, y falló dos veces con dos. En una se vio la segunda: la app había anotado en ese instante que el teléfono no tiene brújula. Ahora lee la base del teléfono y exige que no quede nada anterior al borrado.
+- **Grupo en Android, antes de que pasara por primera vez:** para cortar la conexión se quitaba el túnel de `adb`, pero las conexiones abiertas seguían vivas y la respuesta llegaba. Ahora se apaga el servidor.
 - **Alerta insistente:** Android 14 informa las opciones de una notificación como número y Android 16 por su nombre; la prueba ahora lee ambos.
 
 ## Lo que no se ha probado
 
 - La app de iPhone en un teléfono real. No se distribuye todavía: falta la cuenta de desarrollador de Apple.
 
-- Teléfonos reales, iPhone incluido: cámara, brújula física, consumo de batería y GPS bajo bosque o en quebradas.
+- Gestión del grupo: nada de ella se ha usado todavía en teléfonos ni computadores reales.
+- Starlink: un corte largo y varias horas de uso.
+- En teléfonos reales, sin mediciones todavía: precisión de la brújula, consumo de batería y GPS bajo bosque o en quebradas.
 - Corte de energía real. Se probó matando el navegador completo a la fuerza.
 - Varios días de uso seguido con muchos teléfonos a la vez.

@@ -3,7 +3,7 @@ import { commands } from '../avisos';
 import { Icon } from '../icons';
 import { fit, pickLine, pointsOf, setOrient, startDraw } from '../map';
 import {
-  BAD_CHART, ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
+  BAD_CHART, cambiarVista, ents, items, mapSources, msg, ofKind, operation, operations, opId, panel, patch, put, remove, setting, settings, toast, when, type Panel,
 } from '../state';
 import { checkUpdate, installUpdate, megas, update, updateError, updateProgress, updateStep } from '../actualizar';
 import { canEdit, ownerTag, roster, writesAll } from '../equipo';
@@ -57,6 +57,7 @@ export const Menu = () => (
       <Row icon="carta" title="Calibrar carta" onClick={open({ t: 'chart' })} />
       <Row icon="operacion" title="Operaciones" onClick={open({ t: 'ops' })} />
       <Row icon="aviso" title="Avisos" sub={commands.value ? 'Enviar alertas e instrucciones' : 'Alertas e instrucciones del mando'} onClick={open({ t: 'alerts' })} />
+      <Row icon="persona" title="Grupo" sub="Perfil, citaciones y movilizaciones" onClick={cambiarVista} />
       <Row icon="equipo" title="Equipo" sub={session.value ? `${session.value.code} ${session.value.name}`.trim() : 'Trabajo entre cordadas'} onClick={open({ t: 'team' })} />
       <Row icon="lista" title="Registros" sub="Para revisar fallas" onClick={open({ t: 'logs' })} />
       {SOLO && !nativo && /Android/.test(navigator.userAgent) && <Row icon="descarga" title="App de Android" sub="Graba con la pantalla apagada" onClick={() => { location.href = './RAnav.apk'; }} />}

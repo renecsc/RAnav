@@ -3,14 +3,18 @@ import { computed, signal } from '@preact/signals';
 import * as db from './db';
 import type { Entity, Kind } from './types';
 
-export type Role = 'lider' | 'planificacion' | 'jefe' | 'navegacion' | 'rescatista';
+export type Role = 'lider' | 'planificacion' | 'operaciones' | 'jefe' | 'navegacion' | 'rescatista';
 export type Scope = 'todo' | 'cordada' | 'nada';
+/** Lo que dan los cargos en la gestión del grupo. */
+export type Permiso = 'personal' | 'salud' | 'asistencia' | 'cargos' | 'alertas' | 'activaciones' | 'inventario' | 'bitacoras' | 'hojas';
 export interface Me {
   name: string; code: string; role: Role | null; cordada: string | null; admin: boolean; read: Scope; write: Scope;
   /** Solo cuando la app no viene del servidor (Android o sitio de GitHub). */
   server?: string; token?: string;
   /** Con qué firma lo que entrega en archivos. Faltan hasta sincronizar con un servidor 0.9.0. */
   id?: string; sign?: string;
+  /** Falta con un servidor anterior a la gestión del grupo. */
+  permisos?: Partial<Record<Permiso, { read: Scope; write: Scope }>>;
   /** Solo en un teléfono preparado con un archivo que aún no llega al servidor. */
   key?: string;
 }
@@ -19,11 +23,11 @@ export interface Person { id: string; code: string; name: string; role: Role; co
 export interface Roster { rev: number; cordadas: Cordada[]; people: Person[]; roles: Record<Role, { read: Scope; write: Scope }>; public?: string | null }
 
 export const ROLES: [Role, string][] = [
-  ['lider', 'Líder del grupo'], ['planificacion', 'Planificación'], ['jefe', 'Jefatura de cordada'], ['navegacion', 'Navegación de cordada'], ['rescatista', 'Navegante o rescatista'],
+  ['lider', 'Líder del grupo'], ['planificacion', 'Planificación'], ['operaciones', 'Operaciones'], ['jefe', 'Jefatura de cordada'], ['navegacion', 'Navegación de cordada'], ['rescatista', 'Navegante o rescatista'],
 ];
 export const roleName = (r: Role | null) => ROLES.find((x) => x[0] === r)?.[1] ?? 'Administración';
 /** Los demás roles son del mando y no pertenecen a una cordada. */
-export const inCordada = (r: Role) => r !== 'lider' && r !== 'planificacion';
+export const inCordada = (r: Role) => r !== 'lider' && r !== 'planificacion' && r !== 'operaciones';
 
 export const session = signal<Me | null>(null);
 // Hasta la 0.7.0 se guardaba solo el nombre, y todos entraban con la clave única.
@@ -60,5 +64,10 @@ export function readInvitation(text: string): Invitation | null {
 }
 export const invitationText = (server: string, p: { name: string; code: string }, key: string) =>
   `RAnav: acceso de ${p.name} (${p.code})\n${server}/#codigo=${encodeURIComponent(p.code)}&clave=${key}\n\nÁbrelo en el teléfono, o cópialo y pégalo en RAnav: Más, Equipo, Ingresar.\nEs personal: no lo reenvíes.`;
+const NONE = { read: 'nada', write: 'nada' } as const;
+export const can = (p: Permiso): { read: Scope; write: Scope } => session.value?.permisos?.[p] ?? NONE;
+/** El alcance llega hasta alguien de esta cordada. */
+export const reaches = (s: Scope, cordada: string | null) => s === 'todo' || (s === 'cordada' && !!cordada && cordada === session.value?.cordada);
+
 /** Invitación con la que se abrió la app. */
 export const invited = signal<Invitation | null>(null);

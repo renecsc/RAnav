@@ -6,9 +6,9 @@ import { Icon } from '../icons';
 import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, orient, refreshTiles, setOrient, view } from '../map';
 import { compassPoor, compassState, fix, freshFix, gpsError, heading, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
 import {
-  areaText, badCharts, bearingText, coordLabel, dismiss, dist, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather,
+  aparte, areaText, badCharts, bearingText, cambiarVista, coordLabel, dismiss, dist, enGrupo, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather, type Panel,
 } from '../state';
-import { escritorio, onDesktopFiles } from '../escritorio';
+import { escritorio, onDesktopFiles, onDesktopSaved } from '../escritorio';
 import { nativo } from '../nativo';
 import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
@@ -22,6 +22,9 @@ import { picking } from '../zonas';
 import { Appearance } from './apariencia';
 import { Logs } from './logs';
 import { Layers, List, Menu, Ops, Settings } from './panels';
+import { Act, Contacts, MyAttendance, MyDocs, MyHealth, MySheet, Org, Profile, Roll, Rolls } from './perfil';
+import { Check, Gear, Item, Stock, Use } from './equipamiento';
+import { BotonGrupo, Grupo, Mob, MobForm, Mobs, Phase } from './grupo';
 import { CordadaForm, Login, PersonForm, RolesForm, Team } from './equipo';
 import { PhotoForm, quickMark, takePhoto } from './photo';
 import { SearchForm } from './search';
@@ -64,17 +67,14 @@ export function App() {
       // Varios archivos abiertos a la vez se revisan juntos.
       let batch: File[] = [];
       onDesktopFiles((f) => { batch.push(f); setTimeout(() => { const l = batch; batch = []; if (l.length) void guard(() => openFiles(l))(); }, 150); });
-      addEventListener('ranav-guardado', (e) => {
-        const d = (e as CustomEvent<{ ruta?: string; ok?: boolean; error?: string }>).detail;
-        if (d.ok && d.ruta) toast(`Guardado en Descargas: ${d.ruta.split(/[\\/]/).pop()}`, 'info', { label: 'Abrir carpeta', run: () => escritorio!('descargas') });
-        else toast(d.error ?? 'No se pudo guardar el archivo', 'error');
-      });
+      onDesktopSaved();
     }
     addEventListener('ranav-falla', (e) => toast((e as CustomEvent<{ texto: string }>).detail.texto, 'error'));
     addEventListener('ranav-archivo', received);
     void received();
     // Botón Atrás de Android: cierra lo abierto o deja la app en segundo plano.
     addEventListener('ranav-atras', () => {
+      if (enGrupo.value) { const b = document.querySelector<HTMLElement>('.vista-grupo .hoja header [aria-label=Volver]'); if (b) b.click(); else cambiarVista(); return; }
       if (draw.value) return;
       if (picking.value) { picking.value = false; panel.value = { t: 'offline' }; return; }
       if (weather.value) closeMap(); else if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else if (clear.value) clear.value = false; else nativo?.minimizar();
@@ -83,9 +83,12 @@ export function App() {
   const bad = badCharts.value.length;
   useEffect(() => { if (bad) toast(`${bad === 1 ? 'Una carta quedó mal ubicada' : `${bad} cartas quedaron mal ubicadas`} por un error de versiones anteriores. No las uses: revísalas en Capas.`, 'error'); }, [bad]);
   // Los patrones se dibujan sin la hoja encima.
-  const p = draw.value ? null : panel.value;
+  // El mapa y el grupo guardan cada uno lo suyo: cambiar de vista no cierra lo que se estaba escribiendo en la otra.
+  const grupo = enGrupo.value;
+  const mapa = grupo ? aparte.value : panel.value, otra = grupo ? panel.value : aparte.value;
+  const p = draw.value ? null : mapa;
   return (
-    <div class={`app${p ? ' con-hoja' : ''}${clear.value && !p ? ' despejado' : ''}${recording.value ? ' con-cinta' : ''}`}>
+    <div class={`app${p ? ' con-hoja' : ''}${clear.value && !p ? ' despejado' : ''}${recording.value ? ' con-cinta' : ''}${grupo ? ' en-grupo' : ''}`}>
       <div class="mapa" ref={box} />
       <TopBar />
       {!draw.value && !weather.value && !picking.value && <MapButtons />}
@@ -94,7 +97,8 @@ export function App() {
       {picking.value ? null : draw.value ? <DrawBar /> : weather.value ? <WeatherBar /> : <><Probe /><MainActions /></>}
       {!draw.value && !weather.value && !picking.value && <Tabs />}
       {/* La hoja sigue montada al dibujar: no se pierde lo escrito en el formulario. */}
-      <div class="panel" hidden={!!draw.value || !panel.value}><PanelView /></div>
+      <div class="panel" hidden={!!draw.value || !mapa || grupo}>{mapa && <PanelView p={mapa} />}</div>
+      {otra && <Grupo p={otra}><PanelView p={otra} /></Grupo>}
       <NewsCard />
       <Toasts />
       <AlertDialog />
@@ -102,9 +106,7 @@ export function App() {
   );
 }
 
-function PanelView() {
-  const p = panel.value;
-  if (!p) return null;
+function PanelView({ p }: { p: Panel }) {
   switch (p.t) {
     case 'menu': return <Menu />;
     case 'ops': return <Ops />;
@@ -128,6 +130,25 @@ function PanelView() {
     case 'cordada': return <CordadaForm key={p.id ?? 'nueva'} id={p.id} />;
     case 'roles': return <RolesForm />;
     case 'alerts': return <Alerts />;
+    case 'profile': return <Profile />;
+    case 'sheet': return <MySheet />;
+    case 'health': return <MyHealth />;
+    case 'docs': return <MyDocs />;
+    case 'attendance': return <MyAttendance />;
+    case 'rolls': return <Rolls />;
+    case 'roll': return <Roll key={p.id} id={p.id} />;
+    case 'act': return <Act key={p.id ?? 'nueva'} id={p.id} />;
+    case 'contacts': return <Contacts />;
+    case 'org': return <Org />;
+    case 'gear': return <Gear />;
+    case 'stock': return <Stock />;
+    case 'item': return <Item key={p.id} id={p.id} />;
+    case 'use': return <Use ids={p.ids} />;
+    case 'check': return <Check key={p.id} id={p.id} />;
+    case 'mobs': return <Mobs />;
+    case 'mob': return <Mob key={p.id} id={p.id} />;
+    case 'mob_form': return <MobForm key={p.id ?? 'nueva'} id={p.id} />;
+    case 'phase': return <Phase key={p.id} id={p.id} />;
     case 'logs': return <Logs />;
     case 'weather': return <Weather />;
     case 'photo': return <PhotoForm key={p.files[0].name + p.files[0].size} files={p.files} waypoint={p.waypoint} at={p.at} heading={p.heading} />;
@@ -151,6 +172,7 @@ function TopBar() {
         {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
         <div class="operacion-actual">
           <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
+          {!draw.value && !picking.value && !weather.value && <BotonGrupo />}
           <AlertsButton />
           <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'team' } : { t: 'login' }; }}><i />{syncText()}</button>
         </div>
