@@ -43,7 +43,9 @@ pub fn open(path: &Path) -> Result<Connection> {
         }
     }
     c.execute_batch(equipo::SCHEMA)?;
-    c.execute_batch(crate::avisos::SCHEMA)?;
+    for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA] {
+        c.execute_batch(s)?;
+    }
     c.execute("INSERT OR IGNORE INTO meta VALUES ('server_id', ?1)", [uuid::Uuid::new_v4().to_string()])?;
     Ok(c)
 }
@@ -70,6 +72,8 @@ pub struct SyncResult {
     pub gone: Vec<String>,
     pub me: Access,
     pub team_rev: i64,
+    /// Cambia cuando hay algo nuevo en perfiles, cargos o asistencia.
+    pub gestion_rev: i64,
     pub changes: Vec<Value>,
     pub rejected: Vec<Rejected>,
 }
@@ -132,7 +136,7 @@ pub fn sync(c: &mut Connection, a: &Access, team_hash: &str, client_server: Opti
             Applied::Invalid(error) => rejected.push(Rejected { id, error }),
         }
     }
-    let mut out = SyncResult { server_id: sid, cursor, more: false, reset, scope, gone: vec![], me: a.clone(), team_rev: equipo::rev(&tx)?, changes: vec![], rejected };
+    let mut out = SyncResult { server_id: sid, cursor, more: false, reset, scope, gone: vec![], me: a.clone(), team_rev: equipo::rev(&tx)?, gestion_rev: crate::cargos::rev(&tx)?, changes: vec![], rejected };
     {
         let mut st = tx.prepare(&format!("SELECT {COLS} FROM entities WHERE rev > ?1 ORDER BY rev"))?;
         let mut rows = st.query([cursor])?;

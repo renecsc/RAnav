@@ -4,6 +4,7 @@
 //! persona lee y escribe todo, solo lo de su cordada o nada. Se comprueba aquí, en el servidor: lo que
 //! alguien no puede leer nunca sale hacia su teléfono.
 
+use crate::cargos::{self, Permiso, Permisos};
 use anyhow::Result;
 use rand::RngExt;
 use ranav_core::paquete::{self, Sobre};
@@ -19,7 +20,7 @@ CREATE TABLE IF NOT EXISTS people (
   cordada TEXT REFERENCES cordadas(id), admin INTEGER NOT NULL, active INTEGER NOT NULL, key_hash TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS roles (role TEXT PRIMARY KEY, read TEXT NOT NULL, write TEXT NOT NULL);
 INSERT OR IGNORE INTO roles VALUES
-  ('lider','todo','todo'), ('planificacion','todo','todo'), ('jefe','todo','todo'), ('navegacion','todo','todo'),
+  ('lider','todo','todo'), ('planificacion','todo','todo'), ('operaciones','todo','todo'), ('jefe','todo','todo'), ('navegacion','todo','todo'),
   ('rescatista','cordada','cordada');
 INSERT OR IGNORE INTO meta VALUES ('equipo_rev', '1');
 INSERT OR IGNORE INTO meta VALUES ('firma', lower(hex(randomblob(32))));
@@ -39,14 +40,14 @@ pub enum Scope {
 }
 
 impl Scope {
-    fn parse(s: &str) -> Self {
+    pub(crate) fn parse(s: &str) -> Self {
         match s {
             "todo" => Scope::Todo,
             "cordada" => Scope::Cordada,
             _ => Scope::Nada,
         }
     }
-    fn text(self) -> &'static str {
+    pub(crate) fn text(self) -> &'static str {
         match self {
             Scope::Todo => "todo",
             Scope::Cordada => "cordada",
@@ -60,6 +61,7 @@ impl Scope {
 pub enum Role {
     Lider,
     Planificacion,
+    Operaciones,
     Jefe,
     Navegacion,
     Rescatista,
@@ -70,6 +72,7 @@ impl Role {
         match self {
             Role::Lider => "lider",
             Role::Planificacion => "planificacion",
+            Role::Operaciones => "operaciones",
             Role::Jefe => "jefe",
             Role::Navegacion => "navegacion",
             Role::Rescatista => "rescatista",
@@ -79,6 +82,7 @@ impl Role {
         match s {
             "lider" => Role::Lider,
             "planificacion" => Role::Planificacion,
+            "operaciones" => Role::Operaciones,
             "jefe" => Role::Jefe,
             "navegacion" => Role::Navegacion,
             _ => Role::Rescatista,
@@ -86,12 +90,13 @@ impl Role {
     }
     /// El mando no pertenece a una cordada; los demás roles siempre.
     fn in_cordada(self) -> bool {
-        !matches!(self, Role::Lider | Role::Planificacion)
+        !matches!(self, Role::Lider | Role::Planificacion | Role::Operaciones)
     }
     fn prefix(self, cordada: &str) -> String {
         match self {
             Role::Lider => "L".into(),
             Role::Planificacion => "P".into(),
+            Role::Operaciones => "O".into(),
             Role::Jefe => format!("{cordada}-J"),
             Role::Navegacion => format!("{cordada}-N"),
             Role::Rescatista => format!("{cordada}-R"),
@@ -107,6 +112,7 @@ pub struct Access {
     /// Falta en quien entra con la clave de administración.
     pub role: Option<Role>,
     pub cordada: Option<String>,
+    /// Crea personas, da claves y cambia permisos: por su ficha o por su cargo.
     pub admin: bool,
     pub read: Scope,
     pub write: Scope,
@@ -114,13 +120,15 @@ pub struct Access {
     pub id: String,
     /// Llave con que su teléfono firma lo que entrega en archivos. Deja de valer al renovar la clave.
     pub sign: String,
+    /// Qué puede ver y registrar en la gestión del grupo: la suma de sus cargos.
+    pub permisos: Permisos,
 }
 
 impl Access {
     /// Quien entra con la clave de administración.
     pub fn owner(c: &Connection, name: String, team_hash: &str) -> Result<Self> {
         let sign = sign_key(c, "", team_hash)?;
-        Ok(Self { name, code: String::new(), role: None, cordada: None, admin: true, read: Scope::Todo, write: Scope::Todo, id: String::new(), sign })
+        Ok(Self { name, code: String::new(), role: None, cordada: None, admin: true, read: Scope::Todo, write: Scope::Todo, id: String::new(), sign, permisos: cargos::owner() })
     }
 
     /// Firma de cada edición: código y nombre.
@@ -139,7 +147,11 @@ impl Access {
         }
     }
 
-    fn mine(&self, cordada: &str) -> bool {
+    pub fn can(&self, p: Permiso) -> Permission {
+        self.permisos.get(&p).copied().unwrap_or(Permission { read: Scope::Nada, write: Scope::Nada })
+    }
+
+    pub(crate) fn mine(&self, cordada: &str) -> bool {
         self.cordada.as_deref().is_some_and(|c| c == cordada)
     }
 
@@ -194,11 +206,11 @@ pub struct Person {
     pub active: bool,
 }
 
-fn yes() -> bool {
+pub(crate) fn yes() -> bool {
     true
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Permission {
     pub read: Scope,
     pub write: Scope,
@@ -218,14 +230,14 @@ pub fn rev(c: &Connection) -> Result<i64> {
     Ok(c.query_row("SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'equipo_rev'", [], |r| r.get(0))?)
 }
 
-fn bump(c: &Connection) -> Result<()> {
+pub(crate) fn bump(c: &Connection) -> Result<()> {
     c.execute("UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'equipo_rev'", [])?;
     Ok(())
 }
 
 /// Quien solo lee su cordada ve solo a su gente.
 pub fn roster(c: &Connection, a: &Access) -> Result<Roster> {
-    let sees = |cordada: Option<&str>| a.admin || a.read == Scope::Todo || cordada.is_some_and(|x| a.mine(x));
+    let sees = |cordada: Option<&str>| a.admin || a.can(Permiso::Personal).read == Scope::Todo || a.can(Permiso::Asistencia).read == Scope::Todo || a.can(Permiso::Salud).read == Scope::Todo || a.read == Scope::Todo || cordada.is_some_and(|x| a.mine(x));
     let cordadas = c
         .prepare("SELECT id, code, name, active FROM cordadas ORDER BY length(code), code")?
         .query_map([], |r| Ok(Cordada { id: r.get(0)?, code: r.get(1)?, name: r.get(2)?, active: r.get(3)? }))?
@@ -247,7 +259,7 @@ pub fn roster(c: &Connection, a: &Access) -> Result<Roster> {
         rev: rev(c)?,
         // Quien escribe en todas necesita sus nombres para elegir, aunque no lea lo que registran.
         cordadas: cordadas.into_iter().filter(|x| a.write == Scope::Todo || sees(Some(&x.id))).collect(),
-        people: people.into_iter().filter(|p| sees(p.cordada.as_deref())).collect(),
+        people: people.into_iter().filter(|p| sees(p.cordada.as_deref()) || p.id == a.id).collect(),
         roles,
     })
 }
@@ -255,7 +267,7 @@ pub fn roster(c: &Connection, a: &Access) -> Result<Roster> {
 /// El error de afuera es una falla; el de adentro, algo que la persona puede corregir.
 pub type Checked<T> = Result<std::result::Result<T, &'static str>>;
 
-fn tidy(s: &str, max: usize) -> String {
+pub(crate) fn tidy(s: &str, max: usize) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
@@ -312,6 +324,20 @@ pub fn save_cordada(c: &mut Connection, mut t: Cordada) -> Checked<Cordada> {
 }
 
 /// Guarda a una persona. Al crearla devuelve también su clave, que no se puede volver a consultar.
+/// Quien solo lleva las fichas del personal agrega rescatistas y corrige sus datos. Dar mando o quitar el acceso es de quien administra.
+pub fn may_save_person(c: &Connection, a: &Access, p: &Person) -> Result<bool> {
+    if a.admin {
+        return Ok(true);
+    }
+    if a.can(Permiso::Personal).write != Scope::Todo {
+        return Ok(false);
+    }
+    let old = c
+        .query_row("SELECT role, admin, active FROM people WHERE id = ?1", [&p.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?, r.get::<_, bool>(2)?)))
+        .optional()?;
+    Ok(old.map_or(p.role == Role::Rescatista && !p.admin && p.active, |o| o == (p.role.text().into(), p.admin, p.active)))
+}
+
 pub fn save_person(c: &mut Connection, mut p: Person) -> Checked<(Person, Option<String>)> {
     let tx = c.transaction()?;
     p.name = tidy(&p.name, 60);
@@ -383,6 +409,8 @@ fn sign_key(c: &Connection, id: &str, key_hash: &str) -> Result<String> {
 fn seal(c: &Connection, found: Option<(Access, String)>) -> Result<Option<Access>> {
     found.map(|(mut a, key_hash)| {
         a.sign = sign_key(c, &a.id, &key_hash)?;
+        a.permisos = cargos::of(c, &a.id, a.role.map_or("", Role::text), a.admin)?;
+        a.admin = a.can(Permiso::Cargos).write == Scope::Todo;
         Ok(a)
     }).transpose()
 }
@@ -444,6 +472,7 @@ fn access(r: &rusqlite::Row) -> rusqlite::Result<Access> {
         write: Scope::parse(&r.get::<_, String>(6)?),
         id: r.get(8)?,
         sign: String::new(),
+        permisos: Permisos::new(),
     })
 }
 

@@ -1,10 +1,14 @@
 //! Servidor de RAnav: sincroniza los teléfonos del equipo y sirve mapas.
 
 pub mod arranque;
+pub mod asistencia;
 pub mod avisos;
+pub mod cargos;
 pub mod db;
 pub mod equipo;
+mod gestion;
 pub mod logs;
+pub mod perfiles;
 pub mod respaldo;
 pub mod tiles;
 
@@ -48,6 +52,8 @@ pub struct App {
     db: Mutex<Connection>,
     data: PathBuf,
     key_hash: String,
+    /// Cifra las fichas médicas y los documentos.
+    vault: perfiles::Cofre,
     tiles: tiles::Tiles,
     login_slots: tokio::sync::Semaphore,
     /// Número de la última alerta: despierta a los teléfonos que esperan.
@@ -103,9 +109,11 @@ impl App {
 }
 
 pub fn router(cfg: Config) -> anyhow::Result<Router> {
-    std::fs::create_dir_all(cfg.data.join("archivos")).context("no se puede crear la carpeta de datos")?;
+    std::fs::create_dir_all(cfg.data.join("documentos")).context("no se puede crear la carpeta de datos")?;
+    std::fs::create_dir_all(cfg.data.join("archivos"))?;
     let db = db::open(&cfg.data.join("ranav.db"))?;
     let app = Arc::new(App {
+        vault: perfiles::Cofre::open(&cfg.data, &db)?,
         alerts: tokio::sync::watch::Sender::new(avisos::last(&db)?),
         data_rev: tokio::sync::watch::Sender::new(db::last_rev(&db)?),
         db: Mutex::new(db),
@@ -134,6 +142,7 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/archivos/{id}", get(get_blob).put(put_blob).layer(DefaultBodyLimit::max(64 << 20)))
         .route("/api/operaciones/{id}/exportar/{format}", get(export_op))
         .route("/api/mapas", get(list_maps).post(upload_map).layer(DefaultBodyLimit::disable()))
+        .merge(gestion::routes())
         .route("/api/registro", get(server_log))
         .route("/api/{*rest}", get(|| async { ApiError::new(StatusCode::NOT_FOUND, "No existe") }))
         .route("/teselas/{source}/{z}/{x}/{y}", get(tile))
@@ -260,8 +269,10 @@ async fn save_cordada(State(app): State<Shared>, _: Admin, Json(t): Json<Cordada
     checked(app.db(move |c| equipo::save_cordada(c, t)).await?).map(Json)
 }
 
-async fn save_person(State(app): State<Shared>, _: Admin, Json(p): Json<Person>) -> Res<Json<Value>> {
-    let (p, key) = checked(app.db(move |c| equipo::save_person(c, p)).await?)?;
+async fn save_person(State(app): State<Shared>, User(a): User, Json(p): Json<Person>) -> Res<Json<Value>> {
+    let saved = app.db(move |c| Ok(if equipo::may_save_person(c, &a, &p)? { Some(equipo::save_person(c, p)?) } else { None })).await?;
+    let Some(saved) = saved else { return Err(ApiError::new(StatusCode::FORBIDDEN, "Solo quien administra puede dar mando o cambiar el acceso de una persona")) };
+    let (p, key) = checked(saved)?;
     let me = with_key(&app, &p.id, key.is_some()).await?;
     Ok(Json(json!({ "person": p, "key": key, "me": me })))
 }

@@ -2,7 +2,8 @@
 //!
 //! No viajan con las fichas: no son un registro de la búsqueda, y una versión anterior de la app no sabría mostrarlas.
 
-use crate::equipo::{self, Access, Role, Scope, ALL, COMMAND};
+use crate::cargos::{Permiso, COMMANDERS};
+use crate::equipo::{self, Access, Scope, ALL, COMMAND};
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -108,9 +109,9 @@ pub struct Ack {
     pub at: i64,
 }
 
-/// El mando: administración, liderazgo y planificación.
+/// El mando: quienes pueden enviar alertas por su cargo, y la clave de administración.
 pub fn commands(a: &Access) -> bool {
-    a.admin || matches!(a.role, Some(Role::Lider | Role::Planificacion))
+    a.can(Permiso::Alertas).write == Scope::Todo
 }
 
 fn addressed(a: &Access, cordada: &str) -> bool {
@@ -220,11 +221,11 @@ pub fn ack(c: &mut Connection, a: &Access, list: &[Ack], now: i64) -> Result<()>
 
 /// A quiénes iba y qué se sabe de cada persona. Vacío si la alerta no existe.
 pub fn receipts(c: &Connection, id: &str) -> Result<Vec<Receipt>> {
-    let mut st = c.prepare(
+    let mut st = c.prepare(&format!(
         "SELECT p.code, p.name, k.received, k.seen FROM alerts a JOIN people p ON p.active = 1 AND p.id <> a.sender_id
-           AND (a.cordada = '*' OR p.cordada = a.cordada OR (a.cordada = '' AND (p.admin OR p.role IN ('lider','planificacion'))))
+           AND (a.cordada = '*' OR p.cordada = a.cordada OR (a.cordada = '' AND {COMMANDERS}))
          LEFT JOIN acks k ON k.alert = a.id AND k.person = p.id WHERE a.id = ?1 ORDER BY length(p.code), p.code",
-    )?;
+    ))?;
     let l = st.query_map([id], |r| Ok(Receipt { code: r.get(0)?, name: r.get(1)?, received: r.get(2)?, seen: r.get(3)? }))?.collect::<rusqlite::Result<_>>()?;
     Ok(l)
 }
