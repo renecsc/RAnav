@@ -99,6 +99,15 @@ El contraste de textos y rótulos se calcula en los siete temas, y se lee en pan
 
 En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
 
+## Gestión del grupo
+
+En la rama de trabajo, sin publicar. Las personas y los datos médicos de las pruebas son inventados.
+
+- **Servidor** (`cargo test -p ranav-server --test gestion`): la ficha médica nace vacía y solo la registran el mando o salud; queda cifrada, y una copia puesta a nombre de otra persona no se abre; los permisos de varios cargos se suman; nadie puede darse más de los que tiene; las alertas salen solo de las tres jefaturas; una lista marcada sin señal vale aunque llegue tarde o repetida; una base de la versión publicada recibe los cargos sin perder nada.
+- **Uso completo** (`node e2e/gestion.mjs`): un computador y tres teléfonos emulados. Fichas, documentos, una lista pasada sin señal, un cargo nuevo y el libro de asistencia comparado con las marcas. Se revisa qué queda guardado en cada equipo, y que lo propio se borre al cerrar sesión.
+- **Ventanas de Linux y Windows** (`node e2e/escritorio.mjs`, `node e2e/windows.mjs`): la gestión se abre aparte, a la vez que el mapa, y guarda el libro en Descargas.
+- **Arch** (`arch/probar.sh`): se borra la carpeta de datos, y desde los respaldos vuelven la base, una ficha médica y un documento.
+
 ## Avisos del puesto y novedades del equipo
 
 - **Servidor** (`cargo test -p ranav-server --test avisos`): quién puede enviar, a quién le llega aunque su rol no lea nada, acuses con la hora del teléfono, repetición sin duplicar, anulación, espera abierta que despierta y base restaurada.
@@ -241,7 +250,11 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **La misma tarjeta en la ventana de Arch y Windows (0.10.1):** seguía cortando el nombre. La ventana le ponía la clase `fija`, que otra regla usa con fondo blanco y márgenes. La prueba solo miraba la versión web y el centro de cada texto; ahora revisa también la ventana real, arriba, al medio y abajo. Además, los mensajes ya no tapan la tarjeta.
 - **`ranav estado` justo después de reiniciar:** decía «Servidor detenido» porque preguntaba una sola vez, antes de que partiera. Ahora insiste hasta 10 s, y la prueba de Arch lo exige.
 
+- **Gestión, antes de publicarla:** al cerrar sesión, quien entraba después caía en la ficha que la persona anterior dejó abierta; y una falta justificada perdía el motivo que había dado la propia persona si la lista se pasaba sin señal. Las encontró `gestion.mjs`.
+
 ## Valores de prueba que cambiaron, y por qué
+
+- **Administrar el equipo:** una prueba exigía que el líder no pudiera crear personas ni cordadas. El grupo decidió que el líder administra, así que ese rechazo se comprueba ahora con planificación, y se agregó que el líder sí puede.
 
 - **Windows, dirección pública:** una corrida falló porque el DNS simulado de la prueba aún no había partido. Ahora espera a que responda; lo que se exige a RAnav no cambió.
 - **Punto PSAD56 de la jornada emulada:** se esperaba 299818 E y era un error de quien escribió la prueba. PROJ da 299815,3 E, 6009623,2 N.
@@ -267,6 +280,7 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 
 - La app de iPhone en un teléfono real. No se distribuye todavía: falta la cuenta de desarrollador de Apple.
 
+- Gestión del grupo: nada de ella se ha usado todavía en teléfonos ni computadores reales.
 - Starlink: un corte largo y varias horas de uso.
 - En teléfonos reales, sin mediciones todavía: precisión de la brújula, consumo de batería y GPS bajo bosque o en quebradas.
 - Corte de energía real. Se probó matando el navegador completo a la fuerza.

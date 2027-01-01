@@ -60,6 +60,7 @@ case $orden in
   respaldar)
     root
     [ -f $datos/ranav.db ] || exit 0
+    umask 077
     destino=/var/backups/ranav
     install -d -m 700 $destino
     copia=$destino/ranav-$(date +%Y-%m-%d_%H%M%S).db
@@ -74,7 +75,8 @@ case $orden in
       fichas=$destino-fichas
       install -d -m 700 $fichas $fichas/documentos
       runuser -u ranav -- cat $datos/salud.clave > $fichas/.copiando
-      if ! cmp -s $fichas/.copiando $fichas/salud.clave; then
+      # Sin «cmp», que un Arch mínimo no trae. Sin llave guardada, la comparación tampoco coincide.
+      if [ "$(sha256sum < $fichas/.copiando)" != "$([ ! -f $fichas/salud.clave ] || sha256sum < $fichas/salud.clave)" ]; then
         # Una llave distinta no borra la anterior: con ella se abren las copias antiguas.
         [ ! -f $fichas/salud.clave ] || mv $fichas/salud.clave "$fichas/salud.clave.anterior-$(date +%s)"
         mv $fichas/.copiando $fichas/salud.clave

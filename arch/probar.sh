@@ -83,10 +83,13 @@ pide "$tl" /api/gestion/personas/$quien/salud -d '{"alergias":"ALERGIA-INVENTADA
 doc=$(pide "$tl" /api/gestion/personas/$quien/documentos -d '{"tipo":"curso","nombre":"Curso"}' | jq -r .id)
 printf '%%PDF-1.4 INVENTADO' > /tmp/curso.pdf
 pide "$tl" /api/gestion/documentos/$doc -X PUT --data-binary @/tmp/curso.pdf >/dev/null
-ranav respaldar
+ranav respaldar; ranav respaldar
 F=/var/backups/ranav-fichas
-cmp /var/lib/ranav/salud.clave $F/salud.clave && cmp /var/lib/ranav/documentos/$doc $F/documentos/$doc || no "no copia la llave o los documentos de las fichas"
+igual() { [ -s "$1" ] && [ "$(sha256sum < "$1")" = "$(sha256sum < "$2")" ]; }
+igual /var/lib/ranav/salud.clave $F/salud.clave && igual /var/lib/ranav/documentos/$doc $F/documentos/$doc || no "no copia la llave o los documentos de las fichas"
 [ "$(stat -c '%a %U' $F)" = "700 root" ] && [ "$(stat -c %U $F/salud.clave)" = root ] || no "otra persona podría leer la llave de las fichas"
+[ -z "$(find $F -type f -perm /077)" ] || no "los respaldos de las fichas quedaron legibles por otros"
+[ "$(ls -A $F)" = "$(printf 'documentos\nsalud.clave')" ] || no "el respaldo de las fichas dejó archivos a medias, o tomó la misma llave por otra"
 [ "$(stat -c '%a %U' /var/lib/ranav/salud.clave)" = "600 ranav" ] || no "la llave de las fichas es legible por otros"
 grep -rqa ALERGIA-INVENTADA /var/lib/ranav /var/backups && no "la ficha médica quedó sin cifrar en el disco"
 # Se pierde la carpeta de datos: con los dos respaldos vuelve todo.
@@ -97,7 +100,7 @@ install -o ranav -g ranav -m 600 $F/salud.clave /tmp/clave.txt -t /var/lib/ranav
 cp -r $F/documentos /var/lib/ranav/ && chown -R ranav:ranav /var/lib/ranav/documentos
 systemctl start ranav; listo
 [ "$(pide "$tl" /api/gestion/personas/$quien/salud | jq -r .datos.alergias)" = ALERGIA-INVENTADA ] || no "no recupera la ficha médica desde los respaldos"
-pide "$tl" /api/gestion/documentos/$doc | cmp - /tmp/curso.pdf || no "no recupera un documento desde los respaldos"
+pide "$tl" /api/gestion/documentos/$doc > /tmp/vuelta.pdf; igual /tmp/curso.pdf /tmp/vuelta.pdf || no "no recupera un documento desde los respaldos"
 pide "$tl" /api/gestion/documentos/$doc/quitar -d '{}'
 ranav respaldar; [ -f $F/documentos/$doc ] || no "borra del respaldo un documento que una copia todavía nombra"
 ok "respalda fichas médicas cifradas y documentos, y todo se recupera desde los respaldos"
