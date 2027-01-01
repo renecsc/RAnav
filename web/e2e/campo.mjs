@@ -1757,6 +1757,8 @@ const scenarios = {
     }
     const name = 'Búsqueda Cajón del Achibueno sector alto';
     if (ventana) { // sin GPS: no hay precisión que esperar
+      // Si alcanzó a sincronizar antes de recargar, abre en la operación de la primera vuelta; si no, en la lista.
+      await pc.more(/^Operaciones/);
       await pc.getByPlaceholder(/^Búsqueda/).fill(name);
       await pc.btn('Crear operación').click();
       await pc.getByText(name).first().waitFor();
