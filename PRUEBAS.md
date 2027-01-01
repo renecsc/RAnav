@@ -31,6 +31,11 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 
 En la corrida anterior, con la misma app salvo el APK firmado (53191997620), fallaron dos más en Android 14 que después pasaron: un toque en Archivos que no abrió el `.ranav`, y la espera de 23 s a que Google Play Services suelte el pedido de letras, que ya se explica más abajo.
 
+**Android 0.11.0, ya en `main`** (53197787664): pasaron 24 de 26 a la primera. Las dos fallas fueron en Android 14, por el pedido de letras a Google Play Services al abrir la app: en una, Android cerró RAnav a los pocos segundos porque ese servicio se reinició. Una pasó al repetirla. La otra, la del grupo, avanzó más y se detuvo por una segunda causa:
+
+- **Queda sin explicar:** en 2 de 6 corridas del grupo en Android 14, el emulador avisó que su tarjeta gráfica dejó de responder («stuck fence») al volver del grupo al mapa, y cerró la app. En Android 16 no pasó en ninguna de 4. Ninguna otra prueba lo muestra.
+- **Lo que se midió:** en un navegador que también dibuja con el procesador, el cuadro más lento al volver al mapa toma 0,38 a 0,48 s; al mover el mapa, 0,52 s, y al abrirlo, 0,58 s. Volver no exige más que usar el mapa. Apunta al emulador, pero no lo prueba: hay que cambiar de vista varias veces en teléfonos reales.
+
 **Versiones anteriores.** Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
 
 **La app no respondía al abrirse, corregido en parte en la 0.8.0:** dos veces Android 16 cerró la app recién instalada por no responder durante 5 s. El hilo principal esperaba el primer dibujo de la pantalla. Se midió en emuladores saturados, que dibujan con el procesador:
