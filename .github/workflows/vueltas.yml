@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
-        variante: [actual, oculto]
+        variante: [actual, quieto, sinmapa]
         copia: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
