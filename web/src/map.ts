@@ -15,6 +15,8 @@ import { P, pinSvg } from './icons';
 import { fix, heading, livePoints, trueHeading } from './sensors';
 import { bearingText, items, mapSources, ofKind, panel, preview, probe, setting, settings, target, weather, type Orient } from './state';
 import { fetchBlob } from './sync';
+import { session } from './equipo';
+import { age, late, located, now } from './ubicacion';
 import { contourWorker, kept, setupTiles } from './teselas';
 import type { Entity, PatternGeometry, Payload, Pos, Search } from './types';
 
@@ -39,7 +41,7 @@ export const contourStep = signal<number | null>(null);
 /** Curva simple y maestra según el acercamiento. El relieve tiene unos 30 m por punto: bajo 10 m sería inventar. */
 const THRESHOLDS: Record<number, [number, number]> = { 8: [500, 1000], 10: [200, 1000], 11: [100, 500], 12: [50, 250], 14: [20, 100], 16: [10, 50] };
 
-const SOURCES = ['malla', 'areas', 'zonas', 'carriles', 'rutas', 'recorridos', 'puntos', 'rotulos', 'previa', 'rumbo', 'dibujo', 'exactitud', 'consulta', 'guardadas'] as const;
+const SOURCES = ['malla', 'areas', 'zonas', 'carriles', 'rutas', 'recorridos', 'puntos', 'rotulos', 'previa', 'rumbo', 'dibujo', 'exactitud', 'consulta', 'guardadas', 'equipo'] as const;
 
 function style(): maplibregl.StyleSpecification {
   const dem = new mlcontour.DemSource({
@@ -321,6 +323,14 @@ async function renderOverlays() {
 // ---------- Posición propia ----------
 
 let me: maplibregl.Marker | null = null;
+/** El equipo que comparte su ubicación. Hueco: hace rato que no llega nada de esa persona. */
+function renderTeam() {
+  setData('equipo', settings.value.team ? located.value.filter((m) => m.id !== session.value?.id).map((m) => {
+    const old = late(m);
+    return pointF(m.pos!, { id: m.id, name: old ? `${m.code}\n${age(now.value - m.pos!.at)}` : m.code, old });
+  }) : []);
+}
+
 function renderMe() {
   const f = fix.value;
   if (!f) return;
@@ -423,7 +433,7 @@ export function refreshTiles() {
 
 // ---------- Inicio ----------
 
-const CLICKABLE = ['puntos', 'recorridos', 'rutas', 'carriles-pend', 'carriles-hecho', 'zonas-contorno', 'zonas-relleno', 'areas-borde'];
+const CLICKABLE = ['equipo', 'puntos', 'recorridos', 'rutas', 'carriles-pend', 'carriles-hecho', 'zonas-contorno', 'zonas-relleno', 'areas-borde'];
 
 export async function createMap(container: HTMLElement) {
   // Los rótulos se dibujan con la fuente local: debe estar cargada antes.
@@ -477,7 +487,7 @@ export async function createMap(container: HTMLElement) {
     const hit = map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: CLICKABLE.filter((l) => map.getLayer(l)) }).find((f) => f.properties.id);
     if (hit) {
       probe.value = null;
-      panel.value = { t: 'detail', id: hit.properties.id };
+      panel.value = { t: hit.source === 'equipo' ? 'places' : 'detail', id: hit.properties.id };
     } else if (panel.value?.t !== 'search') probe.value = p;
   });
   await new Promise<void>((ok) => { map.once('style.load', () => ok()); });
@@ -491,6 +501,7 @@ export async function createMap(container: HTMLElement) {
   effect(() => setData('guardadas', picking.value || panel.value?.t === 'offline' ? zones.value.map((z) => polyF(corners(z.box), { name: z.name })) : []));
   effect(() => { void settings.value; untracked(renderGrid); });
   effect(() => { void renderOverlays(); });
+  effect(renderTeam);
   effect(renderMe);
   effect(renderHeading);
   effect(() => {

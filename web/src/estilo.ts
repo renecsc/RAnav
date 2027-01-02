@@ -122,6 +122,10 @@ export function layersFor(k: Look): Layer[] {
       'icon-image': ['get', 'icon'], 'icon-size': 0.5, 'icon-allow-overlap': true, 'text-field': name, 'text-font': bold, 'text-size': 13,
       'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-optional': true, 'symbol-sort-key': ['get', 'o'],
     }),
+    L('equipo', 'circle', 'equipo', { 'circle-radius': 9, 'circle-color': ['case', ['get', 'old'], theme.ui.panel, theme.ui.agua] as never, 'circle-stroke-color': ['case', ['get', 'old'], theme.ui.agua, theme.ui.panel] as never, 'circle-stroke-width': 3 }),
+    L('equipo-nombre', 'symbol', 'equipo', { 'text-color': overSat ? '#ffffff' : o.rotulo, 'text-halo-color': c.halo, 'text-halo-width': 1.8 }, {
+      'text-field': name, 'text-font': bold, 'text-size': 13, 'text-anchor': 'bottom', 'text-offset': [0, -0.9], 'text-allow-overlap': true,
+    }),
     L('consulta', 'circle', 'consulta', { 'circle-radius': 7, 'circle-color': theme.ui.alto, 'circle-stroke-color': dark ? '#0a0a0a' : '#14211c', 'circle-stroke-width': 2.5 }),
   ];
 }

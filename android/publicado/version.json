@@ -1,7 +1,7 @@
 {
-  "codigo": 12,
-  "nombre": "0.12.0",
-  "novedades": "Pantalla de ingreso y modo invitado. Movilizaciones: el monitoreo avisa a todos, y en la alerta respondes disponible, no disponible o enterado. Tu sesión y tus datos se conservan. Actualiza antes el servidor del grupo.",
-  "bytes": 3086014,
-  "sha256": "1b8dfdfc5801ab99eea6625134bcab93c8e3959c97e9675266b863e87e37df4f"
+  "codigo": 13,
+  "nombre": "0.13.0",
+  "novedades": "Ubicación: puedes compartir dónde estás con el Puesto de Comando, también con la pantalla apagada. Viene desactivada; se activa en Más, Mi ubicación. Actualiza antes el servidor del grupo.",
+  "bytes": 3093126,
+  "sha256": "b4ae0a4bb1eae7b05140b0b27b4ab000d9725e8011af7453f3292077baed8a8b"
 }

@@ -41,7 +41,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     }
     c.execute_batch(equipo::SCHEMA)?;
     c.execute_batch(crate::cuenta::SCHEMA)?;
-    for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA, crate::material::SCHEMA, crate::movilizacion::SCHEMA] {
+    for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA, crate::material::SCHEMA, crate::movilizacion::SCHEMA, crate::ubicaciones::SCHEMA] {
         c.execute_batch(s)?;
     }
     // Los avisos son anteriores a las activaciones.

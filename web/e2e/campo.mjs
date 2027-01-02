@@ -1619,6 +1619,95 @@ const scenarios = {
   },
 
   // El puesto envía, los teléfonos suenan y el puesto ve quién confirmó. También con el teléfono sin señal.
+  async ubicacion(log) {
+    const api = async (path, body, token) => { const r = await fetch(`${BASE}${path}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) }); assert.ok(r.ok, `${path}: ${r.status}`); return r.status === 204 ? null : r.json(); };
+    const { token } = await api('/api/entrar', { name: 'Puesto', key: KEY, token: true });
+    const c = (await api('/api/equipo/cordadas', { name: 'Ubicación Norte' }, token)).id;
+    const enter = async (name, role) => {
+      const { person, key } = await api('/api/equipo/personas', { name, role, cordada: c }, token);
+      const p = await page(await browser.newContext(profile(name)), name, log);
+      await p.goto(`${BASE}/#codigo=${encodeURIComponent(person.code)}&clave=${key}`);
+      await p.btn('Ingresar').click();
+      await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+      return Object.assign(p, { id: person.id, code: person.code });
+    };
+    /** Lo que el servidor sabe de una persona, sin pasar por la interfaz. */
+    const known = async (p) => (await api('/api/ubicaciones', null, token)).find((m) => m.id === p.id).pos;
+    const until = async (what, f, ms = 20_000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 300))) { const v = await f(); if (v) return v; } assert.fail(`no ocurrió: ${what}`); };
+
+    const pc = await phone('Puesto', log, { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false });
+    await operate(pc, 'Op Ubicación');
+    const nora = await enter('Nora', 'rescatista');
+    const simon = await enter('Simón', 'jefe');
+
+    // Apagada de fábrica: nada sale del teléfono sin que la persona lo decida.
+    await nora.waitForTimeout(3000);
+    assert.equal(await known(nora), null);
+    await nora.more('Mi ubicación');
+    const toggle = nora.getByRole('switch', { name: /Compartir con el Puesto de Comando/ });
+    assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+    await nora.btn('30 s').click();
+    await toggle.click();
+    await nora.getByText(/Llegando al puesto/).waitFor();
+    await nora.shot('90-mi-ubicacion');
+    const first = await until('llega al servidor', () => known(nora));
+    assert.ok(Math.abs(first.lat - HOME.latitude) < 1e-6 && Math.abs(first.lon - HOME.longitude) < 1e-6, JSON.stringify(first));
+    assert.equal(first.cada, 30);
+
+    // El puesto la ve en la lista y en el mapa, y se abre tocándola.
+    await pc.more('Rescatistas en terreno');
+    await pc.getByText('No comparten').waitFor();
+    await pc.getByText(/Simón/).waitFor();
+    await pc.locator('.fila', { hasText: 'Nora' }).getByText(/recién · ± 6 m/).click();
+    await pc.btn('Ver en el mapa').click();
+    await pc.waitForTimeout(2500);
+    await pc.shot('91-equipo-en-mapa');
+    await pc.mouse.click(640, 400);
+    await pc.getByRole('heading', { name: `${nora.code} Nora` }).waitFor();
+    await pc.getByText(/Medida/).waitFor();
+
+    // Camina: la posición nueva llega sola al puesto, sin tocar nada.
+    await nora.walk(HOME.latitude + 0.01, HOME.longitude);
+    const t = Date.now();
+    await until('llega la posición nueva', async () => Math.abs((await known(nora)).lat - HOME.latitude - 0.01) < 1e-6, 45_000);
+    console.log(`  la posición nueva tardó ${Math.round((Date.now() - t) / 1000)} s en llegar, con envío cada 30 s`);
+
+    // Ni la jefatura de cordada ve la ubicación de los demás.
+    await simon.more('Mi ubicación');
+    await simon.btn('Cerrar').click();
+    await simon.getByRole('button', { name: 'Más', exact: true }).click();
+    assert.equal(await simon.getByText('Rescatistas en terreno').count(), 0);
+
+    // Sin señal: el teléfono lo dice, y al volver envía solo.
+    await nora.context().setOffline(true);
+    await nora.walk(HOME.latitude + 0.02, HOME.longitude);
+    await nora.getByText(/Sin conexión con el puesto/).waitFor({ timeout: 45_000 });
+    assert.ok(Math.abs((await known(nora)).lat - HOME.latitude - 0.01) < 1e-6, 'el puesto conserva la última que llegó');
+    await nora.context().setOffline(false);
+    await until('se recupera sola', async () => Math.abs((await known(nora)).lat - HOME.latitude - 0.02) < 1e-6, 30_000);
+
+    // Se apaga sin señal: queda pendiente y se borra al volver, aunque se cierre la app entremedio.
+    await nora.context().setOffline(true);
+    await toggle.click();
+    await nora.waitForTimeout(1000);
+    assert.ok(await known(nora), 'sin señal el servidor todavía no se entera');
+    await nora.reload();
+    await nora.locator('.operacion-actual').waitFor();
+    await nora.context().setOffline(false);
+    await until('se borra del servidor', async () => (await known(nora)) === null, 45_000);
+    await pc.more('Rescatistas en terreno');
+    await pc.getByText('Nadie está compartiendo su ubicación').waitFor({ timeout: 15_000 });
+
+    // Al cerrar sesión deja de compartir.
+    await simon.getByText('Mi ubicación').click();
+    await simon.getByRole('switch', { name: /Compartir con el Puesto de Comando/ }).click();
+    await until('Simón comparte', () => known(simon));
+    await simon.btn('Cerrar').click();
+    await simon.more('Equipo');
+    await simon.btn('Cerrar sesión').click();
+    await until('se borra al salir', async () => (await known(simon)) === null);
+  },
+
   async avisos(log) {
     const api = async (path, body, token) => { const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) }); return r.status === 204 ? null : r.json(); };
     const { token } = await api('/api/entrar', { name: 'Puesto', key: KEY, token: true });
@@ -1762,6 +1851,9 @@ const scenarios = {
     }
     const name = 'Búsqueda Cajón del Achibueno sector alto';
     if (ventana) { // sin GPS: no hay precisión que esperar
+      // Este servidor no tiene cuenta de administración: la ventana pide crearla, y deja seguir sin hacerlo.
+      await pc.getByRole('heading', { name: 'Crear la cuenta de administrador' }).waitFor();
+      await pc.btn('Volver al mapa').click();
       // Si alcanzó a sincronizar antes de recargar, abre en la operación de la primera vuelta; si no, en la lista.
       await pc.more(/^Operaciones/);
       await pc.getByPlaceholder(/^Búsqueda/).fill(name);

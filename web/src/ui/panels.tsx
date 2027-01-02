@@ -8,6 +8,7 @@ import {
 import { checkUpdate, installUpdate, megas, update, updateError, updateProgress, updateStep } from '../actualizar';
 import { canEdit, ownerTag, roster, writesAll } from '../equipo';
 import { IOS, nativo } from '../nativo';
+import { canShare, located, sharing } from '../ubicacion';
 import { recording } from '../sensors';
 import { SOLO } from '../site';
 import { fontOf, themeOf } from '../temas';
@@ -57,6 +58,8 @@ export const Menu = () => (
       <Row icon="carta" title="Calibrar carta" onClick={open({ t: 'chart' })} />
       <Row icon="operacion" title="Operaciones" onClick={open({ t: 'ops' })} />
       <Row icon="aviso" title="Avisos" sub={commands.value ? 'Enviar alertas e instrucciones' : 'Alertas e instrucciones del mando'} onClick={open({ t: 'alerts' })} />
+      {canShare.value && <Row icon="ubicar" title="Mi ubicación" sub={sharing.value ? 'Compartida con el puesto' : 'Compartirla con el puesto'} onClick={open({ t: 'place' })} />}
+      {commands.value && <Row icon="equipo" title="Rescatistas en terreno" sub={located.value.length === 1 ? '1 comparte su ubicación' : `${located.value.length} comparten su ubicación`} onClick={open({ t: 'places' })} />}
       <Row icon="persona" title="Grupo" sub="Perfil, citaciones y movilizaciones" onClick={cambiarVista} />
       <Row icon="equipo" title="Equipo" sub={session.value ? `${session.value.code} ${session.value.name}`.trim() : 'Trabajo entre cordadas'} onClick={open({ t: 'team' })} />
       <Row icon="lista" title="Registros" sub="Para revisar fallas" onClick={open({ t: 'logs' })} />

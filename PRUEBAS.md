@@ -1,6 +1,6 @@
 # Resultados de las pruebas
 
-Última revisión: 1 de enero de 2027, versión 0.11.0. Las corridas automáticas usan teléfonos **emulados**; lo comprobado a mano en equipos reales está en la sección siguiente.
+Última revisión: 2 de enero de 2027, versión 0.13.0. Las corridas automáticas usan teléfonos **emulados**; lo comprobado a mano en equipos reales está en la sección siguiente.
 
 ## Comprobado en equipos reales
 
@@ -16,14 +16,14 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 
 | Conjunto | Resultado |
 |---|---|
-| Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
-| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material y movilizaciones | 51 de 51 |
-| Jornada completa en teléfonos emulados | 18 de 18 escenarios |
+| Núcleo: coordenadas, datums, declinación, patrones, archivos | 43 de 43 |
+| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material, movilizaciones, cuenta de administrador y ubicación | 73 de 73 |
+| Jornada completa en teléfonos emulados | 19 de 19 escenarios |
 | Gestión del grupo, con un computador y varios teléfonos emulados | 5 de 5 escenarios |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
-| App de Android, en Android 14 y 16 emulados | 26 de 26 corridas, una repetida |
+| App de Android, en Android 14 y 16 emulados | Todas las corridas, tres de ellas repetidas sin cambios |
 | App de iPhone, iPhone 17 simulado con iOS 26 | **Pendiente.** Pasan la grabación (80 de 80 posiciones, también bloqueado), guardar, compartir y la zona sin red. Un `.ranav` se abre desde Archivos y se junta, pero faltan los últimos pasos de esa prueba y una corrida completa sin fallas |
 | App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | **Pendiente.** Abre, pide la ubicación y dibuja el mapa; falta el resto. El simulador entrega una sola posición a cualquier app, así que ahí no se puede probar la grabación |
 
@@ -135,6 +135,8 @@ Las personas y los datos médicos de las pruebas son inventados.
 - **Ventanas de Linux y Windows** (`node e2e/escritorio.mjs`, `node e2e/windows.mjs`): mapa y Gestión en la misma ventana, sin perder lo abierto; guarda el libro en Descargas.
 - **Parches del grupo** (`node e2e/gestion.mjs parches`): un curso sin vencimiento; el organigrama cambiado con la lista, con los botones y arrastrando, recibido por el teléfono; la gerencia citada y nadie más; las columnas del libro; un documento anexo que el grupo recibe idéntico y nadie de afuera abre; los nueve formularios abiertos e impresos, sin copiar datos de las fichas y sin pisar lo que otra persona guardó. De las hojas impresas se revisa el texto y se arma el PDF en Chromium. **El cuadro de impresión de la ventana de Arch y de Windows no se ha probado.**
 - **Android** (`node e2e/android-grupo.mjs`): con el servidor real, la alerta de una activación llega con la pantalla apagada y se responde desde el aviso; una respuesta dada sin conexión sobrevive a que Android cierre la app y se envía sola; el botón Atrás del teléfono vuelve del grupo al mapa; y la grabación avanza mientras se mira el grupo.
+- **Ubicación de los rescatistas** (`cargo test -p ranav-server --test ubicaciones`, `node e2e/campo.mjs ubicacion`, `node e2e/android-ubicacion.mjs`): viene apagada; solo el mando ve dónde está cada persona; se guarda una sola posición, que no retrocede ni depende de la hora del teléfono; se borra al apagarla, aunque haya sido sin señal y con la app cerrada entremedio, y al cerrar sesión. En Android, además, con la pantalla apagada y en reposo, tras un corte y con la app quitada de recientes.
+- **Cambio en una prueba:** `campo.mjs puesto` fallaba desde que la ventana del computador pide crear la cuenta de administrador. Ahora exige que aparezca esa pantalla y sigue con «Volver al mapa»; lo demás comprueba lo mismo.
 - **Versiones mezcladas:** la app 0.11.0 con el servidor 0.10.1 sigue sincronizando y recibiendo avisos, y sus pantallas del grupo dicen que falta actualizar el servidor; al actualizarlo aparecen sin volver a ingresar. La web 0.10.1 con el servidor 0.11.0 pasó sus escenarios de equipo, avisos, sin red, mando y puesto.
 - **Arch** (`arch/probar.sh`): se borra la carpeta de datos, y desde los respaldos vuelven la base, una ficha médica y un documento.
 

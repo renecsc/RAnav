@@ -10,6 +10,7 @@ import {
   aparte, areaText, badCharts, bearingText, cambiarVista, coordLabel, dismiss, dist, enGrupo, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather, type Panel, soltarOculta } from '../state';
 import { escritorio, onDesktopFiles, onDesktopSaved } from '../escritorio';
 import { nativo } from '../nativo';
+import { MyPlace, Places } from './ubicacion';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Weather, WeatherBar } from './clima';
 import { AlertDialog, Alerts, AlertsButton, NewsCard } from './avisos';
@@ -166,6 +167,8 @@ function PanelView({ p }: { p: Panel }) {
     case 'cordada': return <CordadaForm key={p.id ?? 'nueva'} id={p.id} />;
     case 'roles': return <RolesForm />;
     case 'alerts': return <Alerts />;
+    case 'place': return <MyPlace />;
+    case 'places': return <Places id={p.id} />;
     case 'profile': return <Profile />;
     case 'sheet': return <MySheet />;
     case 'health': return <MyHealth />;

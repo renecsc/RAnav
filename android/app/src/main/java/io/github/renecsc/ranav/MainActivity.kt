@@ -200,6 +200,7 @@ class MainActivity : ComponentActivity() {
         visible = true
         // Tras un reinicio o un cierre del sistema, al abrir la app se sigue grabando.
         Registro.activo(this)?.let { if (tiene(ACCESS_FINE_LOCATION)) runCatching { GrabadorService.iniciar(this, it) } }
+        UbicacionService.cada(this).let { if (it > 0 && tiene(ACCESS_FINE_LOCATION)) runCatching { UbicacionService.compartir(this, it) } }
     }
 
     override fun onStop() { visible = false; super.onStop() }
@@ -262,6 +263,15 @@ class MainActivity : ComponentActivity() {
         }
         if (!permitido) responder("Falta permitir la ubicación precisa en los ajustes del teléfono")
         else runCatching { Registro.abrir(this, id); GrabadorService.iniciar(this, id, responder) }.exceptionOrNull()?.let { responder("No se pudo iniciar la grabación: ${it.message}") }
+    }
+
+    fun compartirUbicacion(cada: Int) {
+        if (cada == 0) { UbicacionService.compartir(this, 0); return }
+        conUbicacion(*(if (Build.VERSION.SDK_INT >= 33) arrayOf(POST_NOTIFICATIONS) else emptyArray())) { permitido ->
+            val error = if (!permitido) "Falta permitir la ubicación precisa en los ajustes del teléfono"
+                else runCatching { UbicacionService.compartir(this, cada) }.exceptionOrNull()?.let { "No se pudo compartir la ubicación: ${it.message}" }
+            if (!isDestroyed) evento("ranav-ubicacion", JSONObject().put("error", error ?: JSONObject.NULL))
+        }
     }
 
     private var nueva: JSONObject? = null

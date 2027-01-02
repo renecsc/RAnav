@@ -67,7 +67,8 @@ async function open(who, args = [], port = 4497) {
     size: (width, height) => call('POST', `${s}/window/rect`, { width, height }),
     sees: (t) => until(`se lee «${t}»`, () => js('return document.body.innerText.includes(arguments[0])', t)),
     shot: async (n) => { if (CAPTURAS) writeFileSync(join(CAPTURAS, `${n}.png`), Buffer.from(await call('GET', `${s}/screenshot`), 'base64')); },
-    close: async () => { await call('DELETE', s).catch(() => {}); driver.kill(); await pause(500); },
+    // Se espera a que termine: la ventana siguiente usa el mismo puerto, y no debe atenderla el que se está cerrando.
+    close: async () => { await call('DELETE', s).catch(() => {}); const end = new Promise((ok) => driver.once('exit', ok)); if (driver.kill()) await end; await pause(500); },
   };
 }
 /** La primera vez en un computador se crea la cuenta de administración; después se entra con ella. */
