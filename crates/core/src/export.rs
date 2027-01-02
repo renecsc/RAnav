@@ -21,7 +21,7 @@ pub const CATEGORIES: &[(&str, &str, &str)] = &[
     ("indicio", "Indicio", "Pin, Yellow"),
     ("hallazgo", "Hallazgo", "Pin, Red"),
     ("peligro", "Peligro", "Danger Area"),
-    ("puesto_mando", "Puesto de mando", "Building"),
+    ("puesto_mando", "Puesto de Comando (PC)", "Building"),
     ("campamento", "Campamento", "Campground"),
     ("helipunto", "Helipunto", "Heliport"),
     ("agua", "Agua", "Drinking Water"),

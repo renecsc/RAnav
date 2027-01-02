@@ -55,7 +55,7 @@ export function Profile() {
         <Row icon="editar" title="Ficha personal" sub={mio.value.ficha?.datos ? 'Contacto, emergencia, trabajo y tallas' : 'Falta completarla'} warn={mio.value.rev >= 0 && !mio.value.ficha?.datos} onClick={go({ t: 'sheet' })} />
         <Row icon="salud" title="Ficha médica" sub={mio.value.faltaLlave ? 'No disponible en el servidor' : med ? `${nombreDe(APTITUD, med.aptitud)}${v ? ` · ${v.texto}` : ''}` : 'Sin registrar'} warn={!!v?.mal} onClick={go({ t: 'health' })} />
         <Row icon="documento" title="Cursos y documentos" sub={docs ? `${docs} vencido${docs === 1 ? '' : 's'} o por vencer` : `${mio.value.docs.length} guardado${mio.value.docs.length === 1 ? '' : 's'}`} warn={docs > 0} onClick={go({ t: 'docs' })} />
-        <Row icon="casco" title="Mi material a cargo" sub={!gear ? 'Sin hoja de cargo' : gear.recibida ? `${has} ${has === 1 ? 'especie' : 'especies'}` : 'Falta que confirmes que lo recibiste'} warn={!!gear && !gear.recibida} onClick={go({ t: 'gear' })} />
+        <Row icon="casco" title="Mi hoja de cargo" sub={!gear ? 'Sin hoja de cargo' : gear.recibida ? `${has} ${has === 1 ? 'especie' : 'especies'}` : 'Falta que confirmes que lo recibiste'} warn={!!gear && !gear.recibida} onClick={go({ t: 'gear' })} />
       </section>}
       <section><h3>Del grupo</h3>
         {stock && <Row icon="caja" title="Inventario y bitácoras" sub={attend ? `${attend} por atender` : 'Anotar usos y revisiones'} warn={attend > 0} onClick={go({ t: 'stock' })} />}
@@ -78,7 +78,7 @@ export function Rolls() {
   const l = actos.value;
   const next = l.filter((a) => a.estado === 'citado').sort((a, b) => a.inicio - b.inicio);
   const old = l.filter((a) => a.estado !== 'citado');
-  const row = (a: Acto) => <Row key={a.id} icon={a.tipo === 'emergencia' ? 'aviso' : 'lista'} title={a.titulo} sub={`${nombreDe(TIPOS, a.tipo)} · ${cuando(a.inicio)}${a.estado === 'citado' ? a.inicio < now && puedeListar(a) ? ' · falta cerrar' : '' : ` · ${ESTADO[a.estado].toLowerCase()}`}`} onClick={go({ t: 'roll', id: a.id })} />;
+  const row = (a: Acto) => <Row key={a.id} icon={a.tipo === 'movilizacion' || a.tipo === 'emergencia' ? 'aviso' : 'lista'} title={a.titulo} sub={`${nombreDe(TIPOS, a.tipo)} · ${cuando(a.inicio)}${a.estado === 'citado' ? a.inicio < now && puedeListar(a) ? ' · falta cerrar' : '' : ` · ${ESTADO[a.estado].toLowerCase()}`}`} onClick={go({ t: 'roll', id: a.id })} />;
   return (
     <Sheet title={can('asistencia').read !== 'nada' ? 'Citaciones y listas' : 'Citaciones'} tall>
       {porResponder.value.map((a) => <section key={a.id} class="citacion"><h3>{a.titulo}</h3><p class="nota">{cuando(a.inicio)}{a.lugar ? `, ${a.lugar}` : ''}</p>{a.equipo && <p class="nota">Llevar: {a.equipo}</p>}<Responder a={a} /></section>)}
@@ -99,7 +99,7 @@ export function Roll({ id }: { id: string }) {
   return (
     <Sheet title={a.titulo} back={back} tall>
       <DatosActo a={a} />
-      {m.id && cita(a, m.cordada) && <Responder a={a} />}
+      {m.id && cita(a, m) && <Responder a={a} />}
       {can('asistencia').read !== 'nada' ? <Lista a={a} /> : a.estado === 'cerrado' && <p class="nota">Lista cerrada.</p>}
       {edit && a.estado === 'citado' && <div class="botones">
         <button type="button" onClick={go({ t: 'act', id: a.id })}>Editar actividad</button>

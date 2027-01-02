@@ -7,7 +7,13 @@ A=http://127.0.0.1:8080
 ok() { echo "✓ $*"; }
 no() { echo "✗ $*"; journalctl -u ranav -u ranav-respaldo -u ranav-despierto -n 40 --no-pager || true; exit 1; }
 listo() { for _ in {1..30}; do curl -fsS -m 5 $A/api/salud >/dev/null 2>&1 && return; sleep 1; done; no "el servidor no responde"; }
-entrar() { curl -fsS -m 10 $A/api/entrar -H 'content-type: application/json' -d "{\"name\":\"Prueba\",\"key\":\"$1\",\"token\":true}" | jq -r .token; }
+# Con la cuenta que creó la prueba de la ventana o, si todavía no hay, con la clave del servidor.
+CONTRASENA=Quillay-de-prueba-77
+con_cuenta() { [ "$(curl -fsS -m 10 $A/api/salud | jq -r .cuenta)" = true ]; }
+entrar() {
+  local n=Prueba k=$1; if con_cuenta; then n=admin k=$CONTRASENA; fi
+  curl -fsS -m 10 $A/api/entrar -H 'content-type: application/json' -d "{\"name\":\"$n\",\"key\":\"$k\",\"token\":true}" | jq -r .token
+}
 equipo() { curl -fsS -m 10 $A/api/equipo -H "authorization: Bearer $1"; }
 
 if [ "$1" = --tras-reinicio ]; then
@@ -52,6 +58,8 @@ ok "corre con su propia cuenta y la clave solo la ve root"
 
 curl -fsS $A/ | grep -q '<div id="app"' || curl -fsS $A/ | grep -qi '<title>RAnav' || no "no entrega la interfaz"
 [ "$(curl -s -o /dev/null -w '%{http_code}' $A/api/entrar -H 'content-type: application/json' -d '{"name":"X","key":"clave-equivocada-1"}')" = 401 ] || no "acepta otra clave"
+con_cuenta || no "la ventana no dejó creada la cuenta de administrador"
+[ "$(curl -s -o /dev/null -w '%{http_code}' $A/api/entrar -H 'content-type: application/json' -d "{\"name\":\"X\",\"key\":\"$clave\"}")" = 401 ] || no "la clave del servidor sigue abriendo sesiones"
 t=$(entrar "$clave")
 curl -fsS $A/api/equipo/cordadas -H "authorization: Bearer $t" -H 'content-type: application/json' -d '{"name":"Norte"}' >/dev/null
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "authorization: Bearer $t" $A/teselas/leyendas/14/4951/9953)" = 200 ] || no "no trae mapas"
@@ -74,7 +82,7 @@ systemctl start ranav-respaldo.service
 [ "$(ls /var/backups/ranav | wc -l)" = 72 ] && [ -f "$copia" ] || no "no conserva las 72 copias más recientes"
 ok "copia los datos en uso, la copia está íntegra y borra solo las más viejas"
 
-# Fichas: la médica solo la registra una persona con ese permiso, no la clave de administración.
+# Fichas: la médica solo la registra una persona con ese permiso, aquí, quien lidera.
 pide() { curl -fsS -H "authorization: Bearer $1" -H 'content-type: application/json' "${@:3}" "$A$2"; }
 lider=$(pide "$t" /api/equipo/personas -d '{"name":"Laura","role":"lider"}')
 quien=$(jq -r .person.id <<<"$lider")

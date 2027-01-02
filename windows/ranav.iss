@@ -40,10 +40,11 @@ Source: "{#Origen}\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: del
 [InstallDelete]
 ; Los nombres de la interfaz cambian con cada versión.
 Type: filesandordirs; Name: "{app}\web"
+; Desde la 0.13.0 Gestión está dentro de la misma ventana.
+Type: files; Name: "{group}\Gestión del grupo.lnk"
 
 [Icons]
 Name: "{group}\RAnav"; Filename: "{app}\ranav-escritorio.exe"
-Name: "{group}\Gestión del grupo"; Filename: "{app}\ranav-escritorio.exe"; Parameters: "--gestion"
 Name: "{group}\Publicar para los teléfonos"; Filename: "{app}\ranav.exe"; Parameters: "publicar --pausa"; IconFilename: "{app}\ranav-escritorio.exe"
 Name: "{group}\Estado del servidor"; Filename: "{app}\ranav.exe"; Parameters: "estado --pausa"; IconFilename: "{app}\ranav-escritorio.exe"
 Name: "{autodesktop}\RAnav"; Filename: "{app}\ranav-escritorio.exe"; Tasks: escritorio

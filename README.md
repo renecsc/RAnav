@@ -108,7 +108,7 @@ Abre `http://localhost:8080`. La clave aparece al iniciar por primera vez. Los t
 
 Para trabajar entre cordadas hace falta un servidor encendido, con HTTPS. Hay cuatro formas de tenerlo. Elijan **un solo** computador como servidor: dos no se sincronizan entre sí, solo se pasan archivos `.ranav`.
 
-#### En un computador del puesto de mando (Arch Linux)
+#### En un computador del Puesto de Comando (PC) (Arch Linux)
 
 Los datos quedan en el computador del grupo. Sirve cualquier conexión, también Starlink: no hay que abrir puertos ni tener dominio, porque [Tailscale](https://tailscale.com/docs/features/tailscale-funnel) entrega una dirección `https://` fija. Los teléfonos no necesitan instalarlo.
 
@@ -121,7 +121,7 @@ Los datos quedan en el computador del grupo. Sirve cualquier conexión, también
    Instala el servidor y la app de escritorio.
 2. Enciéndelo: `sudo ranav iniciar`. Desde ahí parte solo con el computador.
 3. Publícalo: `sudo ranav publicar`. La primera vez muestra enlaces para crear o abrir la cuenta de Tailscale y autorizar la publicación. Al final comprueba, desde internet, que la dirección responda.
-4. Abre **RAnav** desde el menú de aplicaciones y toca **Administrar desde este computador**. El sistema pide la contraseña de quien lo administra. Ahí se crean la operación, las cordadas y cada persona con su rol. Desde otro equipo se entra por la dirección pública, con la clave que muestra `sudo ranav clave`.
+4. Abre **RAnav** desde el menú de aplicaciones y crea la contraseña de administrador: es lo primero que aparece. El sistema pide una sola vez la contraseña de quien administra el computador. Ahí se crean la operación, las cordadas y cada persona con su rol. Desde otro equipo se entra por la dirección pública, en **Acceso de administrador**.
 5. En [el panel de Tailscale](https://login.tailscale.com/admin/machines), abre el menú del computador y elige **Disable key expiry**. Si no, a los 180 días la dirección deja de funcionar hasta volver a iniciar sesión.
 
 `ranav estado` dice si los teléfonos pueden llegar. Cada hora se copia la base de datos en `/var/backups/ranav`. Esa copia está en el mismo disco y no incluye las fotos: respalda `/var/lib/ranav` en otro equipo o en un disco externo. La llave de las fichas médicas y los documentos de cada persona se copian aparte, en `/var/backups/ranav-fichas`: para recuperar todo hacen falta las dos carpetas.
@@ -131,12 +131,12 @@ Los datos quedan en el computador del grupo. Sirve cualquier conexión, también
 - **Una cordada sin señal no sincroniza en terreno.** Lo hace al recuperar señal, al volver al alcance del wifi del puesto o al entregar su archivo `.ranav`.
 - El plan Personal de Tailscale es gratuito, para uso no comercial y hasta 6 cuentas. Basta una para el servidor: los rescatistas no necesitan cuenta. Funnel está en fase beta y tiene un límite de velocidad que no se publica.
 
-#### En un computador del puesto de mando (Windows)
+#### En un computador del Puesto de Comando (PC) (Windows)
 
 Windows 10 (versión 1809 o posterior) u 11, de 64 bits. Hace lo mismo que en Arch Linux: servidor, app de escritorio, archivos `.ranav` y publicación con Tailscale.
 
 1. Descarga `RAnav-Windows.exe` de [Releases](https://github.com/renecsc/RAnav/releases/latest) y ejecútalo. Falta probarlo en un computador real: ensáyalo antes de una búsqueda. No lleva una firma digital pagada, así que Windows puede decir que protegió el equipo: **Más información → Ejecutar de todas formas**. Al terminar, el servidor queda encendido y parte solo con el computador.
-2. Abre **RAnav** y toca **Administrar desde este computador**. Windows pide permiso y RAnav entra con la clave de administración.
+2. Abre **RAnav**, escribe tu nombre y crea la contraseña de administrador. Windows pide permiso una sola vez, para comprobar que administras el computador.
 3. Para que lleguen los teléfonos, instala [Tailscale](https://tailscale.com/download/windows) y elige **Publicar para los teléfonos** en el menú Inicio. **Estado del servidor** dice si pueden llegar y, si no, por qué.
 4. En el panel de Tailscale, elige **Disable key expiry** para el computador, igual que en Arch Linux.
 
@@ -153,7 +153,7 @@ Se instala desde GitHub y entrega la dirección `https://NOMBRE.fly.dev`, sin co
 2. En su panel, abre **Tokens** y crea un token de la organización. Cópialo completo, desde `FlyV1`.
 3. En GitHub, abre **Settings → Secrets and variables → Actions → New repository secret** y crea dos:
    - `FLY_API_TOKEN`: el token del paso anterior.
-   - `RANAV_CLAVE`: la clave de administración, de 12 caracteres o más. Guárdala también fuera de GitHub, que no la vuelve a mostrar.
+   - `RANAV_CLAVE`: la clave del servidor, de 12 caracteres o más. Guárdala también fuera de GitHub, que no la vuelve a mostrar.
 4. Abre **Actions → Servidor del equipo → Run workflow**, escribe un nombre y ejecútalo. Si el nombre está ocupado, prueba con otro.
 5. Cuando termine en verde, abre `https://NOMBRE.fly.dev`.
 
@@ -164,7 +164,7 @@ Para actualizar el servidor se ejecuta otra vez con el mismo nombre; los datos s
 Se necesita Docker y un dominio que apunte a él. **HTTPS es obligatorio**: sin él los teléfonos no entregan GPS, brújula ni funcionamiento sin señal. Caddy obtiene el certificado solo.
 
 ```sh
-cp .env.example .env      # escribe tu dominio y la clave de administración
+cp .env.example .env      # escribe tu dominio y la clave del servidor
 docker compose up -d --build
 ```
 
@@ -174,9 +174,9 @@ Cuando quedan menos de 200 MB libres, el servidor deja de guardar copias de mapa
 
 ### Personas, cordadas y permisos
 
-1. Entra con tu nombre y la **clave de administración** (`RANAV_CLAVE`). Es para quien administra: no la repartas.
+1. Crea la cuenta de administrador: en la app del computador es lo primero que aparece; en la web, en **Acceso de administrador**, con la clave del servidor (`RANAV_CLAVE`, o `sudo ranav clave` en Arch). Después entras con esa contraseña, y la clave del servidor queda solo para cambiarla si se olvida.
 2. En **Más → Equipo**, agrega las cordadas y después a cada persona, con su rol. La app le asigna un código (`L1`, `P1`, `C1-J1`, `C1-N1`, `C1-R1`) y una clave propia, que se muestra una sola vez.
-3. Toca **Enviar invitación**. La persona abre el enlace, o lo pega en **Más → Equipo → Ingresar** si usa la app de Android.
+3. Toca **Enviar invitación**. La persona abre el enlace, o pega la invitación en la pantalla de ingreso si usa la app de Android.
 
 | Rol | Lee | Escribe |
 |---|---|---|
@@ -196,8 +196,8 @@ Leer y escribir se ajustan por separado: quien escribe más de lo que lee sigue 
 
 Perfiles, cargos, asistencia, movilizaciones e inventario, para todo el año. Usa el mismo servidor, las mismas personas y la misma clave que el mapa. Desde la versión 0.11.0: primero hay que actualizar el servidor, porque con uno anterior los teléfonos solo muestran que falta actualizarlo.
 
-- **En el computador:** la app **Gestión del grupo** (Arch y Windows) o `/gestion.html` en la dirección del servidor. Ahí se llevan el personal, los cargos, las citaciones, el libro de asistencia, las movilizaciones, el inventario, las bitácoras y las hojas de cargo. El inventario se importa desde una planilla de Excel, y las tablas se descargan en CSV.
-- **En el teléfono:** la vista **Grupo**, aparte del mapa. Se entra con el botón de la persona, junto a la campana, y se vuelve con **Mapa**. Cada vista conserva lo que tenía abierto, y la grabación sigue. Tiene tres secciones: **Perfil** (fichas, documentos, asistencia y material a cargo), **Citaciones** y **Movilizaciones**. Responder, pasar lista y anotar en bitácoras funciona sin señal y se envía al volver.
+- **En el computador:** el botón **Gestión** de la misma app (Arch y Windows), o de la web en una pantalla de computador. Entran el administrador, el mando y, solo a las fichas médicas, salud. Ahí se llevan el personal, los cargos, las citaciones, el libro de asistencia, las movilizaciones, el inventario, las bitácoras y las hojas de cargo. El inventario se importa desde una planilla de Excel, y las tablas se descargan en CSV.
+- **En el teléfono:** la vista **Grupo**, aparte del mapa. Se entra con el botón de la persona, junto a la campana, y se vuelve con **Mapa**. Cada vista conserva lo que tenía abierto, y la grabación sigue. Tiene tres secciones: **Perfil** (fichas, documentos, asistencia y hoja de cargo), **Citaciones** y **Movilizaciones**. Responder, pasar lista y anotar en bitácoras funciona sin señal y se envía al volver.
 
 Cada cargo tiene sus propios permisos, y los de una persona se suman si cumple varios. Se cambian en **Cargos**.
 
@@ -208,14 +208,18 @@ Cada cargo tiene sus propios permisos, y los de una persona se suman si cumple v
 | Operaciones | Las ve | Todas | Sí | Sí | Sí | No |
 | Salud | No | Todas | No | No | No | No |
 | Jefatura de cordada | Ve las de su cordada | No | No | No | No | No |
-| Todos | La propia | Lee la propia | Responde las suyas | Dice si puede ir | Ve y confirma su material | No |
+| Todos | La propia | Lee la propia | Responde las suyas | Responde si está disponible | Ve y confirma su hoja de cargo | No |
 
-- **Movilizaciones:** el líder u operaciones abren una activación y confirman cada fase: monitoreo, alerta, movilización, operaciones, desmovilización, post misión y cierre. Ninguna avanza sola. En monitoreo solo la ve el mando; el grupo la conoce desde la alerta. Cada cambio puede salir como aviso.
-- **Disponibilidad y nómina:** desde el mismo aviso cada persona dice si puede ir. El mando ve las respuestas. El líder y operaciones anotan las que llegan por teléfono o radio y marcan quiénes van. El resto ve la nómina, pero no las respuestas de los demás.
+- **Movilizaciones:** el líder u operaciones abren una activación y confirman cada fase: monitoreo, alerta, movilización, operaciones, desmovilización, post misión y cierre. Ninguna avanza sola. Al abrirla en monitoreo le llega a todo el grupo, que solo da el **Enterado**. Cada cambio puede salir como aviso.
+- **Disponibilidad y nómina:** en la alerta cada persona responde **Disponible**, **No disponible** o **Enterado**, desde el mismo aviso. En las demás fases basta el **Enterado**. El mando ve las respuestas. El líder y operaciones anotan las que llegan por teléfono o radio y marcan quiénes van. El resto ve la nómina, pero no las respuestas de los demás.
 - **Operación en el mapa:** se crea sola al pasar a movilización, con el nombre de la activación.
+- **Documentos anexos:** PDF o fotos que acompañan la activación. Los agregan el líder y operaciones; los ve todo el grupo.
+- **Actas y formularios:** en la ventana del computador, dentro de cada activación: acta, A-M-1, AC-3, AC-3B, AC-7, O-8, O-9, R-1 y R-2. Parten con lo que ya está en la activación, la nómina y las fichas, se guardan cifrados, solo los ve el mando y se imprimen o guardan como PDF. Los datos de las fichas se leen al abrir el formulario: no se copian en él.
+- **Citaciones:** se cita a todo el grupo, a la gerencia, a la mesa técnica o a una cordada. Quiénes forman la gerencia y la mesa técnica se marca en cada cargo. La lista y el libro se imprimen, también en blanco para firmar.
+- **Organigrama:** en **Cargos → Modificar organigrama** se arrastran los cargos. Cambiarlo no cambia los permisos.
 - **Inventario:** importar la misma planilla otra vez no duplica: muestra qué cambió y pide confirmar. Un incidente anotado en la bitácora deja el artículo en revisión.
 
-- **Ficha médica:** nace vacía. La registran el mando o salud, y cada persona solo lee la suya. Se guarda cifrada en el servidor, y queda anotado quién la abre y quién la cambia. La clave de administración no la abre: hay que entrar como persona.
+- **Ficha médica:** nace vacía. La registran el mando o salud, y cada persona solo lee la suya. Se guarda cifrada en el servidor, y queda anotado quién la abre y quién la cambia. También la cuenta de administrador puede leerla y escribirla.
 - **La llave** de esas fichas es el archivo `salud.clave`, en la carpeta de datos. Sin él no se pueden leer: respáldalo.
 - **En los teléfonos** solo queda lo propio, y se borra al cerrar sesión. Los contactos de la cordada se piden cada vez y no se guardan.
 - **Porcentaje de asistencia:** presentes sobre las listas de obligación cerradas. Las de abono se cuentan aparte. Al cerrar una lista, quien no fue marcado queda ausente, o justificado si había avisado su motivo.
@@ -261,7 +265,7 @@ cargo run -p ranav-server         # http://localhost:8080; la clave queda en dat
 cargo test                        # núcleo y servidor
 cd web && npm run check           # tipos
 npm run build && npm run test:e2e # jornada completa en teléfonos emulados
-node e2e/gestion.mjs              # gestión del grupo: tres escenarios, con un computador y varios teléfonos
+node e2e/gestion.mjs              # gestión del grupo: cinco escenarios, con un computador y varios teléfonos
 node e2e/android.mjs app-debug.apk # grabación en segundo plano, con un emulador de Android encendido
 ```
 
@@ -299,7 +303,7 @@ Los resultados de la última revisión están en [PRUEBAS.md](PRUEBAS.md). Los v
 
 | Variable | Por defecto | |
 |---|---|---|
-| `RANAV_CLAVE` | se genera en `data/clave.txt` | Clave de administración, 12 caracteres o más. Cambiarla cierra las sesiones abiertas con ella |
+| `RANAV_CLAVE` | se genera en `data/clave.txt` | Clave del servidor, 12 caracteres o más. Sirve para crear la cuenta de administrador o cambiar su contraseña |
 | `RANAV_DATOS` | `data` | Base de datos, fotos y mapas. **Es la carpeta que hay que respaldar** |
 | `RANAV_DIRECCION` | `127.0.0.1:8080` | |
 | `RANAV_WEB` | `web/dist` | Interfaz compilada |

@@ -19,7 +19,12 @@ function no($t) {
 }
 function instalar { $p = Start-Process $Instalador '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=instalar.log' -Wait -PassThru; if ($p.ExitCode) { Get-Content instalar.log -Tail 40; no "el instalador terminó con $($p.ExitCode)" } }
 function listo { foreach ($i in 1..30) { try { if ((Invoke-RestMethod "$A/api/salud" -TimeoutSec 5).ok) { return } } catch {}; Start-Sleep 1 }; no 'el servidor no responde' }
-function entrar($clave) { (Invoke-RestMethod "$A/api/entrar" -Method Post -ContentType application/json -Body (@{name = 'Prueba'; key = $clave; token = $true } | ConvertTo-Json)).token }
+# Con la cuenta que creó la prueba de la ventana o, si todavía no hay, con la clave del servidor.
+function entrar($clave) {
+    $n = 'Prueba'
+    if ((Invoke-RestMethod "$A/api/salud").cuenta) { $n = 'admin'; $clave = 'Quillay-de-prueba-77' }
+    (Invoke-RestMethod "$A/api/entrar" -Method Post -ContentType application/json -Body (@{name = $n; key = $clave; token = $true } | ConvertTo-Json)).token
+}
 function equipo($t) { Invoke-RestMethod "$A/api/equipo" -Headers @{authorization = "Bearer $t" } }
 function norte($t) { @((equipo $t).cordadas | Where-Object name -EQ 'Norte').Count -eq 1 }
 
@@ -72,7 +77,7 @@ python -c "import sqlite3,sys; assert sqlite3.connect(sys.argv[1]).execute('SELE
 if ($LASTEXITCODE) { no 'la copia no trae los datos' }
 ok 'copia los datos en uso y la copia los trae'
 
-# Fichas: la médica solo la registra una persona con ese permiso, no la clave de administración.
+# Fichas: la médica solo la registra una persona con ese permiso, aquí, quien lidera.
 function pide($t, $ruta, $datos) { Invoke-RestMethod "$A$ruta" -Method Post -Headers @{ authorization = "Bearer $t" } -ContentType 'application/json' -Body (ConvertTo-Json $datos) }
 $lider = pide $t '/api/equipo/personas' @{ name = 'Laura'; role = 'lider' }
 $tl = (Invoke-RestMethod "$A/api/entrar" -Method Post -ContentType 'application/json' -Body (ConvertTo-Json @{ name = $lider.person.code; key = $lider.key; token = $true })).token

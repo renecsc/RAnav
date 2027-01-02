@@ -1,4 +1,4 @@
-//! RAnav en su propia ventana, para el computador del puesto de mando (Arch Linux o Windows).
+//! RAnav en su propia ventana, para el computador del Puesto de Comando (Arch Linux o Windows).
 //!
 //! La interfaz la entrega el servidor de este mismo equipo, así que funciona sin internet. Aquí está lo
 //! que un navegador no hace: abrir los archivos `.ranav`, guardar en Descargas y encender el servidor.
@@ -38,13 +38,9 @@ enum Msg {
 }
 type Bus = EventLoopProxy<Msg>;
 
-/// Con `--gestion` abre la gestión del grupo en vez del mapa. Son dos ventanas independientes y pueden estar abiertas a la vez.
+/// Hasta la 0.12.0 Gestión era otra ventana. Un acceso directo antiguo abre esta misma, en esa vista.
 fn gestion() -> bool {
     std::env::args_os().nth(1).is_some_and(|a| a == "--gestion")
-}
-/// Cómo se llama esta ventana en los archivos del sistema.
-fn id() -> &'static str {
-    if gestion() { "ranav-gestion" } else { "ranav" }
 }
 
 fn base() -> String {
@@ -103,8 +99,8 @@ fn run() -> anyhow::Result<()> {
     listen(bus.clone());
 
     let url = base();
-    let page = if gestion() { format!("{url}/gestion.html") } else { url.clone() };
-    let window = WindowBuilder::new().with_title(if gestion() { "Gestión del grupo" } else { "RAnav" }).with_inner_size(LogicalSize::new(1280.0, 800.0)).with_min_inner_size(LogicalSize::new(400.0, 500.0)).build(&el)?;
+    let page = if gestion() { format!("{url}/#gestion") } else { url.clone() };
+    let window = WindowBuilder::new().with_title("RAnav").with_inner_size(LogicalSize::new(1280.0, 800.0)).with_min_inner_size(LogicalSize::new(400.0, 500.0)).build(&el)?;
     let mut ctx = WebContext::new(Some(data_dir()));
     ctx.set_allows_automation(std::env::var_os("RANAV_AUTOMATIZAR").is_some());
     let (b1, b2, b3, home, home2) = (bus.clone(), bus.clone(), bus.clone(), url.clone(), url.clone());

@@ -7,22 +7,23 @@ import { ANTERIOR, cuando, mio, porResponder, refrescar, sinGestion } from '../g
 import { Icon } from '../icons';
 import { goTo, view } from '../map';
 import { miHoja } from '../material';
-import { abiertas, activacion, activaciones, laFase, llevaFases, respuesta, sinResponder, type Activacion } from '../movilizacion';
+import { abiertas, activacion, activaciones, dicho, DICHO, laFase, llevaFases, pide, respuesta, sinResponder, type Activacion } from '../movilizacion';
 import { livePoints, recording } from '../sensors';
 import { cambiarVista, dist, ents, enGrupo, fmtCoord, opId, panel, toast, type Panel } from '../state';
 import { link, run as sync, syncText } from '../sync';
 import { AlertsButton } from './avisos';
 import { Row, Sheet, VistaGrupo } from './forms';
-import { ActivacionForm, CambiarFase, Disponibilidad, Fases, Nomina } from './movilizacion';
+import { ActivacionForm, Anexos, CambiarFase, Disponibilidad, Fases, Nomina } from './movilizacion';
 
 const sinConfirmar = () => (miHoja.value && !miHoja.value.recibida ? 1 : 0);
 /** Lo que espera algo de esta persona. */
 const pendientes = () => porResponder.value.length + sinResponder.value.length + sinConfirmar();
 
 /** En la tarjeta del mapa: pasa a la vista del grupo. */
-export function BotonGrupo() {
+export function BotonGrupo({ oficina }: { oficina: boolean }) {
   const n = pendientes();
-  return <button type="button" class="avisos-boton" aria-label={n ? `Grupo: ${n} por responder` : 'Grupo'} onClick={cambiarVista}><Icon n="persona" size={19} />{n > 0 && <b>{n}</b>}</button>;
+  const que = oficina ? 'Gestión' : 'Grupo';
+  return <button type="button" class="avisos-boton" aria-label={n ? `${que}: ${n} por responder` : que} onClick={cambiarVista}><Icon n={oficina ? 'puesto_mando' : 'persona'} size={19} />{n > 0 && <b>{n}</b>}</button>;
 }
 
 const SECCION: Partial<Record<Panel['t'], string>> = { rolls: 'Citaciones', roll: 'Citaciones', act: 'Citaciones', mobs: 'Movilizaciones', mob: 'Movilizaciones', mob_form: 'Movilizaciones', phase: 'Movilizaciones' };
@@ -62,7 +63,7 @@ export function Mobs() {
     const r = respuesta(a, session.value?.id);
     const ask = sinResponder.value.includes(a);
     return <Row key={a.id} icon="operacion" title={a.nombre} warn={ask} onClick={go({ t: 'mob', id: a.id })}
-      sub={`${laFase(a.fase).nombre}${ask ? ' · responde si puedes ir' : r?.va ? ' · estás en la nómina' : r?.disponible === false ? ' · no puedes ir' : r?.disponible ? ' · puedes ir' : ''}${a.fase === 'cerrada' ? ` · ${cuando(a.creada)}` : ''}`} />;
+      sub={`${laFase(a.fase).nombre}${ask ? ' · responde si estás disponible' : r?.va ? ' · estás en la nómina' : pide(a) ? ` · ${DICHO[dicho(a, session.value?.id)].toLowerCase()}` : ''}${a.fase === 'cerrada' ? ` · ${cuando(a.creada)}` : ''}`} />;
   };
   return <Sheet title="Movilizaciones" tall>
     {llevaFases() && <button type="button" class="acento" onClick={go({ t: 'mob_form' })}>Nueva activación</button>}
@@ -74,7 +75,7 @@ export function Mobs() {
 }
 
 /** Abre la operación en el mapa. Si todavía no llega a este teléfono, la trae en ese momento. */
-async function abrir(a: Activacion) {
+export async function abrirEnMapa(a: Activacion) {
   for (let i = 0; i < 3 && navigator.onLine && !ents.value.has(a.operacion!); i++) { await sync(); if (!ents.value.has(a.operacion!)) await new Promise((ok) => setTimeout(ok, 700)); }
   if (!ents.value.has(a.operacion!)) { toast('La operación todavía no llega a este teléfono. Revisa la señal y prueba otra vez.', 'error'); return; }
   opId.value = a.operacion;
@@ -92,9 +93,10 @@ export function Mob({ id }: { id: string }) {
     <Disponibilidad a={a} />
     {(llevaFases() || a.operacion) && <div class="botones">
       {llevaFases() && <button type="button" class="acento" onClick={go({ t: 'phase', id })}>Cambiar fase</button>}
-      {a.operacion && <button type="button" disabled={busy} onClick={() => { setBusy(true); void abrir(a).finally(() => setBusy(false)); }}>{busy ? 'Abriendo…' : 'Abrir en el mapa'}</button>}
+      {a.operacion && <button type="button" disabled={busy} onClick={() => { setBusy(true); void abrirEnMapa(a).finally(() => setBusy(false)); }}>{busy ? 'Abriendo…' : 'Abrir en el mapa'}</button>}
       {llevaFases() && <button type="button" onClick={go({ t: 'mob_form', id })}>Editar datos</button>}
     </div>}
+    <Anexos a={a} />
     {a.detalle && <section><h3>Antecedentes</h3><p class="texto-libre">{a.detalle}</p></section>}
     <section><h3>Fases</h3><Fases a={a} /></section>
     <Nomina a={a} />

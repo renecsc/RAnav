@@ -39,6 +39,7 @@ try {
   const problems = [];
   p.on('pageerror', (e) => problems.push(e.message));
   const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
+  await p.getByRole('button', { name: 'Entrar como invitado' }).click();
   await p.getByLabel('Nueva operación').fill('Op Giro');
   await btn('Crear operación').click();
   await p.locator('.barra').getByText('Op Giro').waitFor();

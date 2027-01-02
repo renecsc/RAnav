@@ -413,3 +413,83 @@ async fn una_base_de_la_version_publicada_recibe_los_cargos_sin_perder_nada() {
     let holds: Vec<_> = chart["titulares"].as_array().unwrap().iter().map(|x| (x["name"].as_str().unwrap(), x["cargo"].as_str().unwrap())).collect();
     assert_eq!(holds, [("Laura", "lider"), ("Juana", "jefe"), ("Rosa", "rescatista")]);
 }
+
+#[tokio::test]
+async fn se_cita_a_la_gerencia_y_a_la_mesa_tecnica_segun_los_cargos() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let (lider, rosa, sara) = (b.person("Laura", "lider", None).await, b.person("Rosa", "rescatista", Some(&c1)).await, b.person("Sara", "rescatista", Some(&c1)).await);
+    b.give(&sara, &["salud"]).await;
+    let acto = |i: &str, a: &str, estado: &str, at: i64| json!({"actos": [{"id": i, "titulo": "Planificación", "tipo": "reunion", "inicio": 1_800_000_000_000i64, "cordada": a, "obliga": true, "estado": estado, "actualizado": at}]});
+    let (g, m) = (id(), id());
+    assert!(b.attend(&lider.t, acto(&g, "@gerencia", "citado", 1000)).await["rechazos"].as_array().unwrap().is_empty());
+    let r = b.attend(&lider.t, acto(&m, "@mesa_tecnica", "citado", 1000)).await;
+    assert_eq!(r["rechazos"][0]["error"], "Todavía nadie forma ese equipo: márcalo en los cargos que lo integran");
+    // Rosa pasa a la mesa técnica por un cargo que el grupo marca.
+    let (s, k) = b.post("/api/gestion/cargos", &b.admin, json!({"nombre": "Instrucción", "depende": "planificacion", "mesa_tecnica": true})).await;
+    assert_eq!(s, 200, "{k}");
+    b.give(&rosa, &[k["id"].as_str().unwrap()]).await;
+    assert!(b.attend(&lider.t, acto(&m, "@mesa_tecnica", "citado", 2000)).await["rechazos"].as_array().unwrap().is_empty());
+    assert_eq!((b.me(&sara.t).await["equipos"].clone(), b.me(&rosa.t).await["equipos"].clone()), (json!(["@gerencia"]), json!(["@mesa_tecnica"])));
+    for (p, mine, other) in [(&sara, &g, &m), (&rosa, &m, &g)] {
+        let v = b.attend(&p.t, json!({"respuestas": [{"acto": other, "asiste": true, "at": 1}]})).await;
+        assert_eq!(v["rechazos"][0]["error"], "Esa citación no es para ti");
+        let ids: Vec<_> = v["libro"]["actos"].as_array().unwrap().iter().map(|x| x["id"].as_str().unwrap().to_string()).collect();
+        assert_eq!(ids, [mine.to_string()]);
+        assert!(b.attend(&p.t, json!({"respuestas": [{"acto": mine, "asiste": true, "at": 1}]})).await["rechazos"].as_array().unwrap().is_empty());
+    }
+    // Al cerrar quedan en la lista quienes forman el equipo, y nadie más.
+    let v = b.attend(&lider.t, acto(&g, "@gerencia", "cerrado", 3000)).await;
+    let mut listed: Vec<_> = v["libro"]["marcas"].as_array().unwrap().iter().filter(|x| x["acto"] == g.as_str()).map(|x| x["persona"].as_str().unwrap().to_string()).collect();
+    let mut want = vec![lider.id.clone(), sara.id.clone()];
+    listed.sort(); want.sort();
+    assert_eq!(listed, want);
+}
+
+#[tokio::test]
+async fn el_organigrama_se_reordena_sin_vueltas_ni_cargos_perdidos() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let rosa = b.person("Rosa", "rescatista", Some(&c1)).await;
+    let chart = b.get("/api/gestion/cargos", &b.admin).await.1;
+    let mut l: Vec<_> = chart["cargos"].as_array().unwrap().iter().map(|k| json!({"id": k["id"], "depende": k["depende"]})).collect();
+    let url = "/api/gestion/cargos/orden";
+    assert_eq!(b.post(url, &rosa.t, json!(l)).await.0, 403);
+    l.reverse();
+    for k in &mut l {
+        if k["id"] == "salud" { k["depende"] = json!("operaciones"); }
+    }
+    assert_eq!(b.post(url, &b.admin, json!(l)).await.0, 204);
+    let now = b.get("/api/gestion/cargos", &b.admin).await.1;
+    let got: Vec<_> = now["cargos"].as_array().unwrap().iter().map(|k| json!({"id": k["id"], "depende": k["depende"]})).collect();
+    assert_eq!(got, l);
+    assert_eq!(now["cargos"][10]["permisos"], chart["cargos"][0]["permisos"], "ordenar no cambia los permisos");
+    // Una vuelta, un cargo que falta o uno inventado: no cambia nada.
+    let mut ring = l.clone();
+    for k in &mut ring {
+        if k["id"] == "operaciones" { k["depende"] = json!("salud"); }
+    }
+    assert_eq!(b.post(url, &b.admin, json!(ring)).await.0, 400);
+    assert_eq!(b.post(url, &b.admin, json!(l[1..])).await.0, 400);
+    let mut odd = l.clone();
+    odd[0]["depende"] = json!("nadie");
+    assert_eq!(b.post(url, &b.admin, json!(odd)).await.0, 400);
+    assert_eq!(b.get("/api/gestion/cargos", &b.admin).await.1, now);
+}
+
+#[tokio::test]
+async fn un_documento_puede_no_vencer_y_los_tipos_antiguos_siguen_valiendo() {
+    let b = Bench::new().await;
+    let c1 = b.cordada().await;
+    let rosa = b.person("Rosa", "rescatista", Some(&c1)).await;
+    let url = format!("/api/gestion/personas/{}/documentos", rosa.id);
+    assert_eq!(b.post(&url, &rosa.t, json!({"tipo": "curso", "nombre": "Cuerdas", "vence": "2030-01-01", "sin_vencimiento": true})).await.0, 400);
+    assert_eq!(b.post(&url, &rosa.t, json!({"tipo": "curso", "nombre": "Cuerdas", "sin_vencimiento": true})).await.0, 200);
+    assert_eq!(b.post(&url, &rosa.t, json!({"tipo": "curso", "nombre": "Radio"})).await.0, 200);
+    let l = b.get(&url, &rosa.t).await.1;
+    assert_eq!((l[0]["sin_vencimiento"].as_bool(), l[1]["sin_vencimiento"].as_bool()), (Some(true), Some(false)));
+    for (tipo, n) in [("movilizacion", 0), ("emergencia", 0), ("entrenamiento", 0), ("fiesta", 1)] {
+        let v = b.attend(&b.admin, json!({"actos": [{"id": id(), "titulo": "X", "tipo": tipo, "inicio": 1_800_000_000_000i64, "cordada": "*", "obliga": true, "estado": "citado", "actualizado": 1}]})).await;
+        assert_eq!(v["rechazos"].as_array().unwrap().len(), n, "{tipo}");
+    }
+}

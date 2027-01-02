@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS hojas_cargo (
   id TEXT PRIMARY KEY, persona TEXT NOT NULL REFERENCES people(id), version INTEGER NOT NULL, items TEXT NOT NULL, nota TEXT NOT NULL, at INTEGER NOT NULL, por TEXT NOT NULL, recibida INTEGER, UNIQUE (persona, version));
 INSERT INTO categorias SELECT * FROM (VALUES
   ('cuerdas', 'Material de cuerdas', NULL, 1), ('comunicaciones', 'Equipo de comunicaciones', NULL, 2), ('navegacion', 'Equipo de navegación', NULL, 3),
-  ('medico', 'Equipamiento médico', NULL, 4), ('campamento', 'Equipamiento de campamento', NULL, 5), ('puesto', 'Equipamiento de puesto de mando', NULL, 6), ('bolsos', 'Bolsos, mochilas y otros', NULL, 7))
+  ('medico', 'Equipamiento médico', NULL, 4), ('campamento', 'Equipamiento de campamento', NULL, 5), ('puesto', 'Equipamiento de Puesto de Comando', NULL, 6), ('bolsos', 'Bolsos, mochilas y otros', NULL, 7))
   WHERE NOT EXISTS (SELECT 1 FROM categorias);
 ";
 

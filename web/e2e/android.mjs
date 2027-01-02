@@ -64,6 +64,7 @@ try {
   adb('emu', 'geo', 'fix', String(START[1]), String(START[0]), '1200');
 
   let p = await open();
+  await p.getByRole('button', { name: 'Entrar como invitado' }).click();
   await p.getByLabel('Nueva operación').fill('Op Android');
   await btn(p, 'Crear operación').click();
   await p.locator('.barra').getByText('Op Android').waitFor();

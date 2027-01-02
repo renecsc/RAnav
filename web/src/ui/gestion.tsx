@@ -1,10 +1,10 @@
 /** Fichas, documentos y listas: las mismas en el teléfono y en la ventana de gestión. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { can, cordadas, ownerName, session, type Person } from '../equipo';
+import { can, cordadas, ownerName, roster, session, type Person } from '../equipo';
 import { download } from '../files';
 import {
-  actos, APTITUD, cita, citados, cuando, cuenta, DOCUMENTOS, fecha, fila, guardarActo, marcable, marcar, MARCAS, mio, motivoDe, nombreDe, puedeListar, refrescar, TIPOS, urlDe, vence,
+  actos, APTITUD, aQuien, cita, citados, cuando, cuenta, DOCUMENTOS, EQUIPOS, fecha, fila, guardarActo, integra, marcable, marcar, MARCAS, mio, motivoDe, nombreDe, puedeListar, refrescar, TIPOS, tiposPara, urlDe, vence,
   type Acto, type Cargo, type Documento, type Ficha, type Marca, type Medica, type Personal, type Tipo,
 } from '../gestion';
 import { msg, toast } from '../state';
@@ -161,13 +161,13 @@ export function FichaMedica({ persona }: { persona: string }) {
 
 // ---------- Documentos ----------
 
-const EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+export const EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 export function Documentos({ persona }: { persona: string }) {
   const own = persona === session.value?.id;
   const { v: l, err, again } = usePedido<Documento[]>(persona, 'documentos', mio.value.rev >= 0 ? mio.value.docs : null);
   const [add, setAdd] = useState(false);
-  const [n, setN] = useState({ tipo: 'curso', nombre: '', emitido: '', vence: '' });
+  const [n, setN] = useState({ tipo: 'curso', nombre: '', emitido: '', vence: '', sin_vencimiento: false });
   const [file, setFile] = useState<File | null>(null);
   const [fail, setFail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -186,7 +186,7 @@ export function Documentos({ persona }: { persona: string }) {
     {!l.length && <p class="nota">Aún no hay cursos ni documentos.</p>}
     <ul class="documentos">{l.map((d) => { const v = vence(d.vence); return (
       <li key={d.id}>
-        <p><b>{d.nombre}</b><small>{nombreDe(DOCUMENTOS, d.tipo)}{d.emitido ? ` · del ${fecha(d.emitido)}` : ''}</small>{v && <small class={v.mal ? 'aviso' : ''}>{v.texto}</small>}</p>
+        <p><b>{d.nombre}</b><small>{nombreDe(DOCUMENTOS, d.tipo)}{d.emitido ? ` · del ${fecha(d.emitido)}` : ''}</small>{d.sin_vencimiento ? <small>Sin vencimiento</small> : v && <small class={v.mal ? 'aviso' : ''}>{v.texto}</small>}</p>
         <div class="botones">
           {d.mime ? <button type="button" onClick={() => void open(d)}><Icon n="descarga" />Abrir archivo</button>
             : d.quita && <label class="boton">Agregar archivo<input type="file" accept="application/pdf,image/*" onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) void run(async () => { await upload(d.id, f); await reload(); }); }} /></label>}
@@ -198,15 +198,16 @@ export function Documentos({ persona }: { persona: string }) {
     {(own || can('personal').write === 'todo') && (add ? <form class="tarjeta" onSubmit={(e) => { e.preventDefault(); void run(async () => {
       const { id } = await send<{ id: string }>(`/api/gestion/personas/${persona}/documentos`, n);
       // El documento ya quedó anotado: si el archivo falla, se puede agregar después.
-      setAdd(false); setN({ tipo: 'curso', nombre: '', emitido: '', vence: '' });
+      setAdd(false); setN({ tipo: 'curso', nombre: '', emitido: '', vence: '', sin_vencimiento: false });
       try { if (file) await upload(id, file); toast('Documento guardado'); } finally { setFile(null); await reload(); }
     }); }}>
       <Choice label="Tipo" value={n.tipo} options={DOCUMENTOS} onChange={(tipo) => setN({ ...n, tipo })} />
       <In label="Nombre del documento" max={120} value={n.nombre} onInput={(nombre) => setN({ ...n, nombre })} />
       <div class="dos">
         <In label="Fecha de emisión" type="date" value={n.emitido} onInput={(emitido) => setN({ ...n, emitido })} />
-        <In label="Vence" type="date" value={n.vence} onInput={(x) => setN({ ...n, vence: x })} />
+        {!n.sin_vencimiento && <In label="Vence" type="date" value={n.vence} onInput={(x) => setN({ ...n, vence: x })} />}
       </div>
+      <Toggle label="Sin vencimiento" value={n.sin_vencimiento} onChange={(x) => setN({ ...n, sin_vencimiento: x, vence: x ? '' : n.vence })} />
       <Field label="Archivo" hint="PDF o foto, hasta 15 MB. Puedes agregarlo después"><input type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)} /></Field>
       <button class="principal" disabled={busy || !n.nombre.trim()}>{busy ? 'Guardando…' : 'Guardar documento'}</button>
       <button type="button" onClick={() => setAdd(false)}>Cancelar</button>
@@ -224,31 +225,34 @@ export function ActoForm({ id, listo }: { id?: string; listo: (id: string) => vo
   const all = can('asistencia').write === 'todo';
   const mine = session.value?.cordada ?? '';
   const [v, setV] = useState<Omit<Acto, 'actualizado'>>(old ?? {
-    id: crypto.randomUUID(), titulo: '', tipo: 'entrenamiento', inicio: Math.ceil(Date.now() / 1_800_000) * 1_800_000, duracion: 120, lugar: '', objeto: '', equipo: '', cordada: all ? '*' : mine, obliga: true, estado: 'citado',
+    id: crypto.randomUUID(), titulo: '', tipo: 'academia', inicio: Math.ceil(Date.now() / 1_800_000) * 1_800_000, duracion: 120, lugar: '', objeto: '', equipo: '', cordada: all ? '*' : mine, obliga: true, estado: 'citado',
   });
   const set = (x: Partial<Acto>) => setV((o) => ({ ...o, ...x }));
-  const owners: [string, string][] = all ? [['*', 'Todo el grupo'], ['', 'Solo el mando'], ...cordadas.value.map((c) => [c.id, `${c.code} · ${c.name}`] as [string, string])] : [[mine, ownerName(mine)]];
+  const owners: [string, string][] = all ? [['*', 'Todo el grupo'], ...EQUIPOS.map((e): [string, string] => [e[0], e[1]]), ...(old?.cordada === '' ? [['', 'Solo el mando'] as [string, string]] : []), ...cordadas.value.map((c) => [c.id, `${c.code} · ${c.name}`] as [string, string])] : [[mine, ownerName(mine)]];
+  const equipo = EQUIPOS.find((e) => e[0] === v.cordada);
+  const solos = equipo && !(roster.value?.people ?? []).some((p) => p.active && integra(equipo[0], p.id)) ? `Todavía nadie forma ${equipo[2] === 'gerencia' ? 'la gerencia' : 'la mesa técnica'}. Se define en la ventana de Gestión: Cargos, «Integra ${equipo[2] === 'gerencia' ? 'la gerencia' : 'la mesa técnica'}».` : '';
   return <>
     <In label="Actividad" max={120} value={v.titulo} onInput={(titulo) => set({ titulo })} />
     <div class="dos">
-      <Select label="Tipo de actividad" value={v.tipo} options={TIPOS} onChange={(t) => set({ tipo: t as Tipo })} />
+      <Select label="Tipo de actividad" value={v.tipo} options={tiposPara(v.tipo)} onChange={(t) => set({ tipo: t as Tipo })} />
       <Select label="A quién cita" value={v.cordada} options={owners} onChange={(cordada) => set({ cordada })} />
       <Field label="Fecha y hora"><input type="datetime-local" value={toInput(v.inicio)} onInput={(e) => { const t = new Date(e.currentTarget.value).getTime(); if (Number.isFinite(t)) set({ inicio: t }); }} /></Field>
       <Num label="Duración" unit="horas" step={0.5} max={720} value={v.duracion / 60} onChange={(h) => set({ duracion: Math.round(h * 60) })} />
     </div>
+    {solos && <p class="aviso-campo" role="alert">{solos}</p>}
     <In label="Lugar" value={v.lugar} onInput={(lugar) => set({ lugar })} />
-    <Area label="Objetivo" value={v.objeto} onInput={(objeto) => set({ objeto })} />
+    <Area label="Información / motivo" value={v.objeto} onInput={(objeto) => set({ objeto })} />
     <Area label="Equipamiento que hay que llevar" value={v.equipo} onInput={(equipo) => set({ equipo })} />
     <Toggle label="Lista de obligación" hint="Cuenta para el porcentaje de asistencia. Apagado: lista de abono" value={v.obliga} onChange={(obliga) => set({ obliga })} />
-    <button type="button" class="principal" disabled={!v.titulo.trim()} onClick={() => { guardarActo({ ...v, titulo: v.titulo.trim() }); toast(old ? 'Actividad guardada' : 'Citación creada'); listo(v.id); }}>{old ? 'Guardar actividad' : 'Crear citación'}</button>
+    <button type="button" class="principal" disabled={!v.titulo.trim() || !!solos} onClick={() => { guardarActo({ ...v, titulo: v.titulo.trim() }); toast(old ? 'Actividad guardada' : 'Citación creada'); listo(v.id); }}>{old ? 'Guardar actividad' : 'Crear citación'}</button>
   </>;
 }
 
 /** Lo que dice una citación: cuándo, dónde, para qué, con qué y por cuánto. */
 export const DatosActo = ({ a }: { a: Acto }) => (
   <Facts rows={([
-    ['Cuándo', cuando(a.inicio)], ['Duración', a.duracion ? `${String(a.duracion / 60).replace('.', ',')} h` : ''], ['Dónde', a.lugar], ['Objetivo', a.objeto], ['Equipamiento', a.equipo],
-    ['Citados', ownerName(a.cordada).replace('Todas las cordadas', 'Todo el grupo')], ['Lista', a.obliga ? 'De obligación' : 'De abono'], ...(a.por ? [['Citó', a.por]] : []),
+    ['Cuándo', cuando(a.inicio)], ['Duración', a.duracion ? `${String(a.duracion / 60).replace('.', ',')} h` : ''], ['Dónde', a.lugar], ['Información / motivo', a.objeto], ['Equipamiento', a.equipo],
+    ['Citados', aQuien(a.cordada)], ['Lista', a.obliga ? 'De obligación' : 'De abono'], ...(a.por ? [['Citó', a.por]] : []),
   ] as [string, string][]).filter((x) => x[1])} />
 );
 
@@ -272,7 +276,7 @@ export function Lista({ a }: { a: Acto }) {
   const people = citados(a);
   const mineW = can('asistencia').write;
   const open = a.estado === 'citado' || (a.estado === 'cerrado' && mineW === 'todo');
-  const can_ = (p: Person) => open && marcable(p) && (mineW === 'todo' || cita(a, p.cordada));
+  const can_ = (p: Person) => open && marcable(p) && (mineW === 'todo' || cita(a, p));
   const left = people.filter((p) => can_(p) && !fila(a.id, p.id)?.estado);
   const n = (m: Marca) => people.filter((p) => fila(a.id, p.id)?.estado === m).length;
   const close = puedeListar(a);

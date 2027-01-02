@@ -1,25 +1,25 @@
 /** Perfil, cargos, asistencia y material. Lo propio queda en el teléfono para verlo sin señal; lo que se marca espera en una cola hasta que llegue al servidor. */
 import { computed, signal } from '@preact/signals';
 import * as db from './db';
-import { can, reaches, roster, session, type Me, type Permiso, type Person, type Scope } from './equipo';
+import { can, ownerName, reaches, roster, session, type Me, type Permiso, type Person, type Scope } from './equipo';
 import { log } from './log';
 import type { Entrada, Material } from './material';
 import type { Activacion, Disponible } from './movilizacion';
 import { aparte, msg, toast } from './state';
 import { HttpError, pendingMarks, req, schedule, send, setOnGestion } from './sync';
 
-export type Tipo = 'academia' | 'entrenamiento' | 'reunion' | 'emergencia' | 'servicio' | 'otro';
+export type Tipo = 'academia' | 'reunion' | 'movilizacion' | 'servicio' | 'otro' | 'entrenamiento' | 'emergencia';
 export type Marca = 'presente' | 'justificado' | 'ausente';
 export interface Acto {
   id: string; titulo: string; tipo: Tipo; inicio: number; duracion: number; lugar: string; objeto: string; equipo: string;
-  /** Id de la cordada, `*` para todo el grupo o vacío para el mando. */
+  /** Id de la cordada, `*` para todo el grupo, un equipo de `EQUIPOS` o vacío para quienes no tienen cordada. */
   cordada: string;
   /** Las listas de abono se anotan, pero no cuentan para el porcentaje. */
   obliga: boolean; estado: 'citado' | 'cerrado' | 'anulado'; actualizado: number; cerrado?: number | null; por?: string;
 }
 export interface Fila { acto: string; persona: string; estado: Marca | null; motivo: string; marcado: number; por: string; asiste: boolean | null; excusa: string }
 export interface Libro { rev: number; actos: Acto[]; marcas: Fila[] }
-export interface Cargo { id: string; nombre: string; depende: string | null; del_mapa: boolean; activo: boolean; permisos: Partial<Record<Permiso, { read: Scope; write: Scope }>> }
+export interface Cargo { id: string; nombre: string; depende: string | null; del_mapa: boolean; activo: boolean; gerencia?: boolean; mesa_tecnica?: boolean; permisos: Partial<Record<Permiso, { read: Scope; write: Scope }>> }
 export interface Titular { persona: string; code: string; name: string; cargo: string; suplente: boolean; desde: number | null }
 export interface Organigrama { cargos: Cargo[]; titulares: Titular[] }
 export interface Personal {
@@ -34,11 +34,15 @@ export interface Medica {
   aptitud: Aptitud; restricciones: string; evaluacion: string; vence: string; observaciones: string;
 }
 export interface Ficha<T> { datos: T | null; actualizado: number | null; por: string | null; edita: boolean }
-export interface Documento { id: string; tipo: string; nombre: string; emitido: string; vence: string; mime: string | null; por: string; creado: number; quita: boolean }
+export interface Documento { id: string; tipo: string; nombre: string; emitido: string; vence: string; sin_vencimiento?: boolean; mime: string | null; por: string; creado: number; quita: boolean }
 export interface Resumen { id: string; personal?: Personal; vencimientos?: [string, string][]; salud?: { aptitud: Aptitud; vence: string } | null }
 export interface Anotacion { at: number; quien: string; que: string; detalle: string }
 
-export const TIPOS: [Tipo, string][] = [['academia', 'Academia'], ['entrenamiento', 'Entrenamiento'], ['reunion', 'Reunión'], ['emergencia', 'Emergencia'], ['servicio', 'Servicio'], ['otro', 'Otra actividad']];
+/** Los dos últimos son de la 0.11: ya no se ofrecen, pero hay listas que los tienen. */
+export const TIPOS: [Tipo, string][] = [['academia', 'Academia'], ['reunion', 'Reunión'], ['movilizacion', 'Movilización'], ['servicio', 'Servicio'], ['otro', 'Otro'], ['entrenamiento', 'Entrenamiento'], ['emergencia', 'Emergencia']];
+export const tiposPara = (v: Tipo) => TIPOS.filter((t, i) => i < 5 || t[0] === v);
+/** Equipos que se citan juntos. Los forman los cargos marcados para eso. */
+export const EQUIPOS: [string, string, 'gerencia' | 'mesa_tecnica'][] = [['@gerencia', 'Gerencia', 'gerencia'], ['@mesa_tecnica', 'Mesa técnica', 'mesa_tecnica']];
 export const MARCAS: [Marca, string][] = [['presente', 'Presente'], ['justificado', 'Justificado'], ['ausente', 'Ausente']];
 export const APTITUD: [Aptitud, string][] = [['sin_evaluar', 'Sin evaluar'], ['apto', 'Apto'], ['con_restricciones', 'Apto con restricciones'], ['no_apto', 'No apto']];
 export const DOCUMENTOS: [string, string][] = [['curso', 'Curso'], ['certificado', 'Certificado'], ['licencia', 'Licencia'], ['otro', 'Otro']];
@@ -166,26 +170,40 @@ const filas = computed(() => {
   for (const x of cola.value.marcas) { const f = at(x.acto, x.persona); if (x.at > f.marcado) m.set(clave(x.acto, x.persona), { ...f, estado: x.estado, motivo: x.motivo, marcado: x.at }); }
   const me = session.value?.id;
   if (me) for (const x of cola.value.respuestas) m.set(clave(x.acto, me), { ...at(x.acto, me), asiste: x.asiste, excusa: x.motivo });
+  // Al cerrar una lista, quien quedó sin marcar está ausente. El servidor hace lo mismo al recibirla.
+  for (const a of cola.value.actos) if (a.estado === 'cerrado') for (const p of roster.value?.people ?? []) {
+    const f = at(a.id, p.id);
+    if (!p.active || f.estado || !cita(a, p)) continue;
+    const avisa = f.asiste === false && !!f.excusa;
+    m.set(clave(a.id, p.id), { ...f, estado: avisa ? 'justificado' : 'ausente', motivo: avisa ? f.excusa : '' });
+  }
   return m;
 });
 export const fila = (acto: string, persona: string) => filas.value.get(clave(acto, persona));
 
 /** Motivo de una ausencia: el que anotó quien pasó lista o, si no puso ninguno, el que la persona avisó. */
 export const motivoDe = (f: Fila | undefined) => f?.motivo || (f?.estado === 'justificado' ? f.excusa : '') || '';
-/** A quién cita: el mando no tiene cordada. */
-export const cita = (a: Acto, cordada: string | null) => a.cordada === '*' || a.cordada === (cordada ?? '');
+/** Personas que forman la gerencia o la mesa técnica. */
+export function integra(equipo: string, persona: string | undefined) {
+  const o = mio.value.cargos;
+  const flag = EQUIPOS.find((e) => e[0] === equipo)?.[2];
+  return !!o && !!flag && o.titulares.some((t) => t.persona === persona && o.cargos.some((k) => k.id === t.cargo && k.activo && k[flag]));
+}
+export const aQuien = (cordada: string) => (cordada === '*' ? 'Todo el grupo' : EQUIPOS.find((e) => e[0] === cordada)?.[1] ?? ownerName(cordada));
+/** Si cita a esta persona. Las primeras citaciones «al mando» iban a quienes no tienen cordada. */
+export const cita = (a: Acto, p: { id?: string; cordada: string | null }) => (a.cordada.startsWith('@') ? integra(a.cordada, p.id) : a.cordada === '*' || a.cordada === (p.cordada ?? ''));
 export const puedeListar = (a: Pick<Acto, 'cordada'>) => { const w = can('asistencia').write; return w === 'todo' || (w === 'cordada' && a.cordada === session.value?.cordada); };
 /** Citados a la actividad, y quien ya figura en ella aunque después haya cambiado de cordada o salido del grupo. */
 export function citados(a: Acto): Person[] {
   const scope = can('asistencia').read;
-  return (roster.value?.people ?? []).filter((p) => (reaches(scope, p.cordada) || p.id === session.value?.id) && ((p.active && cita(a, p.cordada)) || fila(a.id, p.id)?.estado));
+  return (roster.value?.people ?? []).filter((p) => (reaches(scope, p.cordada) || p.id === session.value?.id) && ((p.active && cita(a, p)) || fila(a.id, p.id)?.estado));
 }
 export const marcable = (p: Person) => p.active && reaches(can('asistencia').write, p.cordada);
 
 /** Citaciones vigentes que esta persona no ha respondido. */
 export const porResponder = computed(() => {
   const m = session.value;
-  return m?.id ? actos.value.filter((a) => a.estado === 'citado' && cita(a, m.cordada) && a.inicio + Math.max(a.duracion, 60) * 60_000 > Date.now() && fila(a.id, m.id!)?.asiste == null && !fila(a.id, m.id!)?.estado).reverse() : [];
+  return m?.id ? actos.value.filter((a) => a.estado === 'citado' && cita(a, m) && a.inicio + Math.max(a.duracion, 60) * 60_000 > Date.now() && fila(a.id, m.id!)?.asiste == null && !fila(a.id, m.id!)?.estado).reverse() : [];
 });
 
 /** Deja algo del material esperando para enviarse. */
@@ -197,7 +215,7 @@ export function encolar(x: Partial<Pick<Cola, 'entradas' | 'recibidas'>>) {
 
 export function responderActivacion(d: Disponible) {
   const c = cola.value;
-  poner({ ...c, disponibles: [...c.disponibles.filter((x) => x.activacion !== d.activacion), d] });
+  poner({ ...c, disponibles: [...c.disponibles.filter((x) => x.activacion !== d.activacion || x.fase !== d.fase), d] });
   push();
 }
 

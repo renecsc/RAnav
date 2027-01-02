@@ -6,7 +6,7 @@ import {
 import { cordadas, ownerName, session } from '../equipo';
 import { Icon } from '../icons';
 import { goTo, view } from '../map';
-import { responder, sinResponder } from '../movilizacion';
+import { activacion, responder, sinResponder } from '../movilizacion';
 import { nativo } from '../nativo';
 import { ents, fmtCoord, msg, panel, probe, setting, settings, toast, when } from '../state';
 import { KIND } from './detail';
@@ -29,6 +29,7 @@ export function AlertDialog() {
   if (!a) return null;
   // Si pregunta por una activación, se responde aquí mismo.
   const ask = a.activacion ? sinResponder.value.find((x) => x.id === a.activacion) : undefined;
+  const docs = a.activacion ? activacion(a.activacion)?.anexos?.length ?? 0 : 0;
   const verMapa = a.pos && <button type="button" onClick={() => { confirm(a.id); show(a); }}>Enterado y ver en el mapa</button>;
   return (
     <div class={`alerta-fondo ${a.level}`}>
@@ -36,11 +37,12 @@ export function AlertDialog() {
         <h2><Icon n="aviso" />{levelName(a.level)}</h2>
         <p class="texto">{a.text}</p>
         <p class="nota">{a.by} · {when(a.at)} · {ownerName(a.cordada)}</p>
+        {docs > 0 && <p class="nota">Trae {docs === 1 ? 'un documento' : `${docs} documentos`}. Ábrelo{docs === 1 ? '' : 's'} en Grupo, Movilizaciones.</p>}
         {!ask && verMapa}
         {ask ? <>
-          <button type="button" class="principal" onClick={() => { confirm(a.id); responder(ask.id, true); }}>Enterado, puedo ir</button>
-          <button type="button" onClick={() => { confirm(a.id); responder(ask.id, false); }}>Enterado, no puedo ir</button>
-          <button type="button" onClick={() => confirm(a.id)}>Enterado, respondo después</button>
+          <button type="button" class="principal" onClick={() => { confirm(a.id); responder(ask, 'disponible'); }}>Disponible</button>
+          <button type="button" onClick={() => { confirm(a.id); responder(ask, 'no_disponible'); }}>No disponible</button>
+          <button type="button" onClick={() => { confirm(a.id); responder(ask, 'enterado'); }}>Enterado</button>
         </> : <button type="button" class="principal" onClick={() => confirm(a.id)}>Enterado</button>}
         {ask && verMapa}
         {waiting.value.length > 1 && <p class="nota">Quedan {waiting.value.length - 1} más</p>}

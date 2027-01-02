@@ -304,7 +304,7 @@ pub fn medical(c: &Connection, v: &Cofre, a: &Access, person: &str, now: i64) ->
     let Some(cordada) = cordada_of(c, person)? else { return Ok(Err(NO_EXISTE)) };
     let p = a.can(Permiso::Salud);
     if person != a.id && !reaches(a, p.read, cordada.as_deref()) {
-        return Ok(Err(if a.id.is_empty() { (403, "Para las fichas médicas ingresa con tu propio código: así queda anotado quién las vio") } else { SIN_PERMISO }));
+        return Ok(Err(if a.id.is_empty() { (403, "Para las fichas médicas crea la cuenta de administración o ingresa con tu propio código: así queda anotado quién las vio") } else { SIN_PERMISO }));
     }
     let edita = reaches(a, p.write, cordada.as_deref());
     let f = match load_medical(c, v, person)? {
@@ -367,6 +367,9 @@ pub struct Documento {
     pub emitido: String,
     #[serde(default)]
     pub vence: String,
+    /// Dicho a propósito: no es lo mismo que no saber cuándo vence.
+    #[serde(default)]
+    pub sin_vencimiento: bool,
     #[serde(default, skip_deserializing)]
     pub mime: Option<String>,
     #[serde(default, skip_deserializing)]
@@ -388,10 +391,10 @@ pub fn documents(c: &Connection, a: &Access, person: &str) -> Paso<Vec<Documento
     }
     let edits = reaches(a, p.write, cordada.as_deref());
     let l = c
-        .prepare("SELECT id, tipo, nombre, emitido, vence, mime, por, creado, por_id FROM documentos WHERE persona = ?1 ORDER BY nombre")?
+        .prepare("SELECT id, tipo, nombre, emitido, vence, mime, por, creado, por_id, sin_vencimiento FROM documentos WHERE persona = ?1 ORDER BY nombre")?
         .query_map([person], |r| {
             Ok(Documento {
-                id: r.get(0)?, tipo: r.get(1)?, nombre: r.get(2)?, emitido: r.get(3)?, vence: r.get(4)?, mime: r.get(5)?, por: r.get(6)?, creado: r.get(7)?,
+                id: r.get(0)?, tipo: r.get(1)?, nombre: r.get(2)?, emitido: r.get(3)?, vence: r.get(4)?, mime: r.get(5)?, por: r.get(6)?, creado: r.get(7)?, sin_vencimiento: r.get(9)?,
                 quita: edits || (!a.id.is_empty() && r.get::<_, String>(8)? == a.id),
             })
         })?
@@ -416,8 +419,11 @@ pub fn add_document(c: &mut Connection, a: &Access, person: &str, d: &Documento,
     if !date(&d.emitido) || !date(&d.vence) {
         return Ok(Err((400, "Una fecha no es válida")));
     }
+    if d.sin_vencimiento && !d.vence.is_empty() {
+        return Ok(Err((400, "Un documento sin vencimiento no lleva fecha de término")));
+    }
     let id = uuid::Uuid::new_v4().to_string();
-    tx.execute("INSERT INTO documentos VALUES (?1,?2,?3,?4,?5,?6,NULL,?7,?8,?9)", params![id, person, d.tipo, nombre, d.emitido, d.vence, now, a.signature(), a.id])?;
+    tx.execute("INSERT INTO documentos (id, persona, tipo, nombre, emitido, vence, creado, por, por_id, sin_vencimiento) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", params![id, person, d.tipo, nombre, d.emitido, d.vence, now, a.signature(), a.id, d.sin_vencimiento])?;
     note(&tx, a, "documento", person, &nombre, now)?;
     cargos::bump(&tx)?;
     tx.commit()?;

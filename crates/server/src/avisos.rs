@@ -210,17 +210,23 @@ pub fn ack(c: &mut Connection, a: &Access, list: &[Ack], now: i64) -> Result<()>
         return Ok(());
     }
     let tx = c.transaction()?;
+    let mut fases = false;
     for k in list {
         let to: Option<String> = tx.query_row("SELECT cordada FROM alerts WHERE id = ?1", [&k.id], |r| r.get(0)).optional()?;
         if !to.is_some_and(|t| addressed(a, &t)) {
             continue;
         }
         let at = k.at.min(now);
+        // El «Enterado» de una fase se ve en la nómina: hay que avisar que cambió.
+        fases |= k.seen && tx.query_row("SELECT EXISTS(SELECT 1 FROM fases WHERE id = ?1) AND NOT EXISTS(SELECT 1 FROM acks WHERE alert = ?1 AND person = ?2 AND seen IS NOT NULL)", [&k.id, &a.id], |r| r.get::<_, bool>(0))?;
         // Vale la primera vez: repetir el acuse no mueve la hora.
         tx.execute(
             "INSERT INTO acks VALUES (?1,?2,?3,?4) ON CONFLICT DO UPDATE SET received = MIN(received, excluded.received), seen = COALESCE(seen, excluded.seen)",
             params![k.id, a.id, at, k.seen.then_some(at)],
         )?;
+    }
+    if fases {
+        crate::cargos::bump(&tx)?;
     }
     tx.commit()?;
     Ok(())

@@ -341,3 +341,18 @@ async fn la_hoja_de_cargo_la_confirma_solo_su_duena_y_guarda_la_historia() {
     assert_eq!(b.post(&url(&rosa), &plan.t, json!({"items": [], "base": 2})).await.0, 400);
     assert!(b.log(&rosa).await.iter().any(|l| l.0 == "P1 Pía" && l.1 == "hoja_cargo" && l.2 == "1 especies a cargo"));
 }
+
+#[tokio::test]
+async fn el_puesto_de_comando_cambia_de_nombre_sin_pisar_lo_que_el_grupo_escribio() {
+    for (before, after) in [("Equipamiento de puesto de mando", "Equipamiento de Puesto de Comando"), ("Cosas del puesto", "Cosas del puesto")] {
+        let dir = std::env::temp_dir().join(format!("ranav-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        drop(banco::router(&dir));
+        let name = |c: &rusqlite::Connection| c.query_row("SELECT nombre FROM categorias WHERE id = 'puesto'", [], |r| r.get::<_, String>(0)).unwrap();
+        let c = rusqlite::Connection::open(dir.join("ranav.db")).unwrap();
+        assert_eq!(name(&c), "Equipamiento de Puesto de Comando", "una base nueva ya lo trae");
+        c.execute("UPDATE categorias SET nombre = ?1 WHERE id = 'puesto'", [before]).unwrap();
+        drop(banco::router(&dir));
+        assert_eq!(name(&c), after);
+    }
+}

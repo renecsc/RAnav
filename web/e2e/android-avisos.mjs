@@ -58,12 +58,8 @@ try {
   sh('am force-stop com.google.android.apps.nexuslauncher');
   sh(`am start -W -n ${PKG}/io.github.renecsc.ranav.MainActivity`);
   let p = await view();
-  await p.getByLabel('Nueva operación').waitFor();
+  await p.getByRole('heading', { name: 'Ingresar' }).waitFor();
   assert.equal(service(), false, 'sin sesión no hay servicio');
-  await p.locator('.hoja').getByRole('button', { name: 'Cerrar', exact: true }).click();
-  await p.getByRole('button', { name: 'Más', exact: true }).click();
-  await p.locator('.fila', { hasText: 'Equipo' }).first().click();
-  await p.getByRole('button', { name: 'Ingresar al servidor del equipo' }).click();
   await p.getByLabel('Servidor o invitación').fill(`${BASE}/#codigo=${encodeURIComponent(person.code)}&clave=${key}`);
   await p.getByRole('button', { name: 'Ingresar', exact: true }).click();
   await until('parte el servicio de avisos', service);

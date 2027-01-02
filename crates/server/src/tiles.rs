@@ -167,6 +167,11 @@ impl Tiles {
         v
     }
 
+    /// Una fuente de internet, y no una carta que subió el grupo.
+    pub fn public(&self, id: &str) -> bool {
+        self.remote.iter().any(|s| s.id == id)
+    }
+
     pub async fn get(&self, id: &str, z: u8, x: u32, y: u32) -> Result<Tile> {
         if z > 22 || x >= 1 << z || y >= 1 << z {
             return Ok(Tile::Missing);

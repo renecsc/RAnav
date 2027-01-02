@@ -72,11 +72,7 @@ try {
   const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
   const row = (n) => p.locator('.fila:visible', { hasText: n }).first();
   const tab = async (n) => { if (!(await p.locator('.vista-grupo').isVisible())) await p.getByRole('button', { name: /^Grupo/ }).click(); await p.locator('.vista-grupo nav button', { hasText: n }).click(); };
-  await p.getByLabel('Nueva operación').waitFor();
-  await p.locator('.hoja').getByRole('button', { name: 'Cerrar', exact: true }).click();
-  await btn('Más').click();
-  await row('Equipo').click();
-  await btn('Ingresar al servidor del equipo').click();
+  await p.getByRole('heading', { name: 'Ingresar' }).waitFor();
   await p.getByLabel('Servidor o invitación').fill(`${BASE}/#codigo=${encodeURIComponent(rosa.person.code)}&clave=${rosa.key}`);
   await btn('Ingresar').click();
   await until('se conecta con el puesto', () => shown('Conectado con el puesto'));
@@ -93,24 +89,24 @@ try {
   await until('la alerta aparece con la pantalla apagada', () => shown('Presentarse a las 07:00'), 60_000);
   sh('input keyevent 224; wm dismiss-keyguard');
   await p.getByRole('alertdialog').getByText(/Presentarse a las 07:00/).waitFor();
-  await btn('Enterado, puedo ir').click();
+  await btn('Disponible').click();
   await until('el puesto recibe la respuesta', async () => (await hers())?.disponible === true);
   console.log('✓ avisada con la pantalla apagada y respondida desde el aviso');
 
   // Sin servidor cambia la respuesta, la app se cierra a la fuerza y la respuesta llega al volver la señal.
   await tab('Movilizaciones');
   await row(NAME).click();
-  await p.getByText('Avisaste que puedes ir').waitFor();
+  await p.getByText('Respondiste: disponible').waitFor();
   await stop(); // quitar el túnel de adb no basta: las conexiones abiertas siguen vivas
-  await btn('No puedo ir').click();
-  await p.getByText('Avisaste que no puedes ir').waitFor();
+  await btn('No disponible').click();
+  await p.getByText('Respondiste: no disponible').waitFor();
   await wait(1500);
   await device.close().catch(() => {});
   sh(`am force-stop ${PKG}`);
   await wait(1500);
   p = await open();
   await tab('Movilizaciones');
-  await row('no puedes ir').waitFor();
+  await row('no disponible').waitFor();
   await start();
   await until('llega al volver la señal', async () => (await hers()).disponible === false, 75_000);
   console.log('✓ respondida sin señal, sobrevive a un cierre y se envía sola');

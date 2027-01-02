@@ -15,6 +15,8 @@ export interface Me {
   id?: string; sign?: string;
   /** Falta con un servidor anterior a la gestión del grupo. */
   permisos?: Partial<Record<Permiso, { read: Scope; write: Scope }>>;
+  /** Entra a Gestión en el computador: administración, el mando y salud. Falta con un servidor anterior. */
+  gestion?: boolean;
   /** Solo en un teléfono preparado con un archivo que aún no llega al servidor. */
   key?: string;
 }

@@ -26,9 +26,9 @@ const ventanas = () => execFileSync('tasklist', ['/fi', 'imagename eq ranav-escr
 // WebView2 elige un puerto libre y lo anota aquí.
 const PUERTO = join(process.env.LOCALAPPDATA, 'RAnav', 'EBWebView', 'DevToolsActivePort');
 let p, b;
-async function attach(PUERTO_ = PUERTO) {
+async function attach() {
   // noDefaults: sin esto Playwright se lleva las descargas a su carpeta, y no se probaría dónde las deja RAnav.
-  b = await until('la ventana responde', () => chromium.connectOverCDP(`http://127.0.0.1:${readFileSync(PUERTO_, 'utf8').split('\n')[0].trim()}`, { noDefaults: true }), 60_000);
+  b = await until('la ventana responde', () => chromium.connectOverCDP(`http://127.0.0.1:${readFileSync(PUERTO, 'utf8').split('\n')[0].trim()}`, { noDefaults: true }), 60_000);
   p = await until('hay una página', () => b.contexts()[0]?.pages()[0]);
   p.setDefaultTimeout(30_000);
 }
@@ -49,9 +49,13 @@ try {
   await sees('El servidor de RAnav está apagado');
   await shot('80-apagado');
   await btn('Encender el servidor').click();
-  await btn('Administrar desde este computador').click();
+  // Instalación nueva: la cuenta de administración se crea aquí, con la clave que trae el sistema.
+  await p.getByRole('heading', { name: 'Crear la cuenta de administrador' }).waitFor();
+  await p.getByLabel('Tu nombre').fill('Ana Soto');
+  for (const i of [0, 1]) await p.locator('.ingreso input[type=password]').nth(i).fill('Quillay-de-prueba-77');
+  await btn('Crear cuenta e ingresar').click();
   await sees('Operaciones');
-  console.log('✓ enciende el servicio desde la ventana y entra con la clave de este computador');
+  console.log('✓ enciende el servicio desde la ventana y crea la cuenta de administración');
 
   await p.getByLabel('Nueva operación').fill('Op Windows');
   await btn('Crear operación').click();
@@ -97,14 +101,11 @@ try {
   console.log('✓ con RAnav cerrado, el doble clic lo abre con el archivo y la sesión sigue iniciada');
   await close();
 
-  // La gestión del grupo es otra ventana, con sus propios datos.
-  const PUERTO_G = join(process.env.LOCALAPPDATA, 'RAnav', 'gestion', 'EBWebView', 'DevToolsActivePort');
-  rmSync(PUERTO_G, { force: true });
+  // Mapa y Gestión son la misma ventana. El acceso directo anterior la abre en esa vista, con la sesión guardada.
   const libros = () => readdirSync(DESCARGAS).filter((f) => f.startsWith('libro-de-asistencia') && f.endsWith('.csv'));
   for (const f of libros()) rmSync(join(DESCARGAS, f));
   spawn(VENTANA, ['--gestion'], { env, stdio: 'ignore' });
-  await attach(PUERTO_G);
-  await btn('Administrar desde este computador').click();
+  await attach();
   await p.getByRole('heading', { name: 'Personal' }).waitFor();
   await p.getByRole('tab', { name: 'Cordadas' }).click();
   await btn('Agregar cordada').click();
@@ -124,8 +125,12 @@ try {
   await until('guarda el libro de asistencia', () => libros().length === 1);
   assert.match(readFileSync(join(DESCARGAS, libros()[0]), 'utf8'), /^\ufeff"Código";.*Reunión de prueba"/);
   await shot('84-gestion');
-  assert.equal(await ends(spawn(VENTANA, ['--gestion'], { env, stdio: 'ignore' })), 0, 'la segunda ventana de gestión debía cerrarse sola');
-  console.log('✓ la gestión del grupo se abre en su propia ventana y guarda el libro de asistencia');
+  assert.equal(await ends(spawn(VENTANA, ['--gestion'], { env, stdio: 'ignore' })), 0, 'la segunda ventana debía cerrarse sola');
+  await btn('Mapa').click();
+  await p.locator('.barra').getByText('Op Windows').waitFor();
+  await p.getByRole('button', { name: /^Gestión/ }).click();
+  await p.getByRole('tab', { name: 'Libro de asistencia' }).waitFor();
+  console.log('✓ Mapa y Gestión en una sola ventana, sin perder lo abierto, y guarda el libro de asistencia');
   await close();
 } catch (e) {
   console.error(`✗ ${e.stack}`);

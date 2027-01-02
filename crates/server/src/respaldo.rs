@@ -75,9 +75,11 @@ fn keep_files(data: &Path, dir: &Path, copies: &[PathBuf]) -> Result<()> {
     for c in copies {
         if gone.is_empty() { break; }
         let c = Connection::open_with_flags(c, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        // Las copias de una versión anterior no tienen documentos.
-        let Ok(mut q) = c.prepare("SELECT id FROM documentos") else { continue };
-        for id in q.query_map([], |r| r.get::<_, String>(0))?.flatten() { gone.remove(&id); }
+        for table in ["documentos", "anexos"] {
+            // Las copias de una versión anterior no tienen estas tablas.
+            let Ok(mut q) = c.prepare(&format!("SELECT id FROM {table}")) else { continue };
+            for id in q.query_map([], |r| r.get::<_, String>(0))?.flatten() { gone.remove(&id); }
+        }
     }
     for n in gone {
         std::fs::remove_file(docs.join(n))?;
@@ -117,7 +119,7 @@ mod tests {
         std::fs::create_dir_all(d.join("datos/documentos")).unwrap();
         let (db, out) = (d.join("datos/ranav.db"), d.join("respaldos"));
         let live = Connection::open(&db).unwrap();
-        live.execute_batch("CREATE TABLE documentos (id TEXT); INSERT INTO documentos VALUES ('uno'), ('dos');").unwrap();
+        live.execute_batch("CREATE TABLE documentos (id TEXT); CREATE TABLE anexos (id TEXT); INSERT INTO documentos VALUES ('uno'); INSERT INTO anexos VALUES ('dos');").unwrap();
         for (n, t) in [("salud.clave", "llave-1"), ("documentos/uno", "1"), ("documentos/dos", "2")] { std::fs::write(d.join("datos").join(n), t).unwrap(); }
         let first = copy(&db, &out).unwrap();
         let kept = files(&out);

@@ -90,9 +90,9 @@ pub type Permisos = BTreeMap<Permiso, Permission>;
 
 const FULL: Permission = Permission { read: Scope::Todo, write: Scope::Todo };
 
-/// Con la clave de administración se maneja todo menos la salud de las personas: esa clave no dice quién la usa.
-pub fn owner() -> Permisos {
-    Permiso::ALL.into_iter().filter(|p| *p != Permiso::Salud).map(|p| (p, FULL)).collect()
+/// La cuenta de administración lo maneja todo. Con la clave del servidor, todo menos la salud de las personas: esa clave no dice quién la usa.
+pub fn owner(cuenta: bool) -> Permisos {
+    Permiso::ALL.into_iter().filter(|p| cuenta || *p != Permiso::Salud).map(|p| (p, FULL)).collect()
 }
 
 /// Suma de los cargos vigentes de una persona.
@@ -116,6 +116,39 @@ pub fn of(c: &Connection, person: &str, role: &str, admin: bool) -> Result<Permi
     if admin {
         add(Permiso::Cargos, FULL);
         add(Permiso::Personal, FULL);
+    }
+    Ok(out)
+}
+
+/// Equipos que forman algunos cargos y que se pueden citar juntos: cómo se guardan en una citación y su columna en `cargos`.
+pub const EQUIPOS: [(&str, &str); 2] = [("@gerencia", "gerencia"), ("@mesa_tecnica", "mesa_tecnica")];
+
+/// Qué cargos forman cada equipo. La gerencia parte con las jefaturas y encargados de la guía nacional; la mesa técnica
+/// la define cada grupo. Solo se siembra al crear la columna: lo que el grupo cambie no vuelve atrás al reiniciar.
+pub fn teams_schema(c: &Connection) -> Result<()> {
+    let had = c.prepare("SELECT 1 FROM pragma_table_info('cargos') WHERE name = 'gerencia'")?.exists([])?;
+    if !had {
+        c.execute_batch("BEGIN; ALTER TABLE cargos ADD COLUMN gerencia INTEGER NOT NULL DEFAULT 0;
+          UPDATE cargos SET gerencia = 1 WHERE id IN ('lider', 'planificacion', 'operaciones', 'logistica', 'salud', 'seguridad'); COMMIT;")?;
+    }
+    crate::db::add_column(c, "cargos", "mesa_tecnica INTEGER NOT NULL DEFAULT 0")
+}
+
+/// Personas con acceso que forman un equipo.
+pub fn members(c: &Connection, team: &str) -> Result<Vec<String>> {
+    let Some((_, column)) = EQUIPOS.iter().find(|e| e.0 == team) else { return Ok(vec![]) };
+    Ok(c.prepare(&format!("SELECT p.id FROM people p WHERE p.active = 1 AND EXISTS (SELECT 1 FROM cargos g WHERE g.activo = 1 AND g.{column} = 1
+          AND (g.id = p.role OR g.id IN (SELECT cargo FROM persona_cargo WHERE persona = p.id AND hasta IS NULL)))"))?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn teams(c: &Connection, person: &str) -> Result<Vec<&'static str>> {
+    let mut out = vec![];
+    for (team, _) in EQUIPOS {
+        if members(c, team)?.iter().any(|m| m == person) {
+            out.push(team);
+        }
     }
     Ok(out)
 }
@@ -147,6 +180,11 @@ pub struct Cargo {
     pub del_mapa: bool,
     #[serde(default = "crate::equipo::yes")]
     pub activo: bool,
+    /// Integra la gerencia o la mesa técnica. Sin decirlo, queda como estaba.
+    #[serde(default)]
+    pub gerencia: Option<bool>,
+    #[serde(default)]
+    pub mesa_tecnica: Option<bool>,
     #[serde(default)]
     pub permisos: Permisos,
 }
@@ -170,8 +208,8 @@ pub struct Organigrama {
 /// Lo ve todo el grupo: quién cumple cada cargo.
 pub fn chart(c: &Connection) -> Result<Organigrama> {
     let mut cargos = c
-        .prepare("SELECT id, nombre, depende, del_mapa, activo FROM cargos ORDER BY orden, nombre")?
-        .query_map([], |r| Ok(Cargo { id: r.get(0)?, nombre: r.get(1)?, depende: r.get(2)?, del_mapa: r.get(3)?, activo: r.get(4)?, permisos: Permisos::new() }))?
+        .prepare("SELECT id, nombre, depende, del_mapa, activo, gerencia, mesa_tecnica FROM cargos ORDER BY orden, nombre")?
+        .query_map([], |r| Ok(Cargo { id: r.get(0)?, nombre: r.get(1)?, depende: r.get(2)?, del_mapa: r.get(3)?, activo: r.get(4)?, gerencia: r.get(5)?, mesa_tecnica: r.get(6)?, permisos: Permisos::new() }))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut st = c.prepare("SELECT cargo, permiso, ver, registrar FROM cargo_permiso")?;
     let mut rows = st.query([])?;
@@ -230,7 +268,7 @@ pub fn save(c: &mut Connection, a: &Access, mut k: Cargo, now: i64) -> Checked<S
         };
         up = next;
     }
-    tx.execute("UPDATE cargos SET nombre = ?2, depende = ?3, activo = ?4 WHERE id = ?1", params![k.id, k.nombre, k.depende, k.activo])?;
+    tx.execute("UPDATE cargos SET nombre = ?2, depende = ?3, activo = ?4, gerencia = COALESCE(?5, gerencia), mesa_tecnica = COALESCE(?6, mesa_tecnica) WHERE id = ?1", params![k.id, k.nombre, k.depende, k.activo, k.gerencia, k.mesa_tecnica])?;
     for (p, v) in &k.permisos {
         // Estos no tienen alcance por cordada: o se pueden o no.
         let whole = matches!(p, Permiso::Cargos | Permiso::Alertas | Permiso::Inventario | Permiso::Bitacoras);
@@ -248,6 +286,40 @@ pub fn save(c: &mut Connection, a: &Access, mut k: Cargo, now: i64) -> Checked<S
     bump(&tx)?;
     tx.commit()?;
     Ok(Ok(k.id))
+}
+
+#[derive(Deserialize)]
+pub struct Lugar {
+    pub id: String,
+    pub depende: Option<String>,
+}
+
+/// Cambia la forma del organigrama de una vez: de quién depende cada cargo y en qué orden van. No toca los permisos.
+pub fn arrange(c: &mut Connection, a: &Access, list: &[Lugar], now: i64) -> Checked<()> {
+    let tx = c.transaction()?;
+    let have = tx.prepare("SELECT id FROM cargos")?.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<std::collections::BTreeSet<_>>>()?;
+    let up: BTreeMap<&str, Option<&str>> = list.iter().map(|l| (l.id.as_str(), l.depende.as_deref())).collect();
+    if list.len() != have.len() || up.len() != have.len() || !have.iter().all(|h| up.contains_key(h.as_str())) {
+        return Ok(Err("Los cargos cambiaron mientras ordenabas. Revisa el organigrama y vuelve a intentarlo"));
+    }
+    for l in list {
+        let (mut at, mut steps) = (l.depende.as_deref(), 0);
+        while let Some(x) = at {
+            steps += 1;
+            if x == l.id || steps > list.len() {
+                return Ok(Err("Un cargo no puede depender de sí mismo"));
+            }
+            let Some(next) = up.get(x) else { return Ok(Err("El cargo del que depende ya no existe")) };
+            at = *next;
+        }
+    }
+    for (i, l) in list.iter().enumerate() {
+        tx.execute("UPDATE cargos SET depende = ?2, orden = ?3 WHERE id = ?1", params![l.id, l.depende, i as i64 + 1])?;
+    }
+    crate::perfiles::note(&tx, a, "organigrama", "", "", now)?;
+    bump(&tx)?;
+    tx.commit()?;
+    Ok(Ok(()))
 }
 
 #[derive(Deserialize)]

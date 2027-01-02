@@ -9,7 +9,7 @@ import { checkPackage, crc32, sign } from './core';
 import * as db from './db';
 import { canEdit, cordadaName, mine, roster, session, signature, type Cordada, type Me } from './equipo';
 import { log } from './log';
-import { ents, merge, onLocalChange, operations, opId, settings } from './state';
+import { ents, merge, onLocalChange, operations, opId, settings, setting } from './state';
 import type { Entity, Sobre } from './types';
 
 /** Ficha en tránsito: suelta si el servidor ya la tiene, o en el sobre firmado por su autor. */
@@ -278,6 +278,7 @@ export async function join(p: Package, r: Plan): Promise<{ photos: number; broke
     photos++;
   }
   await merge(r.list);
+  if (!session.value) setting({ local: true }); // sin ingresar sigue como invitado, con lo que acaba de juntar
   if (r.op && operations.value.some((x) => x.id === r.op)) opId.value = r.op;
   log('info', 'archivos', `Junta un archivo de operación: ${r.added} nuevos, ${r.updated} actualizados, ${r.same} repetidos, ${r.hidden} ajenos, ${p.invalid} no válidos, ${r.both.length} cambiados por ambos, ${photos} fotos${broken ? `, ${broken} dañadas` : ''}`);
   onLocalChange();

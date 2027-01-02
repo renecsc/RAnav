@@ -58,8 +58,23 @@ export async function login(name: string, key: string, server = '') {
   void run();
 }
 
+/** Crea la cuenta de administración, o le pone otra contraseña, con la clave que guarda el computador del servidor. */
+export async function makeAdmin(clave: string, nombre: string, password: string) {
+  session.value = await send<Me>('/api/admin', { clave, nombre, password });
+  log('info', 'sesión', 'Cuenta de administración lista');
+  setting({ local: false });
+  await refreshMaps();
+  void run();
+}
+export async function changePassword(actual: string, nueva: string) {
+  const server = session.value?.server;
+  const me = await send<Me>('/api/admin/contrasena', { actual, nueva, token: !!server });
+  session.value = server ? { ...me, server } : me;
+}
+
 export async function logout() {
   await req('/api/salir', { method: 'POST' }).catch(() => {});
+  setting({ local: false });
   session.value = null;
   roster.value = null;
   link.value = 'local';
@@ -156,6 +171,7 @@ export async function run(): Promise<void> {
   } catch (e) {
     if (e instanceof HttpError && e.status === 401) {
       session.value = null;
+      setting({ local: false }); // pide ingresar, aunque antes haya trabajado como invitado
       link.value = 'local';
       log('aviso', 'sesión', 'El servidor ya no reconoce la sesión');
       toast('La sesión terminó. Tus datos siguen en el teléfono; ingresa de nuevo para enviarlos.', 'error');
@@ -308,5 +324,5 @@ export async function serverLog(): Promise<string | undefined> {
 export const syncText = () => {
   const n = pending.value + pendingPhotos.value + pendingMarks.value;
   const q = n ? ` · ${n} por enviar` : '';
-  return { local: `Solo en este teléfono`, sin_senal: `Sin señal${q}`, sincronizando: 'Sincronizando…', al_dia: n ? `${n} por enviar` : 'Al día', error: `Con errores${q}` }[link.value];
+  return { local: session.value ? 'Conectando…' : 'Invitado', sin_senal: `Sin señal${q}`, sincronizando: 'Sincronizando…', al_dia: n ? `${n} por enviar` : 'Al día', error: `Con errores${q}` }[link.value];
 };

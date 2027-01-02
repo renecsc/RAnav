@@ -19,7 +19,7 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
 | Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material y movilizaciones | 51 de 51 |
 | Jornada completa en teléfonos emulados | 18 de 18 escenarios |
-| Gestión del grupo, con un computador y varios teléfonos emulados | 3 de 3 escenarios |
+| Gestión del grupo, con un computador y varios teléfonos emulados | 5 de 5 escenarios |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
@@ -30,6 +30,12 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 **Android 0.11.0** (GitHub Actions 53193774911): pasaron 25 de 26 a la primera. En la otra, Android 14 cerró la app porque su tarjeta gráfica simulada dejó de dibujar («stuck fence»). Se congeló el teléfono emulado completo: también la pantalla de inicio y los procesos del sistema perdieron unos 5 segundos. Pasó al repetirla sin cambios.
 
 En la corrida anterior, con la misma app salvo el APK firmado (53191997620), fallaron dos más en Android 14 que después pasaron: un toque en Archivos que no abrió el `.ranav`, y la espera de 23 s a que Google Play Services suelte el pedido de letras, que ya se explica más abajo.
+
+**Android 0.11.0, ya en `main`** (53197787664): pasaron 24 de 26 a la primera. Las dos fallas fueron en Android 14, por el pedido de letras a Google Play Services al abrir la app. La de independencia pasó al repetirla. **La del grupo no pasó en esa corrida**, aunque se repitió dos veces; con la misma app sí había pasado completa en la corrida anterior. Cada vez se detuvo en un punto distinto, por una de estas dos causas:
+
+- **Google Play Services se reinició** 7 y 28 s después de abrir la app, y Android la cerró. En el segundo caso, una respuesta dada sin señal quedó guardada en el teléfono sin enviarse; RAnav la envía al abrirse otra vez.
+- **Queda sin explicar:** en 2 de 7 corridas del grupo en Android 14, el emulador avisó que su tarjeta gráfica dejó de responder («stuck fence») al volver del grupo al mapa, y cerró la app. En Android 16 no pasó en ninguna de 4. Ninguna otra prueba lo muestra.
+- **Lo que se midió:** en un navegador que también dibuja con el procesador, el cuadro más lento al volver al mapa toma 0,38 a 0,48 s; al mover el mapa, 0,52 s, y al abrirlo, 0,58 s. Volver no exige más que usar el mapa. Apunta al emulador, pero no lo prueba: hay que cambiar de vista varias veces en teléfonos reales.
 
 **Versiones anteriores.** Las corridas de Android son de GitHub Actions (52782212842). Se repitieron con la versión final (52785171987): los 16 guiones pasaron completos, pero GitHub marca uno como cancelado porque el emulador no se apagó al terminar. Pasaron 15 a la primera. La de actualización en Android 14 falló porque el propio sistema del emulador dejó de responder al verificar la instalación, y pasó al repetirla sin cambios. Una prueba se repite dentro de la misma corrida una sola vez, y únicamente si el emulador ya no responde.
 
@@ -104,18 +110,30 @@ El contraste de textos y rótulos se calcula en los siete temas, y se lee en pan
 
 En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
 
+## Ingreso, invitado y una sola app en el computador
+
+`node e2e/gestion.mjs ingreso` recorre la cuenta de administrador (crearla, equivocarse, olvidarla), lo que ve cada cargo, el modo invitado sin señal y el archivo que se junta después. `crates/server/tests/cuenta.rs` prueba lo mismo contra el servidor, sin la interfaz. La actualización se probó con la 0.11.0 de verdad, con sesiones abiertas y datos, a la que se le cambió el servidor y la interfaz: se conservan operación, personas y claves.
+
+Pruebas anteriores que cambiaron porque cambió la regla, no para que pasaran:
+
+- **Primera pantalla:** antes se abría el mapa sin ingresar; ahora aparece el ingreso, y las pruebas entran con una cuenta o como invitado.
+- **Gestión en otra ventana:** ahora se exige que mapa y Gestión compartan ventana y que volver no borre lo que se estaba escribiendo.
+- **Sesión terminada:** antes lo del grupo seguía a la vista; ahora lleva al ingreso y debe volver completo al ingresar.
+- **Clave del servidor:** ya no abre sesiones cuando existe la cuenta. Firma «Admin» y el nombre, en vez de «PC».
+
 ## Gestión del grupo
 
 Las personas y los datos médicos de las pruebas son inventados.
 
 - **Servidor** (`cargo test -p ranav-server --test gestion`): la ficha médica nace vacía y solo la registran el mando o salud; queda cifrada, y una copia puesta a nombre de otra persona no se abre; los permisos de varios cargos se suman; nadie puede darse más de los que tiene; las alertas salen solo de las tres jefaturas; una lista marcada sin señal vale aunque llegue tarde o repetida; una base de la versión publicada recibe los cargos sin perder nada.
 - **Material** (`--test material`): la planilla se importa sin duplicar, una anotación repetida cuenta una vez, un incidente saca el artículo de servicio, y solo el mando recibe inventario, bitácoras y hojas.
-- **Movilizaciones** (`--test movilizacion`): solo el líder y operaciones cambian la fase o la nómina; un cargo que lleva las fases sin permiso de alertas no puede avisar; en monitoreo el grupo no recibe nada; dos personas que cambian la fase a la vez no se pisan; reintentar no avisa dos veces; cada quien responde solo por sí; una respuesta vieja no reemplaza a una nueva; nadie fuera del mando ve las respuestas ajenas; y la operación del mapa se crea una sola vez.
+- **Movilizaciones** (`--test movilizacion`): solo el líder y operaciones cambian la fase o la nómina; un cargo que lleva las fases sin permiso de alertas no puede avisar; en monitoreo el grupo recibe el aviso y solo puede dar el enterado; dos personas que cambian la fase a la vez no se pisan; reintentar no avisa dos veces; cada quien responde solo por sí; una respuesta vieja no reemplaza a una nueva; nadie fuera del mando ve las respuestas ajenas; y la operación del mapa se crea una sola vez.
 - **Uso completo** (`node e2e/gestion.mjs`): un computador y varios teléfonos emulados, en tres escenarios.
   - `personas`: fichas, documentos, una lista pasada sin señal, un cargo nuevo y el libro de asistencia comparado con las marcas. Se revisa qué queda guardado en cada equipo, y que lo propio se borre al cerrar sesión.
   - `material`: importación, usos e incidentes anotados sin señal, revisión por unidad, visto bueno y hoja de cargo confirmada.
   - `movilizacion`: las dos vistas del teléfono conservan lo que estaba a medias y la grabación sigue; el botón Atrás; una activación de monitoreo a cierre; respuestas desde el aviso, sin señal y por teléfono; nómina, y la operación abierta en el mapa.
-- **Ventanas de Linux y Windows** (`node e2e/escritorio.mjs`, `node e2e/windows.mjs`): la gestión se abre aparte, a la vez que el mapa, y guarda el libro en Descargas.
+- **Ventanas de Linux y Windows** (`node e2e/escritorio.mjs`, `node e2e/windows.mjs`): mapa y Gestión en la misma ventana, sin perder lo abierto; guarda el libro en Descargas.
+- **Parches del grupo** (`node e2e/gestion.mjs parches`): un curso sin vencimiento; el organigrama cambiado con la lista, con los botones y arrastrando, recibido por el teléfono; la gerencia citada y nadie más; las columnas del libro; un documento anexo que el grupo recibe idéntico y nadie de afuera abre; los nueve formularios abiertos e impresos, sin copiar datos de las fichas y sin pisar lo que otra persona guardó. De las hojas impresas se revisa el texto y se arma el PDF en Chromium. **El cuadro de impresión de la ventana de Arch y de Windows no se ha probado.**
 - **Android** (`node e2e/android-grupo.mjs`): con el servidor real, la alerta de una activación llega con la pantalla apagada y se responde desde el aviso; una respuesta dada sin conexión sobrevive a que Android cierre la app y se envía sola; el botón Atrás del teléfono vuelve del grupo al mapa; y la grabación avanza mientras se mira el grupo.
 - **Versiones mezcladas:** la app 0.11.0 con el servidor 0.10.1 sigue sincronizando y recibiendo avisos, y sus pantallas del grupo dicen que falta actualizar el servidor; al actualizarlo aparecen sin volver a ingresar. La web 0.10.1 con el servidor 0.11.0 pasó sus escenarios de equipo, avisos, sin red, mando y puesto.
 - **Arch** (`arch/probar.sh`): se borra la carpeta de datos, y desde los respaldos vuelven la base, una ficha médica y un documento.
@@ -270,6 +288,8 @@ De los que escapan, varios no alteran el resultado (milésimas de milímetro, o 
 - **Tarjeta de coordenadas en la ventana (`puesto`):** la prueba esperaba la lista de operaciones al recargar, pero si la sincronización terminaba antes, RAnav abría directo en la operación. Medido: pasa igual en la 0.10.1. Ahora abre la lista desde «Más»; las comprobaciones no cambiaron.
 - **Citaciones, listas, inventario y bitácoras:** varias pruebas esperaban que las jefaturas de cordada citaran y pasaran lista, y que logística, seguridad, rescate técnico y telecomunicaciones anotaran en bitácoras. El grupo decidió que todo eso lo lleva el mando. Ahora se exige lo contrario: que el servidor se lo niegue.
 - **Fases:** la primera versión dejaba que planificación las cambiara. La tabla de permisos que aprobó el grupo se las da al líder y a operaciones, así que se corrigió el servidor y ahora se exige que a planificación se lo niegue.
+- **Parches pedidos por el grupo:** cambiaron rótulos y respuestas («Puedo ir» pasó a «Disponible», «Qué pasó» a «Nombre del incidente», «Puesto de mando» a «Puesto de Comando (PC)»), y las pruebas los siguen. Antes «Enterado, respondo después» dejaba la alerta pendiente; ahora «Enterado» es una respuesta, así que la prueba exige que el mando la vea en vez de exigir el pendiente. El monitoreo ahora le llega a todo el grupo, como pidió: las pruebas que exigían que no lo viera ahora exigen que le suene y que solo pueda dar el enterado.
+- **Falla que encontraron:** el «Enterado» dado desde el aviso no actualizaba la lista del mando hasta el cambio siguiente. Se corrigió en el servidor y quedó una prueba.
 - **Vista del grupo:** cambiaron los pasos para llegar a cada pantalla en `gestion.mjs`; las comprobaciones son las mismas.
 - **Administrar el equipo:** una prueba exigía que el líder no pudiera crear personas ni cordadas. El grupo decidió que el líder administra, así que ese rechazo se comprueba ahora con planificación, y se agregó que el líder sí puede.
 

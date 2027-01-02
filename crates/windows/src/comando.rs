@@ -11,7 +11,7 @@ const HELP: &str = "Uso:
   ranav iniciar     enciende el servidor, ahora y cada vez que parta el computador
   ranav publicar    le da una dirección https para los teléfonos
   ranav estado      comprueba el servidor y si se llega desde internet
-  ranav clave       muestra la clave de administración
+  ranav clave       muestra la clave del servidor, para crear la cuenta de administrador o cambiar su contraseña
   ranav respaldar   copia la base de datos en C:\\ProgramData\\RAnav\\respaldos (también cada hora)
   ranav detener     apaga el servidor hasta el próximo encendido";
 
@@ -56,7 +56,7 @@ fn act(order: &str) -> Result<u32> {
         }
         "clave" => {
             let k = std::fs::read_to_string(servicio::data().join("clave.txt")).context("Todavía no hay clave. Primero: ranav iniciar")?;
-            say("Clave de administración (no la repartas: cada persona recibe la suya desde la app):");
+            say("Clave del servidor. Sirve para crear la cuenta de administrador o cambiar su contraseña (no la repartas):");
             say(k.trim());
         }
         "respaldar" => say(&format!("✓ {}", ranav_server::respaldo::copy(&servicio::data().join("ranav.db"), &servicio::copies())?.display())),

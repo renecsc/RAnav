@@ -2,20 +2,23 @@
 import { computed, signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { can, cordadaName, cordadas, inCordada, invitationText, ROLES, roster, session, type Cordada, type Permiso, type Person, type Role, type Scope } from '../equipo';
-import { escritorio, localKey } from '../escritorio';
 import {
-  actos, APTITUD, cargosDe, cita, cuando, cuenta, falla, fila, guardarActo, miCargo, mio, nombreCargo, nombreDe, puedeListar, refrescar, TIPOS, urlDe, vence,
+  actos, aQuien, APTITUD, cargosDe, cita, citados, cuando, cuenta, falla, fecha, fila, guardarActo, hoy, MARCAS, miCargo, mio, motivoDe, nombreCargo, nombreDe, puedeListar, refrescar, TIPOS, urlDe, vence,
   type Acto, type Anotacion, type Cargo, type Resumen,
 } from '../gestion';
 import { Icon } from '../icons';
-import { dismiss, settings, toast, toasts } from '../state';
-import { enter, link, logout, pendingMarks, renewKey, req, saveCordada, savePerson, send, serverOrigin } from '../sync';
+import { cambiarVista, enGrupo, toast, type Panel } from '../state';
+import { link, logout, pendingMarks, renewKey, req, run, saveCordada, savePerson, send, serverOrigin } from '../sync';
 import { Choice, copy, Field, Select, Toggle } from './forms';
 import { Anotar, ArticuloForm, DetalleArticulo, Importar, Inventario, MaterialACargo, Revisar, veBodega } from './bodega';
 import { ActoForm, AsistenciaDe, CAMPOS_FICHA, DatosActo, Documentos, ESTADO, FichaMedica, FichaPersonal, In, Lista, sinSenal, Tree } from './gestion';
 import { Activar, DetalleActivacion, Movilizaciones } from './activaciones';
 import { sinResponder } from '../movilizacion';
-import { ir, planilla, vista, Volver } from './marco';
+import { Contrasena } from './equipo';
+import { Formulario, olvidarBorradores } from './formularios';
+import { Datos, Firma, Impresa, imprimir, Membrete, olvidarHoja } from './impresion';
+import { ir, planilla, vista, Volver, type Vista } from './marco';
+import '../oficina.css';
 
 /** Resumen de cada persona según lo que puede ver quien mira. Solo en memoria. */
 const resumen = signal<Resumen[]>([]);
@@ -36,58 +39,49 @@ function noApta(id: string) {
 const verPersonal = computed(() => can('personal').read !== 'nada' || can('salud').read !== 'nada' || can('asistencia').read === 'todo' || can('cargos').write === 'todo');
 const verLibro = computed(() => can('asistencia').read !== 'nada');
 
-// ---------- Ingreso ----------
+/** Quien lleva la salud y nada más del mando entra solo a las fichas médicas. */
+const soloSalud = computed(() => can('salud').read === 'todo' && !(['personal', 'asistencia', 'cargos', 'activaciones', 'inventario', 'bitacoras', 'hojas'] as Permiso[]).some((p) => can(p).read === 'todo'));
 
-function Ingreso() {
-  // Quien entre después parte del inicio, no de la ficha que dejó abierta otra persona.
-  useEffect(() => { vista.value = { v: 'personal' }; resumen.value = []; }, []);
-  const [name, setName] = useState(settings.value.name);
-  const [key, setKey] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  const go = async (f: () => Promise<void>) => {
-    setBusy(true); setErr('');
-    try { await f(); } catch (e) { setErr(sinSenal(e)); }
-    setBusy(false);
-  };
-  return <main class="ingreso"><div>
-    <h1>Gestión del grupo</h1>
-    <p>Personal, cargos, asistencia, movilizaciones e inventario. Usa el mismo código y clave que en RAnav.</p>
-    <form onSubmit={(e) => { e.preventDefault(); void go(() => enter(name, key)); }}>
-      <label class="campo"><span>Tu código o nombre</span><input value={name} autocomplete="username" maxLength={60} placeholder="P1" onInput={(e) => setName(e.currentTarget.value)} /></label>
-      <label class="campo"><span>Tu clave</span><input type="password" value={key} autocomplete="current-password" onInput={(e) => setKey(e.currentTarget.value)} /></label>
-      {err && <p class="error" role="alert">{err}</p>}
-      <button class="principal" disabled={busy || !name.trim() || !key}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
-    </form>
-    {escritorio && <>
-      <p class="nota">¿Es la primera vez? Este es el computador del servidor: puedes entrar como administración para crear a las personas. El sistema pedirá permiso.</p>
-      <button type="button" disabled={busy} onClick={() => void go(async () => enter(name.trim() || 'Administración', await localKey()))}>Administrar desde este computador</button>
-    </>}
-  </div></main>;
+/** Lo que se abre desde el mapa, como una alerta, lleva a su lugar en Gestión. */
+function destino(p: Panel | null): Vista | null {
+  switch (p?.t) {
+    case 'mobs': return { v: 'movilizaciones' };
+    case 'mob': case 'phase': return { v: 'activacion', id: p.id };
+    case 'rolls': return { v: 'asistencia' };
+    case 'roll': return { v: 'acto', id: p.id };
+    default: return null;
+  }
 }
 
 // ---------- Marco ----------
 
-export function Oficina() {
+export function Oficina({ p }: { p: Panel | null }) {
   const m = session.value;
+  // Cada persona parte del inicio: nada de lo que dejó abierto la anterior.
+  useEffect(() => { vista.value = { v: 'personal' }; resumen.value = []; olvidarBorradores(); olvidarHoja(); void refrescar().catch(() => {}); }, []);
+  // Lo que cambia en el grupo no avisa por sí solo: a la vista, se pregunta seguido.
+  useEffect(() => { const t = setInterval(() => { if (enGrupo.value && !document.hidden) void run(); }, 10_000); return () => clearInterval(t); }, []);
+  useEffect(() => { const d = destino(p); if (d && !soloSalud.value) vista.value = d; }, [p]);
   useEffect(() => { void cargarResumen().catch(() => {}); }, [mio.value.rev, m?.id, JSON.stringify(m?.permisos)]);
-  if (!m) return <><Ingreso /><Tostadas /></>;
+  if (!m) return null;
   const v = vista.value;
-  const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva', 'cordadas'] : x === 'inventario' ? ['inventario', 'articulo', 'articulo_form', 'anotar', 'revisar', 'importar'] : x === 'movilizaciones' ? ['movilizaciones', 'activacion', 'activar'] : ['cargos']).includes(v.v) ? 'page' : undefined;
+  const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva', 'cordadas'] : x === 'inventario' ? ['inventario', 'articulo', 'articulo_form', 'anotar', 'revisar', 'importar'] : x === 'movilizaciones' ? ['movilizaciones', 'activacion', 'activar', 'formulario'] : ['cargos']).includes(v.v) ? 'page' : undefined;
   const mine = v.v === 'personal' && v.id === m.id;
   const estado = { local: 'Sin conexión', sin_senal: 'Sin conexión con el servidor', sincronizando: 'Actualizando…', al_dia: 'Al día', error: 'Con errores' }[link.value];
   return <div class="oficina">
     <nav aria-label="Secciones">
+      <button type="button" class="al-mapa" onClick={cambiarVista}><Icon n="carta" />Mapa</button>
       <p class="marca-app"><Icon n="puesto_mando" /><b>Gestión del grupo</b></p>
-      {verPersonal.value && <button type="button" aria-current={mine ? undefined : on('personal')} onClick={ir({ v: 'personal' })}><Icon n="equipo" />Personal</button>}
-      <button type="button" aria-current={on('cargos')} onClick={ir({ v: 'cargos' })}><Icon n="operacion" />Cargos</button>
+      {verPersonal.value && <button type="button" aria-current={mine ? undefined : on('personal')} onClick={ir({ v: 'personal' })}><Icon n="equipo" />{soloSalud.value ? 'Fichas médicas' : 'Personal'}</button>}
+      {!soloSalud.value && <><button type="button" aria-current={on('cargos')} onClick={ir({ v: 'cargos' })}><Icon n="operacion" />Cargos</button>
       <button type="button" aria-current={on('asistencia')} onClick={ir({ v: 'asistencia' })}><Icon n="calendario" />Asistencia</button>
       <button type="button" aria-current={on('movilizaciones')} onClick={ir({ v: 'movilizaciones' })}><Icon n="puesto_mando" />Movilizaciones{sinResponder.value.length > 0 && <b class="cuantos">{sinResponder.value.length}</b>}</button>
       {veBodega() && <button type="button" aria-current={on('inventario')} onClick={ir({ v: 'inventario' })}><Icon n="caja" />Inventario</button>}
-      {m.id && <button type="button" aria-current={mine ? 'page' : undefined} onClick={ir({ v: 'personal', id: m.id })}><Icon n="persona" />Mi perfil</button>}
+      {m.id && <button type="button" aria-current={mine ? 'page' : undefined} onClick={ir({ v: 'personal', id: m.id })}><Icon n="persona" />Mi perfil</button>}</>}
       <div class="quien">
         <b>{`${m.code} ${m.name}`.trim()}</b><small>{miCargo(m).join(', ')}</small>
         <small class={`enlace ${link.value}`}><i />{pendingMarks.value ? `${pendingMarks.value} por enviar` : estado}</small>
+        {m.code === 'Admin' && !m.id && <Contrasena />}
         <button type="button" onClick={() => void logout()}>Cerrar sesión</button>
       </div>
     </nav>
@@ -95,12 +89,12 @@ export function Oficina() {
       {falla.value && <p class="error" role="alert">{falla.value}</p>}
       <Contenido />
     </main>
-    <Tostadas />
+    <Impresa />
   </div>;
 }
 
 function Contenido() {
-  const v = vista.value;
+  const v = soloSalud.value && vista.value.v !== 'personal' ? { v: 'personal' as const } : vista.value;
   switch (v.v) {
     case 'personal': {
       const p = v.id && roster.value?.people.find((x) => x.id === v.id);
@@ -119,12 +113,12 @@ function Contenido() {
     case 'movilizaciones': return <Movilizaciones />;
     case 'activacion': return <DetalleActivacion key={v.id} id={v.id} alerta={noApta} />;
     case 'activar': return <Activar id={v.id} />;
+    case 'formulario': return <Formulario key={v.id} id={v.id} tipo={v.tipo} activacion={v.activacion} fichas={(p) => de(p)?.personal} />;
     case 'acto': return <Actividad key={v.id} id={v.id} />;
     case 'citar': return <section class="angosto"><Volver a={v.id ? { v: 'acto', id: v.id } : { v: 'asistencia' }} texto="Asistencia" /><h1>{v.id ? 'Editar actividad' : 'Citar a una actividad'}</h1><ActoForm key={v.id ?? ''} id={v.id} listo={(id) => { vista.value = { v: 'acto', id }; }} /></section>;
   }
 }
 
-const Tostadas = () => <div class="tostadas" role="status">{toasts.value.map((t) => <div key={t.id} class={t.kind}><span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Cerrar aviso" onClick={() => dismiss(t.id)}><Icon n="cerrar" size={18} /></button></div>)}</div>;
 
 // ---------- Personal ----------
 
@@ -140,7 +134,7 @@ function Personas() {
   const contact = can('personal').read !== 'nada', health = can('salud').read !== 'nada', list = verLibro.value;
   const out = all.filter((p) => !p.active).length;
   return <section>
-    <header><h1>Personal <span class="cuenta">{all.filter((p) => p.active).length}</span></h1>
+    <header><h1>{soloSalud.value ? 'Fichas médicas' : 'Personal'} <span class="cuenta">{all.filter((p) => p.active).length}</span></h1>
       {can('personal').write === 'todo' && <button type="button" class="acento" onClick={ir({ v: 'nueva' })}><Icon n="mas" />Agregar persona</button>}</header>
     {can('cargos').write === 'todo' && <PestanasPersonal en="personal" />}
     <div class="filtros">
@@ -198,14 +192,14 @@ function Detalle({ p, tab }: { p: Person; tab?: string }) {
     ['ficha', 'Ficha personal', own || can('personal').read !== 'nada'],
     ['salud', 'Ficha médica', own || can('salud').read !== 'nada' || !session.value?.id],
     ['documentos', 'Cursos y documentos', own || can('personal').read !== 'nada'],
-    ['material', 'Material a cargo', own || can('hojas').read !== 'nada'],
+    ['material', 'Hoja de cargo', own || can('hojas').read !== 'nada'],
     ['asistencia', 'Asistencia', own || verLibro.value],
     ['acceso', 'Acceso y cargos', can('cargos').write === 'todo' || can('personal').write === 'todo'],
     ['historial', 'Historial', own || can('cargos').read === 'todo'],
-  ] as [string, string, boolean][]).filter((t) => t[2]);
+  ] as [string, string, boolean][]).filter((t) => t[2] && (!soloSalud.value || t[0] === 'salud'));
   const t = tabs.find((x) => x[0] === tab)?.[0] ?? tabs[0]?.[0];
   return <section class="angosto">
-    {!own && <Volver a={{ v: 'personal' }} texto="Personal" />}
+    {!own && <Volver a={{ v: 'personal' }} texto={soloSalud.value ? 'Fichas médicas' : 'Personal'} />}
     <h1>{p.name}</h1>
     <p class="estado"><b>{p.code}</b> · {cargoDe(p)}{p.cordada ? ` · ${cordadaName(p.cordada)}` : ''}{p.active ? '' : ' · sin acceso'}</p>
     <div class="pestanas" role="tablist">{tabs.map(([id, l]) => <button type="button" role="tab" key={id} aria-selected={t === id} onClick={ir({ v: 'personal', id: p.id, tab: id })}>{l}</button>)}</div>
@@ -287,7 +281,7 @@ function OtrosCargos({ p }: { p: Person }) {
 const QUE: Record<string, string> = {
   vio_salud: 'Abrió la ficha médica', ficha_medica: 'Cambió la ficha médica', ficha_personal: 'Cambió la ficha personal', documento: 'Agregó un documento', quita_documento: 'Quitó un documento',
   cargos: 'Cambió sus otros cargos', marca_tras_cierre: 'Cambió su asistencia en una lista cerrada', hoja_cargo: 'Cambió su hoja de cargo', recibe_cargo: 'Confirmó que recibió su material',
-  nomina: 'Entró a la nómina de una activación', sale_nomina: 'Salió de la nómina de una activación', disponibilidad: 'El mando anotó su disponibilidad',
+  nomina: 'Entró a la nómina de una activación', sale_nomina: 'Salió de la nómina de una activación', disponibilidad: 'El mando anotó su respuesta',
 };
 const CAMPO: Record<string, string> = {
   ...CAMPOS_FICHA, grupo_sanguineo: 'grupo sanguíneo', evaluacion: 'evaluación', vence: 'vencimiento', prevision: 'previsión',
@@ -310,12 +304,74 @@ const PERMISOS: [Permiso, string, string][] = [
   ['inventario', 'Inventario', 'Agregar, editar e importar artículos'], ['bitacoras', 'Bitácoras del material', 'Anotar usos y revisiones'], ['hojas', 'Hojas de cargo', 'Entregar y recibir material de cada persona'],
 ];
 
+type Puesto = Pick<Cargo, 'id' | 'nombre' | 'depende' | 'activo'>;
+/** Los cargos en el orden en que se leen, con su profundidad. */
+function enOrden(l: Puesto[]): (Puesto & { nivel: number })[] {
+  const out: (Puesto & { nivel: number })[] = [];
+  const put = (parent: string | null, nivel: number) => {
+    for (const k of l) if (!out.some((x) => x.id === k.id) && (parent === null ? !k.depende || !l.some((x) => x.id === k.depende) : k.depende === parent)) { out.push({ ...k, nivel }); put(k.id, nivel + 1); }
+  };
+  put(null, 0);
+  return out;
+}
+/** Este cargo y todo lo que cuelga de él. */
+const rama = (l: Puesto[], id: string): string[] => [id, ...l.filter((k) => k.depende === id).flatMap((k) => rama(l, k.id))];
+
+/** Mover cargos en el organigrama: arrastrando, o con los botones. Nada cambia hasta guardar. */
+function Estructura({ listo }: { listo: () => void }) {
+  const [l, setL] = useState<Puesto[]>(() => enOrden(mio.value.cargos!.cargos));
+  const [drag, setDrag] = useState('');
+  const [over, setOver] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const shown = enOrden(l);
+  const depend = (id: string, depende: string | null) => {
+    if (depende === id || (depende && rama(l, id).includes(depende))) return;
+    const k = l.find((x) => x.id === id)!;
+    setL([...l.filter((x) => x.id !== id), { ...k, depende }]);
+  };
+  const siblings = (k: Puesto) => shown.filter((x) => x.nivel === shown.find((y) => y.id === k.id)!.nivel && (x.depende ?? '') === (k.depende ?? ''));
+  const move = (k: Puesto, d: -1 | 1) => {
+    const s = siblings(k);
+    const other = s[s.findIndex((x) => x.id === k.id) + d];
+    if (!other) return;
+    const n = [...l];
+    const [i, j] = [n.findIndex((x) => x.id === k.id), n.findIndex((x) => x.id === other.id)];
+    [n[i], n[j]] = [n[j], n[i]];
+    setL(n);
+  };
+  const drop = (to: string | null) => (e: DragEvent) => { e.preventDefault(); if (drag) depend(drag, to); setDrag(''); setOver(''); };
+  const hover = (id: string) => (e: DragEvent) => { if (drag && !rama(l, drag).includes(id)) { e.preventDefault(); setOver(id); } };
+  const save = async () => {
+    setBusy(true); setErr('');
+    try { await send('/api/gestion/cargos/orden', enOrden(l).map((k) => ({ id: k.id, depende: k.depende }))); await refrescar(); toast('Organigrama guardado'); listo(); } catch (e) { setErr(sinSenal(e)); }
+    setBusy(false);
+  };
+  return <section>
+    <header><h1>Modificar organigrama</h1><div class="botones"><button type="button" class="acento" disabled={busy} onClick={() => void save()}>{busy ? 'Guardando…' : 'Guardar organigrama'}</button><button type="button" disabled={busy} onClick={listo}>Cancelar</button></div></header>
+    <p class="nota">Arrastra un cargo sobre aquel del que dependerá, o elígelo en la lista. Lo que cuelga de él se mueve también. Los permisos no cambian.</p>
+    {err && <p class="error" role="alert">{err}</p>}
+    <ul class="estructura">{shown.map((k) => { const s = siblings(k); const own = rama(l, k.id); return (
+      <li key={k.id} draggable class={`${over === k.id ? 'destino' : ''}${drag === k.id ? ' moviendo' : ''}`} style={{ marginLeft: `${k.nivel * 28}px` }}
+        onDragStart={(e) => { setDrag(k.id); e.dataTransfer?.setData('text/plain', k.id); }} onDragEnd={() => { setDrag(''); setOver(''); }} onDragOver={hover(k.id)} onDrop={drop(k.id)}>
+        <b>{k.nombre}{k.activo ? '' : ' (cerrado)'}</b>
+        <select aria-label={`${k.nombre} depende de`} value={k.depende ?? ''} onChange={(e) => depend(k.id, e.currentTarget.value || null)}><option value="">No depende de nadie</option>{shown.filter((x) => !own.includes(x.id)).map((x) => <option key={x.id} value={x.id}>Depende de {x.nombre}</option>)}</select>
+        <button type="button" aria-label={`Subir ${k.nombre}`} disabled={s[0]?.id === k.id} onClick={() => move(k, -1)}>↑</button>
+        <button type="button" aria-label={`Bajar ${k.nombre}`} disabled={s.at(-1)?.id === k.id} onClick={() => move(k, 1)}>↓</button>
+      </li>); })}
+    </ul>
+    {drag && <p class={`suelta ${over === '-' ? 'destino' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver('-'); }} onDrop={drop(null)}>Suelta aquí para que no dependa de nadie</p>}
+  </section>;
+}
+
 function Cargos({ id }: { id?: string }) {
   const edit = can('cargos').write === 'todo';
+  const [move, setMove] = useState(false);
   const o = mio.value.cargos;
   const k = o?.cargos.find((x) => x.id === id);
+  if (move && edit && o) return <Estructura listo={() => setMove(false)} />;
   return <section>
-    <header><h1>Cargos</h1>{edit && <button type="button" class="acento" onClick={ir({ v: 'cargos', id: 'nuevo' })}><Icon n="mas" />Crear cargo</button>}</header>
+    <header><h1>Cargos</h1>{edit && <div class="botones"><button type="button" class="acento" onClick={ir({ v: 'cargos', id: 'nuevo' })}><Icon n="mas" />Crear cargo</button>{o && <button type="button" onClick={() => setMove(true)}>Modificar organigrama</button>}</div>}</header>
     <div class="partido">
       <Tree pick={edit ? (x) => { vista.value = { v: 'cargos', id: x.id }; } : undefined} current={id} />
       {edit && (k || id === 'nuevo' ? <Cargo_ key={id} k={k} /> : <p class="nota">Elige un cargo para ver y cambiar lo que permite hacer.</p>)}
@@ -354,6 +410,8 @@ function Cargo_({ k }: { k?: Cargo }) {
         <td><select aria-label={`Ver: ${l}`} value={x.read} onChange={(e) => perm(p, { read: e.currentTarget.value as Scope })}>{levels}</select></td>
         <td><select aria-label={`Registrar: ${l}`} value={x.write} onChange={(e) => perm(p, { write: e.currentTarget.value as Scope })}>{levels}</select></td></tr>;
     })}</tbody></table>
+    <Toggle label="Integra la gerencia" hint="Se cita al elegir «Gerencia»" value={!!v.gerencia} onChange={(gerencia) => set({ gerencia })} />
+    <Toggle label="Integra la mesa técnica" hint="Se cita al elegir «Mesa técnica»" value={!!v.mesa_tecnica} onChange={(mesa_tecnica) => set({ mesa_tecnica })} />
     {k && !k.del_mapa && <Toggle label="Cargo en uso" hint="Al cerrarlo deja de dar permisos. Su historial se conserva" value={v.activo} onChange={(activo) => set({ activo })} />}
     {err && <p class="error" role="alert">{err}</p>}
     <button type="button" class="principal" disabled={busy || !v.nombre.trim()} onClick={() => run(async () => { const r = await send<{ id: string }>('/api/gestion/cargos', v); if (!k) vista.value = { v: 'cargos', id: r.id }; }, 'Cargo guardado')}>{k ? 'Guardar cargo' : 'Crear cargo'}</button>
@@ -382,7 +440,7 @@ const Cabecera = ({ libro }: { libro: boolean }) => <>
 function Actividades() {
   const l = actos.value;
   const counts = (a: Acto) => {
-    const people = (roster.value?.people ?? []).filter((p) => (p.active && cita(a, p.cordada)) || fila(a.id, p.id)?.estado);
+    const people = (roster.value?.people ?? []).filter((p) => (p.active && cita(a, p)) || fila(a.id, p.id)?.estado);
     const n = (f: (p: Person) => boolean) => people.filter(f).length;
     return a.estado === 'citado' ? `${n((p) => fila(a.id, p.id)?.asiste === true)} asisten, ${n((p) => fila(a.id, p.id)?.asiste === false)} no, ${n((p) => fila(a.id, p.id)?.asiste == null)} sin responder`
       : a.estado === 'cerrado' ? `${n((p) => fila(a.id, p.id)?.estado === 'presente')} de ${people.length} presentes` : '';
@@ -391,8 +449,17 @@ function Actividades() {
     {!l.length && <p class="nota">Todavía no hay actividades. Al citar, cada persona lo verá en RAnav y podrá avisar si asiste.</p>}
     {l.length > 0 && <div class="tabla"><table><thead><tr><th>Fecha</th><th>Actividad</th><th>Tipo</th><th>Citados</th><th>Lista</th>{verLibro.value && <th>Respuestas y asistencia</th>}<th>Estado</th></tr></thead>
       <tbody>{l.map((a) => <tr key={a.id} onClick={ir({ v: 'acto', id: a.id })}><td>{cuando(a.inicio)}</td><td><button type="button" class="enlace-fila">{a.titulo}</button></td><td>{nombreDe(TIPOS, a.tipo)}</td>
-        <td>{a.cordada === '*' ? 'Todo el grupo' : a.cordada ? cordadaName(a.cordada) : 'Mando'}</td><td>{a.obliga ? 'Obligación' : 'Abono'}</td>{verLibro.value && <td>{counts(a)}</td>}<td>{ESTADO[a.estado]}{a.estado === 'citado' && a.inicio < Date.now() && puedeListar(a) ? ', falta cerrar' : ''}</td></tr>)}</tbody></table></div>}
+        <td>{aQuien(a.cordada)}</td><td>{a.obliga ? 'Obligación' : 'Abono'}</td>{verLibro.value && <td>{counts(a)}</td>}<td>{ESTADO[a.estado]}{a.estado === 'citado' && a.inicio < Date.now() && puedeListar(a) ? ', falta cerrar' : ''}</td></tr>)}</tbody></table></div>}
   </section>;
+}
+
+/** Con lo marcado hasta ahora, o en blanco para firmar a mano. */
+function imprimirLista(a: Acto) {
+  imprimir(`Lista ${a.titulo}`, <article><Membrete titulo="Lista de asistencia"><p>{a.titulo}</p></Membrete>
+    <section><Datos rows={[['Tipo de actividad', nombreDe(TIPOS, a.tipo)], ['Fecha y hora', cuando(a.inicio)], ['Lugar', a.lugar], ['Citados', aQuien(a.cordada)], ['Información / motivo', a.objeto], ['Lista', a.obliga ? 'De obligación' : 'De abono']]} /></section>
+    <table class="para-firmar"><thead><tr>{['N°', 'Código', 'Nombre', 'Cordada', 'Asistencia', 'Motivo', 'Firma'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{citados(a).map((p, i) => { const f = fila(a.id, p.id); return <tr key={p.id}>{[i + 1, p.code, p.name, p.cordada ? cordadaName(p.cordada) : 'Mando', nombreDe(MARCAS, f?.estado), motivoDe(f), ''].map((x, j) => <td key={j}>{x}</td>)}</tr>; })}</tbody></table>
+    <Firma>Firma de quien pasó la lista</Firma></article>);
 }
 
 function Actividad({ id }: { id: string }) {
@@ -400,7 +467,7 @@ function Actividad({ id }: { id: string }) {
   if (!a) return <section><Volver a={{ v: 'asistencia' }} texto="Asistencia" /><p class="nota">Esta actividad ya no está disponible.</p></section>;
   return <section>
     <Volver a={{ v: 'asistencia' }} texto="Asistencia" />
-    <header><h1>{a.titulo}</h1>{puedeListar(a) && a.estado === 'citado' && <div class="botones"><button type="button" onClick={ir({ v: 'citar', id })}>Editar actividad</button><button type="button" onClick={() => guardarActo({ ...a, estado: 'anulado' })}>Anular actividad</button></div>}</header>
+    <header><h1>{a.titulo}</h1>{verLibro.value && <div class="botones"><button type="button" onClick={() => imprimirLista(a)}><Icon n="documento" />Imprimir lista</button></div>}{puedeListar(a) && a.estado === 'citado' && <div class="botones"><button type="button" onClick={ir({ v: 'citar', id })}>Editar actividad</button><button type="button" onClick={() => guardarActo({ ...a, estado: 'anulado' })}>Anular actividad</button></div>}</header>
     <div class="partido"><div class="contenido"><DatosActo a={a} /></div>{verLibro.value && <div class="contenido"><Lista a={a} /></div>}</div>
   </section>;
 }
@@ -414,15 +481,22 @@ function LibroAsistencia() {
   const people = (roster.value?.people ?? []).filter((p) => p.active || l.some((a) => fila(a.id, p.id)?.estado));
   const day = (ms: number) => new Date(ms).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' });
   const csv = () => planilla(`libro-de-asistencia-${y}`, [
-    ['Código', 'Nombre', 'Cargo', 'Cordada', 'Porcentaje', 'Presentes', 'Obligación', 'Justificadas', 'Ausentes', 'Abono', ...l.map((a) => `${new Date(a.inicio).toLocaleDateString('es-CL')} ${a.titulo}${a.obliga ? '' : ' (abono)'}`)],
+    ['Código', 'Nombre', 'Cargo', 'Cordada', 'Asistencia %', 'Asistencia N°', 'Total listas N°', 'Justificadas', 'Ausentes', 'Abono', ...l.map((a) => `${new Date(a.inicio).toLocaleDateString('es-CL')} ${a.titulo}${a.obliga ? '' : ' (abono)'}`)],
     ...people.map((p) => { const c = cuenta(p.id, from, to); return [p.code, p.name, cargoDe(p), p.cordada ? cordadaName(p.cordada) : 'Mando', c.pct, c.presentes, c.total, c.justificadas, c.ausentes, c.abono, ...l.map((a) => { const e = fila(a.id, p.id)?.estado; return e ? LETRA[e] : ''; })]; }),
   ]);
+  // En papel caben las fechas de un año de listas; si son más, queda el resumen.
+  const shown = l.length <= 14 ? l : [];
+  const print = () => imprimir(`Libro de asistencia ${y}`, <article class="ancha"><Membrete titulo={`Libro de asistencia ${y === 'todo' ? '' : y}`}><p>Al {fecha(hoy())}</p></Membrete>
+    <table><thead><tr>{['Código', 'Nombre', 'Cargo', 'Asistencia %', 'Asistencia N°', 'Total listas N°', ...shown.map((a) => day(a.inicio))].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+      <tbody>{people.map((p) => { const c = cuenta(p.id, from, to); return <tr key={p.id}>{[p.code, p.name, cargoDe(p), c.pct === null ? '—' : `${c.pct}%`, c.presentes, c.total, ...shown.map((a) => { const e = fila(a.id, p.id)?.estado; return e ? LETRA[e] : ''; })].map((x, i) => <td key={i}>{x}</td>)}</tr>; })}</tbody></table>
+    <p>P: presente. J: ausencia justificada. A: ausente. El porcentaje cuenta solo las listas de obligación.</p>
+  </article>);
   return <section><Cabecera libro />
-    <div class="filtros"><Select label="Período" value={y} options={[...years.map((x) => [String(x), String(x)] as const), ['todo', 'Todo']]} onChange={setY} /><button type="button" disabled={!l.length} onClick={csv}><Icon n="descarga" />Descargar libro (CSV)</button></div>
+    <div class="filtros"><Select label="Período" value={y} options={[...years.map((x) => [String(x), String(x)] as const), ['todo', 'Todo']]} onChange={setY} /><button type="button" disabled={!l.length} onClick={csv}><Icon n="descarga" />Descargar libro (CSV)</button><button type="button" disabled={!l.length} onClick={print}><Icon n="documento" />Imprimir libro</button></div>
     {!l.length ? <p class="nota">No hay listas cerradas en este período.</p> : <><div class="tabla libro"><table>
-      <thead><tr><th>Nombre</th><th class="n">Asistencia</th><th class="n">Presentes</th><th class="n">Abono</th>{l.map((a) => <th key={a.id} class="n" title={a.titulo}><button type="button" class="enlace-fila" aria-label={`${a.titulo}, ${day(a.inicio)}`} onClick={ir({ v: 'acto', id: a.id })}>{day(a.inicio)}</button></th>)}</tr></thead>
+      <thead><tr><th>Nombre</th><th class="n">Asistencia %</th><th class="n">Asistencia N°</th><th class="n">Total listas N°</th>{l.map((a) => <th key={a.id} class="n" title={a.titulo}><button type="button" class="enlace-fila" aria-label={`${a.titulo}, ${day(a.inicio)}`} onClick={ir({ v: 'acto', id: a.id })}>{day(a.inicio)}</button></th>)}</tr></thead>
       <tbody>{people.map((p) => { const c = cuenta(p.id, from, to); return <tr key={p.id} onClick={ir({ v: 'personal', id: p.id, tab: 'asistencia' })}><th scope="row">{p.code} · {p.name}{c.seguidas >= 3 && <small class="mal">{c.seguidas} ausencias seguidas</small>}</th>
-        <td class={`n${c.pct !== null && c.pct < MINIMO ? ' mal' : ''}`}>{c.pct === null ? '—' : `${c.pct}%`}</td><td class="n">{c.presentes} de {c.total}</td><td class="n">{c.abono}</td>
+        <td class={`n${c.pct !== null && c.pct < MINIMO ? ' mal' : ''}`}>{c.pct === null ? '—' : `${c.pct}%`}</td><td class="n">{c.presentes}</td><td class="n">{c.total}</td>
         {l.map((a) => { const e = fila(a.id, p.id)?.estado; return <td key={a.id} class={`n marca ${e ?? ''}`}>{e ? LETRA[e] : ''}</td>; })}</tr>; })}</tbody>
     </table></div><p class="nota">P: presente. J: ausencia justificada. A: ausente. El porcentaje cuenta solo las listas de obligación; en rojo, bajo {MINIMO}%.</p></>}
   </section>;

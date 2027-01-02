@@ -1,7 +1,7 @@
 {
-  "codigo": 11,
-  "nombre": "0.11.0",
-  "novedades": "Vista del grupo, aparte del mapa: perfil, fichas, citaciones y movilizaciones, para decir si puedes ir desde el mismo aviso. Necesita que el servidor del grupo también esté en la 0.11.0.",
-  "bytes": 3082378,
-  "sha256": "47902363b4e94fb19378995daeac3f23ddefd807fd8c4ed705a7d9905340d244"
+  "codigo": 12,
+  "nombre": "0.12.0",
+  "novedades": "Pantalla de ingreso y modo invitado. Movilizaciones: el monitoreo avisa a todos, y en la alerta respondes disponible, no disponible o enterado. Tu sesión y tus datos se conservan. Actualiza antes el servidor del grupo.",
+  "bytes": 3086014,
+  "sha256": "1b8dfdfc5801ab99eea6625134bcab93c8e3959c97e9675266b863e87e37df4f"
 }

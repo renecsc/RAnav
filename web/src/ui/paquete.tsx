@@ -16,7 +16,7 @@ const many = (n: number, one: string, more: string) => `${num(n)} ${n === 1 ? on
 async function build(o: { photos: boolean; cordada?: string; identity?: Identity }): Promise<File> {
   const r = await pack(o, fetchBlob);
   if (r.missing) toast(`${many(r.missing, 'foto no está', 'fotos no están')} en este equipo y no se incluyeron`, 'error');
-  const who = o.identity?.me.code || (o.cordada ? cordadas.value.find((c) => c.id === o.cordada)?.code : session.value?.code) || '';
+  const who = o.identity?.me.code || (o.cordada ? cordadas.value.find((c) => c.id === o.cordada)?.code : session.value?.id && session.value.code) || '';
   return new File([r.blob], saveName([slug(operation.value?.data.name ?? 'acceso'), slug(who)].filter(Boolean).join('-'), 'ranav'), { type: MIME });
 }
 

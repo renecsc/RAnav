@@ -86,6 +86,7 @@ try {
   try { await p.getByText('Hay una versión nueva: 9.9.9').waitFor({ timeout: 100_000 }); } finally { console.log(await journal(p)); }
   assert.ok(failures === 0 && asked.length === 2, `la primera consulta se corta y la app insiste sola: ${asked}`);
   step('avisa sola al abrir, aunque la primera consulta se corte');
+  await p.getByRole('button', { name: 'Entrar como invitado' }).click();
   await p.getByLabel('Nueva operación').fill('Op Conservada');
   await btn(p, 'Crear operación').click();
   await p.locator('.barra').getByText('Op Conservada').waitFor();

@@ -55,7 +55,7 @@ case $orden in
     echo "  Espacio libre: $(df -h --output=avail /var/lib | tail -1 | tr -d ' ')" ;;
   clave)
     root
-    echo "Clave de administración (no la repartas: cada persona recibe la suya desde la app):"
+    echo "Clave del servidor. Sirve para crear la cuenta de administrador o cambiar su contraseña (no la repartas):"
     cat $datos/clave.txt; echo ;;
   respaldar)
     root
@@ -100,7 +100,7 @@ Uso:
   sudo ranav iniciar     enciende el servidor, ahora y cada vez que parta el computador
   sudo ranav publicar    le da una dirección https para los teléfonos
   ranav estado           comprueba el servidor y si se llega desde internet
-  sudo ranav clave       muestra la clave de administración
+  sudo ranav clave       muestra la clave del servidor, para crear la cuenta de administrador o cambiar su contraseña
   sudo ranav respaldar   copia la base de datos en /var/backups/ranav (también cada hora)
 FIN
     [ "$orden" = ayuda ] || exit 1 ;;

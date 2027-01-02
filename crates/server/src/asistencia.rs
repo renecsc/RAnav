@@ -62,7 +62,7 @@ pub struct Acto {
     /// Equipamiento que hay que llevar.
     #[serde(default)]
     pub equipo: String,
-    /// Id de la cordada, `*` para todo el grupo o vacío para el mando.
+    /// Id de la cordada, `*` para todo el grupo, `@gerencia`, `@mesa_tecnica` o vacío para quienes no tienen cordada.
     pub cordada: String,
     /// Lista de obligación. Las de abono se anotan, pero no cuentan para el porcentaje.
     pub obliga: bool,
@@ -149,7 +149,8 @@ pub struct Libro {
     pub marcas: Vec<Fila>,
 }
 
-const TIPOS: [&str; 6] = ["academia", "entrenamiento", "reunion", "emergencia", "servicio", "otro"];
+/// «entrenamiento» y «emergencia» son de la 0.11: ya no se ofrecen, pero hay listas y teléfonos que los usan.
+const TIPOS: [&str; 7] = ["academia", "reunion", "movilizacion", "servicio", "otro", "entrenamiento", "emergencia"];
 
 fn act(c: &Connection, id: &str) -> Result<Option<Acto>> {
     Ok(c.prepare_cached("SELECT id, titulo, tipo, inicio, duracion, lugar, objeto, equipo, cordada, obliga, estado, actualizado, cerrado, por FROM actos WHERE id = ?1")?.query_row([id], read).optional()?)
@@ -162,9 +163,9 @@ fn read(r: &rusqlite::Row) -> rusqlite::Result<Acto> {
     })
 }
 
-/// A quién cita: el mando no tiene cordada.
-fn called(act: &str, cordada: Option<&str>) -> bool {
-    act == ALL || act == cordada.unwrap_or(COMMAND)
+/// Si cita a esta persona. Las primeras citaciones «al mando» iban a quienes no tienen cordada.
+fn called(c: &Connection, act: &str, person: &str, cordada: Option<&str>) -> Result<bool> {
+    Ok(if act.starts_with('@') { cargos::members(c, act)?.iter().any(|m| m == person) } else { act == ALL || act == cordada.unwrap_or(COMMAND) })
 }
 
 /// Cordada de una persona con acceso.
@@ -228,7 +229,11 @@ fn save(c: &Connection, a: &Access, mut x: Acto, now: i64) -> Result<std::result
     if !(946_684_800_000..4_102_444_800_000).contains(&x.inicio) || !(0..=60 * 24 * 30).contains(&x.duracion) {
         return Ok(Err("La fecha o la duración no son válidas"));
     }
-    if !matches!(x.cordada.as_str(), ALL | COMMAND) && !cordada_exists(c, &x.cordada)? {
+    if cargos::EQUIPOS.iter().any(|e| e.0 == x.cordada) {
+        if cargos::members(c, &x.cordada)?.is_empty() {
+            return Ok(Err("Todavía nadie forma ese equipo: márcalo en los cargos que lo integran"));
+        }
+    } else if !matches!(x.cordada.as_str(), ALL | COMMAND) && !cordada_exists(c, &x.cordada)? {
         return Ok(Err("La cordada no existe en el servidor"));
     }
     for (v, max) in [(&mut x.lugar, 200), (&mut x.objeto, 1000), (&mut x.equipo, 1000)] {
@@ -277,7 +282,7 @@ fn fill(c: &Connection, id: &str) -> Result<()> {
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for (person, cordada) in people {
-        if called(&x.cordada, cordada.as_deref()) {
+        if called(c, &x.cordada, &person, cordada.as_deref())? {
             c.execute(
                 "INSERT INTO asistencia (acto, persona, estado, por) VALUES (?1, ?2, 'ausente', 'Al cerrar la lista') ON CONFLICT DO UPDATE SET
                    por = 'Al cerrar la lista', marcado = 0,
@@ -300,7 +305,7 @@ fn mark(c: &Connection, a: &Access, m: &Paso, now: i64) -> Result<std::result::R
     if !reaches(a, write, cordada.as_deref()) {
         return Ok(Err("Solo puedes pasar lista a tu cordada"));
     }
-    if write != Scope::Todo && !called(&x.cordada, cordada.as_deref()) {
+    if write != Scope::Todo && !called(c, &x.cordada, &m.persona, cordada.as_deref())? {
         return Ok(Err("Esa actividad no cita a esta persona"));
     }
     if x.estado == Estado::Anulado {
@@ -329,7 +334,7 @@ fn mark(c: &Connection, a: &Access, m: &Paso, now: i64) -> Result<std::result::R
 
 fn answer(c: &Connection, a: &Access, r: &Respuesta, now: i64) -> Result<std::result::Result<(), &'static str>> {
     let Some(x) = act(c, &r.acto)? else { return Ok(Err("Esa citación ya no existe")) };
-    if a.id.is_empty() || !called(&x.cordada, a.cordada.as_deref()) {
+    if a.id.is_empty() || !called(c, &x.cordada, &a.id, a.cordada.as_deref())? {
         return Ok(Err("Esa citación no es para ti"));
     }
     if x.estado == Estado::Anulado {
@@ -376,7 +381,7 @@ pub fn book(c: &Connection, a: &Access) -> Result<Libro> {
         .query_map([], read)?
         .collect::<rusqlite::Result<Vec<_>>>()?
         .into_iter()
-        .filter(|x| read_scope == Scope::Todo || listed.contains(x.id.as_str()) || (!a.id.is_empty() && called(&x.cordada, a.cordada.as_deref())))
+        .filter(|x| read_scope == Scope::Todo || listed.contains(x.id.as_str()) || (!a.id.is_empty() && (a.equipos.contains(&x.cordada.as_str()) || (!x.cordada.starts_with('@') && (x.cordada == ALL || x.cordada == a.cordada.as_deref().unwrap_or(COMMAND))))))
         .collect();
     Ok(Libro { rev: cargos::rev(c)?, actos, marcas })
 }
