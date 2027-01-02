@@ -1,6 +1,6 @@
 # Resultados de las pruebas
 
-Última revisión: 1 de enero de 2027, versión 0.11.0. Las corridas automáticas usan teléfonos **emulados**; lo comprobado a mano en equipos reales está en la sección siguiente.
+Última revisión: 2 de enero de 2027, versión 0.13.0. Las corridas automáticas usan teléfonos **emulados**; lo comprobado a mano en equipos reales está en la sección siguiente.
 
 ## Comprobado en equipos reales
 
@@ -16,14 +16,14 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 
 | Conjunto | Resultado |
 |---|---|
-| Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
-| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material y movilizaciones | 51 de 51 |
-| Jornada completa en teléfonos emulados | 18 de 18 escenarios |
+| Núcleo: coordenadas, datums, declinación, patrones, archivos | 43 de 43 |
+| Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material, movilizaciones, cuenta de administrador y ubicación | 73 de 73 |
+| Jornada completa en teléfonos emulados | 19 de 19 escenarios |
 | Gestión del grupo, con un computador y varios teléfonos emulados | 5 de 5 escenarios |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
-| App de Android, en Android 14 y 16 emulados | 26 de 26 corridas, una repetida |
+| App de Android, en Android 14 y 16 emulados | Todas las corridas, tres de ellas repetidas sin cambios |
 | App de iPhone, iPhone 17 simulado con iOS 26 | **Pendiente.** Pasan la grabación (80 de 80 posiciones, también bloqueado), guardar, compartir y la zona sin red. Un `.ranav` se abre desde Archivos y se junta, pero faltan los últimos pasos de esa prueba y una corrida completa sin fallas |
 | App de iPhone, iPhone 16 simulado con iOS 18, sin la grabación | **Pendiente.** Abre, pide la ubicación y dibuja el mapa; falta el resto. El simulador entrega una sola posición a cualquier app, así que ahí no se puede probar la grabación |
 
