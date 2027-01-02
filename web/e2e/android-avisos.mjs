@@ -74,6 +74,37 @@ try {
   await until('el puesto ve la confirmación', async () => (await receipt(one)).seen);
   console.log('✓ con la app abierta');
 
+  // Llegó con la app a la vista y nadie la confirmó: al apagar la pantalla queda en la barra, con su sonido.
+  const wake = () => sh('input keyevent 224; wm dismiss-keyguard');
+  const enough = () => p.getByRole('button', { name: 'Enterado', exact: true }).click();
+  const before = await send('urgente', 'Justo antes de apagar');
+  await p.getByRole('alertdialog').getByText('Justo antes de apagar').waitFor();
+  sh('input keyevent 223');
+  await until('la que no se confirmó sigue avisando con la pantalla apagada', () => has('Justo antes de apagar'));
+  assert.equal(has('Justo antes de apagar').channel, 'urgentes');
+  assert.equal((await receipt(before)).seen, null);
+  wake();
+  await enough();
+  await until('al confirmarla se retira', () => !has('Justo antes de apagar'));
+  // Y en el mismo instante en que se apaga.
+  for (const t of ['Al apagar, uno', 'Al apagar, dos', 'Al apagar, tres']) {
+    sh('input keyevent 223');
+    await send('urgente', t);
+    await until(`aparece «${t}»`, () => has(t));
+    wake();
+    await enough();
+    await until(`se retira «${t}»`, () => !has(t));
+  }
+  // Una confirmada antes de apagar no vuelve a sonar.
+  await send('urgente', 'Ya confirmada');
+  await p.getByRole('alertdialog').getByText('Ya confirmada').waitFor();
+  await enough();
+  sh('input keyevent 223');
+  await wait(5000);
+  assert.equal(has('Ya confirmada'), undefined);
+  wake();
+  console.log('✓ al apagarse la pantalla');
+
   // Pantalla apagada y reposo profundo.
   sh('input keyevent 3');
   await wait(1000);
