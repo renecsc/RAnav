@@ -12,6 +12,7 @@ import { startUpdates } from './actualizar';
 import { startAlerts } from './avisos';
 import { startGestion } from './gestion';
 import { startSync } from './sync';
+import { startPlaces } from './ubicacion';
 import { App } from './ui/app';
 
 async function start() {
@@ -32,6 +33,7 @@ async function start() {
   startGestion();
   startSync();
   startAlerts();
+  startPlaces();
   startUpdates();
   void resumeRecording().catch((e) => toast(msg(e), 'error'));
 

@@ -234,6 +234,17 @@ Cada cargo tiene sus propios permisos, y los de una persona se suman si cumple v
 - **Sin señal no llegan.** El puesto ve «Aún no le llega» y el aviso aparece al recuperar la conexión. No viajan en los archivos `.ranav`.
 - **Novedades en el puesto:** cada punto, foto, búsqueda, ruta o recorrido nuevo del equipo aparece con sonido y queda en la lista. Lo que se junta desde archivos no se avisa.
 
+### Ubicación de los rescatistas
+
+Cada persona decide si comparte su ubicación con el Puesto de Comando, en **Más → Mi ubicación**. Viene apagada. Hay que actualizar primero el servidor.
+
+- **Cada cuánto:** 30 segundos, 1 minuto o 5 minutos. Mientras más seguido, más batería gasta.
+- **Quién la ve:** el líder, planificación, operaciones y el administrador, en **Más → Rescatistas en terreno** y en el mapa, con la hora de la última posición. Un punto hueco es de alguien de quien hace rato no llega nada.
+- **Android:** sigue con la pantalla apagada y muestra una notificación fija, desde donde también se apaga. Después de reiniciar el teléfono hay que abrir RAnav una vez.
+- **Web y iPhone:** solo mientras RAnav está abierto y con la pantalla encendida.
+- **Sin señal no llega.** El puesto conserva la última posición, y al volver la conexión llega la actual, no el camino intermedio. Para el camino está la grabación del recorrido.
+- **Qué se guarda:** solo la última posición de cada persona. Se borra al dejar de compartir, al cerrar la sesión y a las 24 horas.
+
 ### Antes de cada salida
 
 1. Crear o elegir la operación.

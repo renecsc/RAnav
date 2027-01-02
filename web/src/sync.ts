@@ -72,7 +72,11 @@ export async function changePassword(actual: string, nueva: string) {
   session.value = server ? { ...me, server } : me;
 }
 
+/** Lo que hay que retirar del servidor mientras la sesión todavía vale. */
+let beforeLogout = async () => {};
+export const setBeforeLogout = (f: () => Promise<void>) => { beforeLogout = f; };
 export async function logout() {
+  await beforeLogout();
   await req('/api/salir', { method: 'POST' }).catch(() => {});
   setting({ local: false });
   session.value = null;

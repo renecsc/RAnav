@@ -32,6 +32,9 @@ class Puente(private val a: MainActivity) {
     @JavascriptInterface fun recibirAvisos(si: Boolean) = a.runOnUiThread { AvisosService.activar(a, si); a.permisoAvisos() }
     @JavascriptInterface fun sesionAvisos(servidor: String, clave: String) = a.runOnUiThread { AvisosService.sesion(a, servidor, clave); a.permisoAvisos() }
     @JavascriptInterface fun avisoVisto(id: String) = AvisosService.visto(a, id)
+    /** Cada cuántos segundos; 0 la apaga. Responde con el evento `ranav-ubicacion`, porque puede tener que pedir permisos. */
+    @JavascriptInterface fun compartirUbicacion(cada: Int) = a.runOnUiThread { a.compartirUbicacion(cada) }
+    @JavascriptInterface fun estadoUbicacion(): String = UbicacionService.estado(a)
     @JavascriptInterface fun minimizar() = a.runOnUiThread { a.moveTaskToBack(true) }
     @JavascriptInterface fun sinRestriccion(): Boolean = a.sinRestriccion()
     @JavascriptInterface fun pedirSinRestriccion() = a.runOnUiThread { a.pedirSinRestriccion() }

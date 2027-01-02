@@ -15,6 +15,7 @@ pub mod perfiles;
 pub mod planilla;
 pub mod respaldo;
 pub mod tiles;
+pub mod ubicaciones;
 
 use anyhow::Context;
 use axum::{
@@ -151,6 +152,9 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
         .route("/api/avisos/acuse", post(ack_alerts))
         .route("/api/avisos/{id}/acuses", get(receipts))
         .route("/api/avisos/{id}/anular", post(cancel_alert))
+        .route("/api/ubicacion", post(report_place))
+        .route("/api/ubicacion/detener", post(stop_place))
+        .route("/api/ubicaciones", get(team_places))
         .route("/api/archivos/{id}", get(get_blob).put(put_blob).layer(DefaultBodyLimit::max(64 << 20)))
         .route("/api/operaciones/{id}/exportar/{format}", get(export_op))
         .route("/api/mapas", get(list_maps).post(upload_map).layer(DefaultBodyLimit::disable()))
@@ -487,6 +491,24 @@ async fn cancel_alert(State(app): State<Shared>, User(a): User, Path(id): Path<S
     let last = app.db(move |c| { avisos::cancel(c, &id)?; avisos::last(c) }).await?;
     app.alerts.send_replace(last);
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- Ubicación del equipo ----------
+
+async fn report_place(State(app): State<Shared>, User(a): User, Json(r): Json<ubicaciones::Report>) -> Res<StatusCode> {
+    checked(app.db(move |c| ubicaciones::report(c, &a, &r, now())).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn stop_place(State(app): State<Shared>, User(a): User) -> Res<StatusCode> {
+    app.db(move |c| ubicaciones::stop(c, &a)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Solo el mando: es información de personas, no de la búsqueda.
+async fn team_places(State(app): State<Shared>, User(a): User) -> Res<Json<Vec<ubicaciones::Member>>> {
+    command(&a)?;
+    Ok(Json(app.db(|c| ubicaciones::team(c, now())).await?))
 }
 
 async fn ack_alerts(State(app): State<Shared>, User(a): User, Json(l): Json<Vec<avisos::Ack>>) -> Res<StatusCode> {

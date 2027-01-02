@@ -30,6 +30,10 @@ interface Puente {
   /** Con qué sesión escucha. Vacío al salir. */
   sesionAvisos?(servidor: string, clave: string): void;
   avisoVisto?(id: string): void;
+  /** Envía la ubicación con la sesión de los avisos, cada tantos segundos; 0 la apaga. Responde `ranav-ubicacion`: { error }. Solo Android. */
+  compartirUbicacion?(cada: number): void;
+  /** { cada, ultima, error }: 0 si está apagada, y cuándo llegó la última al servidor. */
+  estadoUbicacion?(): string;
   version(): string;
 }
 export const nativo = (globalThis as { RanavNativo?: Puente }).RanavNativo;

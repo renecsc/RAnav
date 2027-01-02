@@ -23,11 +23,15 @@ export interface Settings {
   news: boolean;
   /** Con qué código y en qué servidor ingresó la última vez. */
   user: string; server: string;
+  /** Enviar mi ubicación al puesto, y cada cuántos segundos. */
+  share: boolean; shareEvery: number;
+  /** En el puesto: mostrar al equipo en el mapa. */
+  team: boolean;
 }
 const DEFAULTS: Settings = {
   coord: 'utm', north: 'magnetico', mils: false, theme: 'dia', font: 'B612', base: 'relieve', contours: true,
   grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false, orient: 'rumbo',
-  labels: true, sat: false, satOpacity: 1, news: true, user: '', server: '',
+  labels: true, sat: false, satOpacity: 1, news: true, user: '', server: '', share: false, shareEvery: 60, team: true,
 };
 export const settings = signal<Settings>(DEFAULTS);
 db.keep('ajustes', settings, (v) => {
@@ -141,7 +145,7 @@ export async function remove(id: string) {
 export type Panel =
   | { t: 'menu' } | { t: 'ops' } | { t: 'list' } | { t: 'detail'; id: string } | { t: 'search'; id?: string; pattern?: Pattern }
   | { t: 'compass' } | { t: 'coords' } | { t: 'scale' } | { t: 'triangulate' } | { t: 'io' } | { t: 'receive'; files: File[] } | { t: 'offline' } | { t: 'chart' }
-  | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'team' } | { t: 'person'; id?: string } | { t: 'cordada'; id?: string } | { t: 'roles' } | { t: 'alerts' }
+  | { t: 'settings' } | { t: 'look' } | { t: 'layers' } | { t: 'login' } | { t: 'team' } | { t: 'person'; id?: string } | { t: 'cordada'; id?: string } | { t: 'roles' } | { t: 'alerts' } | { t: 'place' } | { t: 'places'; id?: string }
   | { t: 'profile' } | { t: 'sheet' } | { t: 'health' } | { t: 'docs' } | { t: 'attendance' } | { t: 'rolls' } | { t: 'roll'; id: string } | { t: 'act'; id?: string } | { t: 'contacts' } | { t: 'org' }
   | { t: 'gear' } | { t: 'stock' } | { t: 'item'; id: string } | { t: 'use'; ids: string[] } | { t: 'check'; id: string }
   | { t: 'mobs' } | { t: 'mob'; id: string } | { t: 'mob_form'; id?: string } | { t: 'phase'; id: string }

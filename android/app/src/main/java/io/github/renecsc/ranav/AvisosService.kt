@@ -240,6 +240,8 @@ class AvisosService : Service() {
             // La interfaz la repite cada vez que cambia algo de la persona: no hay que cortar la espera en curso.
             if (nueva || !andando) ajustar(c)
         }
+        /** Servidor y clave de quien ingresó en este teléfono. */
+        fun sesion(c: Context): Pair<String, String> = datos(c).run { getString(SERVIDOR, "")!! to getString(CLAVE, "")!! }
         fun escucha(c: Context) = activos(c) && !datos(c).getString(CLAVE, "").isNullOrEmpty()
         private fun cerrar(c: Context) { datos(c).edit(commit = true) { remove(CLAVE) }; ajustar(c) }
 

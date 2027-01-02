@@ -61,6 +61,7 @@
             </intent-filter>
         </activity>
         <service android:name=".GrabadorService" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".UbicacionService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".AvisosService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Alertas e instrucciones del Puesto de Comando durante una búsqueda, sin servicios de Google" />
         </service>
