@@ -2520,7 +2520,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "ranav-core"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "crc32fast",
  "geographiclib-rs",
@@ -2538,7 +2538,7 @@ dependencies = [
 
 [[package]]
 name = "ranav-escritorio"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2555,7 +2555,7 @@ dependencies = [
 
 [[package]]
 name = "ranav-server"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2584,7 +2584,7 @@ dependencies = [
 
 [[package]]
 name = "ranav-wasm"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "crc32fast",
  "ranav-core",
@@ -2595,7 +2595,7 @@ dependencies = [
 
 [[package]]
 name = "ranav-windows"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "ranav-server",
