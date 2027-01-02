@@ -40,6 +40,7 @@ try {
   const p = await (await device.webView({ pkg: PKG }, { timeout: 60_000 })).page();
   p.setDefaultTimeout(30_000);
   const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
+  await p.getByRole('button', { name: 'Entrar como invitado' }).click();
   await p.getByLabel('Nueva operación').waitFor();
   await wait(3000);
   // Al arrancar, WebView pide tipografías a Google Play por su cuenta y la app no puede evitarlo.

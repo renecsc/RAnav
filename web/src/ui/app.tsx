@@ -1,16 +1,15 @@
 import { signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import type { ComponentType } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { area, leg, stats } from '../core';
 import { closeMap, startWeather } from '../clima';
 import { Icon } from '../icons';
 import { addVertex, contourStep, createMap, draw, fit, follow, goTo, map, pickPoint, orient, refreshTiles, setOrient, view } from '../map';
 import { compassPoor, compassState, fix, freshFix, gpsError, heading, livePoints, recording, startCompass, startGps, startRecording, stopRecording, trueHeading } from '../sensors';
 import {
-  aparte, areaText, badCharts, bearingText, cambiarVista, coordLabel, dismiss, dist, enGrupo, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather, type Panel,
-} from '../state';
+  aparte, areaText, badCharts, bearingText, cambiarVista, coordLabel, dismiss, dist, enGrupo, fmtCoord, fromTrue, hours, msg, num, operation, panel, probe, setting, settings, target, toast, toasts, weather, type Panel, soltarOculta } from '../state';
 import { escritorio, onDesktopFiles, onDesktopSaved } from '../escritorio';
 import { nativo } from '../nativo';
-import { SOLO } from '../site';
 import { link, session, setOnReconnect, syncText } from '../sync';
 import { Weather, WeatherBar } from './clima';
 import { AlertDialog, Alerts, AlertsButton, NewsCard } from './avisos';
@@ -25,16 +24,35 @@ import { Layers, List, Menu, Ops, Settings } from './panels';
 import { Act, Contacts, MyAttendance, MyDocs, MyHealth, MySheet, Org, Profile, Roll, Rolls } from './perfil';
 import { Check, Gear, Item, Stock, Use } from './equipamiento';
 import { BotonGrupo, Grupo, Mob, MobForm, Mobs, Phase } from './grupo';
-import { CordadaForm, Login, PersonForm, RolesForm, Team } from './equipo';
+import { CordadaForm, PersonForm, RolesForm, Team } from './equipo';
+import { Ingreso } from './ingreso';
 import { PhotoForm, quickMark, takePhoto } from './photo';
 import { SearchForm } from './search';
 import { invited, readInvitation } from '../equipo';
 import { Compass, Coords, ScaleTool, Triangulate } from './tools';
 
+let abrirGestion = false;
 const COORD_CYCLE = ['utm', 'mgrs', 'dd', 'dm', 'dms'];
 /** Pantalla completa: quedan el mapa, las lecturas y los botones del mapa. */
 const clear = signal(false);
 const guard = (f: () => unknown) => async () => { try { await f(); } catch (e) { toast(msg(e), 'error'); } };
+
+/** Con pantalla de computador, quien tiene acceso usa Gestión completa en vez de la vista del grupo del teléfono. */
+const ancha = matchMedia('(min-width: 900px) and (min-height: 500px)');
+const grande = signal(ancha.matches);
+// Una hoja de papel es angosta: al imprimir, Gestión no debe desaparecer.
+ancha.addEventListener('change', () => { if (!matchMedia('print').matches) grande.value = ancha.matches; });
+const usaOficina = () => import.meta.env.MODE !== 'pages' && !!session.value?.gestion && (!!escritorio || grande.value);
+
+type Vista = ComponentType<{ p: Panel | null }>;
+/** Se carga al abrirla por primera vez. Queda montada al volver al mapa: no se pierde lo que se estaba escribiendo. */
+function Gestion({ p }: { p: Panel | null }) {
+  const [V, setV] = useState<Vista | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { if (import.meta.env.MODE !== 'pages') import('./oficina').then((m) => setV(() => m.Oficina)).catch((e) => setErr(msg(e))); }, []);
+  const ver = enGrupo.value;
+  return <div class="vista-oficina" hidden={!ver}>{V ? <V p={ver ? p : null} /> : <p class="nota">{err ? `No se pudo abrir Gestión: ${err}. Cierra RAnav y vuelve a abrirla.` : 'Abriendo Gestión…'}</p>}</div>;
+}
 
 export function App() {
   const box = useRef<HTMLDivElement>(null);
@@ -45,14 +63,20 @@ export function App() {
     // Con el permiso ya dado, la brújula parte sola. Si no, el sistema solo deja pedirlo desde un toque: sirve el primero.
     void startCompass();
     addEventListener('click', () => void startCompass(), { once: true });
-    const inv = readInvitation(location.href);
-    if (inv) {
+    if (settings.value.local) soltarOculta();
+    const gestion = location.hash === '#gestion' || location.pathname.endsWith('/gestion.html');
+    if (gestion) { history.replaceState(null, '', './'); abrirGestion = true; }
+    const invitation = () => {
+      const inv = readInvitation(location.href);
+      if (!inv) return false;
       // La clave no queda en la barra de direcciones ni en el historial.
       history.replaceState(null, '', location.pathname);
       invited.value = inv;
       panel.value = { t: 'login' };
-    } else if (!SOLO && !session.value && !settings.value.local) panel.value = { t: 'login' };
-    else if (!operation.value) panel.value = { t: 'ops' };
+      return true;
+    };
+    addEventListener('hashchange', invitation); // un enlace abierto con RAnav ya en esa pestaña
+    if (!invitation() && !operation.value) panel.value = { t: 'ops' };
     // Archivos abiertos con RAnav desde otra app.
     const received = guard(async () => {
       const list = JSON.parse(nativo?.recibidos?.() || '[]') as { nombre: string; ruta: string }[];
@@ -80,6 +104,12 @@ export function App() {
       if (weather.value) closeMap(); else if (panel.value) panel.value = null; else if (probe.value) probe.value = null; else if (clear.value) clear.value = false; else nativo?.minimizar();
     });
   }, []);
+  // El acceso directo «Gestión del grupo», de versiones anteriores, abre esa vista apenas se ingresa.
+  const quien = session.value ? `${session.value.server ?? ''} ${session.value.code} ${session.value.id}` : '';
+  const abierta = useRef('');
+  // Ya abierta, achicar la ventana no la cierra con lo que se estaba escribiendo.
+  const oficina = usaOficina() || (!!session.value?.gestion && abierta.current === quien);
+  useEffect(() => { if (oficina && abrirGestion) { abrirGestion = false; if (!enGrupo.value) cambiarVista(); } }, [oficina]);
   const bad = badCharts.value.length;
   useEffect(() => { if (bad) toast(`${bad === 1 ? 'Una carta quedó mal ubicada' : `${bad} cartas quedaron mal ubicadas`} por un error de versiones anteriores. No las uses: revísalas en Capas.`, 'error'); }, [bad]);
   // Los patrones se dibujan sin la hoja encima.
@@ -87,8 +117,11 @@ export function App() {
   const grupo = enGrupo.value;
   const mapa = grupo ? aparte.value : panel.value, otra = grupo ? panel.value : aparte.value;
   const p = draw.value ? null : mapa;
+  if (!oficina) abierta.current = ''; else if (grupo) abierta.current = quien;
+  // Un archivo de acceso se abre antes de ingresar: trae la cuenta adentro.
+  const ingreso = mapa?.t === 'login' || otra?.t === 'login' || (!session.value && !settings.value.local && panel.value?.t !== 'receive');
   return (
-    <div class={`app${p ? ' con-hoja' : ''}${clear.value && !p ? ' despejado' : ''}${recording.value ? ' con-cinta' : ''}${grupo ? ' en-grupo' : ''}`}>
+    <div class={`app${p ? ' con-hoja' : ''}${clear.value && !p ? ' despejado' : ''}${recording.value ? ' con-cinta' : ''}${grupo ? ' en-grupo' : ''}${grupo && oficina ? ' en-oficina' : ''}${ingreso ? ' ingresando' : ''}`}>
       <div class="mapa" ref={box} />
       <TopBar />
       {!draw.value && !weather.value && !picking.value && <MapButtons />}
@@ -98,7 +131,8 @@ export function App() {
       {!draw.value && !weather.value && !picking.value && <Tabs />}
       {/* La hoja sigue montada al dibujar: no se pierde lo escrito en el formulario. */}
       <div class="panel" hidden={!!draw.value || !mapa || grupo}>{mapa && <PanelView p={mapa} />}</div>
-      {otra && <Grupo p={otra}><PanelView p={otra} /></Grupo>}
+      {oficina ? abierta.current === quien && <Gestion key={quien} p={otra} /> : otra && <Grupo p={otra}><PanelView p={otra} /></Grupo>}
+      {ingreso && <Ingreso />}
       <NewsCard />
       <Toasts />
       <AlertDialog />
@@ -124,7 +158,7 @@ function PanelView({ p }: { p: Panel }) {
     case 'settings': return <Settings />;
     case 'look': return <Appearance />;
     case 'layers': return <Layers />;
-    case 'login': return <Login />;
+    case 'login': return null; // ocupa toda la pantalla: ver Ingreso
     case 'team': return <Team />;
     case 'person': return <PersonForm key={p.id ?? 'nueva'} id={p.id} />;
     case 'cordada': return <CordadaForm key={p.id ?? 'nueva'} id={p.id} />;
@@ -172,9 +206,9 @@ function TopBar() {
         {recording.value && <p class="grabando"><i />Grabando · {dist(livePoints.value.length ? stats(livePoints.value).distance_m : 0)} · {nativo ? 'puedes apagar la pantalla' : 'mantén la pantalla encendida'}</p>}
         <div class="operacion-actual">
           <button type="button" onClick={() => { panel.value = { t: 'ops' }; }}><Icon n="operacion" size={18} /><b>{operation.value?.data.name ?? 'Elegir operación'}</b></button>
-          {!draw.value && !picking.value && !weather.value && <BotonGrupo />}
+          {!draw.value && !picking.value && !weather.value && (!escritorio || usaOficina()) && <BotonGrupo oficina={usaOficina()} />}
           <AlertsButton />
-          <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = SOLO || session.value ? { t: 'team' } : { t: 'login' }; }}><i />{syncText()}</button>
+          <button type="button" class={`enlace ${c}`} onClick={() => { panel.value = session.value ? { t: 'team' } : { t: 'login' }; }}><i />{syncText()}</button>
         </div>
       </header>
       {!weather.value && <div class="instrumentos"><ScaleBar /><Tape /></div>}

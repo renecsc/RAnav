@@ -28,7 +28,7 @@ const profile = (name, options) => ({ ...devices['Pixel 7'], deviceScaleFactor: 
 async function phone(name, log, options = {}, local = false) {
   const p = await page(await browser.newContext(profile(name, options)), name, log);
   await p.goto(BASE);
-  if (local) await p.btn('Trabajar solo en este teléfono').click();
+  if (local) await p.btn('Entrar como invitado').click();
   else await p.enter();
   await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
   return p;
@@ -316,7 +316,9 @@ const scenarios = {
       const p = await page(await outside.newContext(profile('Karen')), 'Karen', log);
       const cached = (host) => p.evaluate(async (h) => (await (await caches.open('ranav-teselas')).keys()).filter((r) => r.url.includes(h)).length, host);
       await p.goto(site.url);
-      await p.getByRole('heading', { name: 'Operaciones' }).waitFor(); // sin pedir clave
+      await p.getByRole('heading', { name: 'Ingresar' }).waitFor();
+      await p.btn('Entrar como invitado').click(); // sin clave ni servidor
+      await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
       await p.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
       await operate(p, 'Op Sitio');
       await p.btn('Marcar').click();
@@ -331,7 +333,7 @@ const scenarios = {
       await p.more('Equipo');
       await p.getByText('Lo que registras está solo en este teléfono').waitFor();
       await p.shut();
-      await p.locator('.barra').getByText('Solo en este teléfono').waitFor();
+      await p.locator('.barra').getByText('Invitado').waitFor();
       await p.more('Mapas sin señal');
       await p.saveZone('Zona Sitio');
       assert.ok(await cached('elevation-tiles-prod') > 20, 'relieve guardado');
@@ -427,6 +429,7 @@ const scenarios = {
         const p = await page(await outside.newContext(profile(name)), name, log);
         await p.addInitScript(() => { const v = sessionStorage.getItem('ver'); if (v) localStorage.setItem('vista', v); });
         await p.goto(site.url);
+        await p.btn('Entrar como invitado').click();
         await p.evaluate(() => sessionStorage.setItem('ver', JSON.stringify({ c: [-71.2, -36.02], z: 11.3, b: 0 })));
         await p.reload();
         await p.getByLabel('Nueva operación').fill('Op Mapas');
@@ -1090,7 +1093,7 @@ const scenarios = {
     await a.btn('Guardar búsqueda').click();
     await a.getByRole('heading', { name: /^Cuadrado/ }).waitFor();
     await a.shut();
-    assert.equal(await a.locator('.enlace').textContent(), 'Solo en este teléfono');
+    assert.equal(await a.locator('.enlace').textContent(), 'Invitado');
     await a.locator('.enlace').click();
     await a.enter();
     await a.idle();
@@ -1264,9 +1267,6 @@ const scenarios = {
     try {
       const nav = await page(await browser.newContext(profile('Nadia')), 'Nadia', log);
       await nav.goto(site.url);
-      await nav.shut();
-      await nav.more('Equipo');
-      await nav.btn('Ingresar al servidor del equipo').click();
       await nav.getByLabel('Servidor o invitación').fill(`RAnav: acceso de Nadia (${who.nav.code})\n${who.nav.link}\n\nÁbrelo en el teléfono`);
       assert.equal(await nav.getByLabel('Tu código o nombre').inputValue(), who.nav.code);
       await nav.btn('Ingresar').click();
@@ -1341,11 +1341,11 @@ const scenarios = {
       const start = async (name, file) => {
         const p = await page(await browser.newContext(profile(name)), name, log);
         await p.goto(site.url);
-        await p.getByRole('heading', { name: 'Operaciones' }).waitFor();
+        await p.getByRole('heading', { name: 'Ingresar' }).waitFor();
         await p.evaluate(() => navigator.serviceWorker.ready.then(() => {})); // la app quedó guardada
         await p.context().setOffline(true);
         if (file) {
-          await p.file('Abrir archivo de operación', file);
+          await p.file('Abrir archivo de acceso', file);
           await p.btn(`Usar a nombre de ${name}`).waitFor();
           assert.ok(await p.btn('Juntar').isDisabled());
           if (name === 'Renata') await p.shot('61-acceso');
@@ -1353,7 +1353,7 @@ const scenarios = {
           await p.btn('Juntar').click();
           await p.btn('Ver en el mapa').click();
           await p.locator('.barra').getByText('Op Sin Red').waitFor();
-        }
+        } else await p.btn('Entrar como invitado').click();
         await p.getByText('± 6 m').waitFor();
         return p;
       };
@@ -1544,19 +1544,19 @@ const scenarios = {
     assert.ok(text.includes('== SERVIDOR ==\nNo se pudo obtener'), 'sin señal lo dice');
     if (process.env.EVIDENCIA) writeFileSync(join(process.env.EVIDENCIA, 'registro.txt'), text);
 
-    // La sesión venció mientras estaba sin señal: pide ingresar, sin perder ni ocultar nada.
+    // La sesión terminó mientras estaba sin señal: lleva al ingreso, y al ingresar está todo.
     await q.context().clearCookies();
     await q.context().setOffline(false);
     await q.getByText('La sesión terminó. Tus datos siguen en el teléfono').waitFor({ timeout: 40_000 });
-    await q.shut();
-    await q.locator('.barra').getByText('Op Reservada').waitFor();
-    await q.locator('.enlace').click();
+    await q.getByRole('heading', { name: 'Ingresar' }).waitFor();
     await q.enter();
     await q.idle();
+    await q.locator('.barra').getByText('Op Reservada').waitFor();
     if (!await q.getByRole('heading', { name: 'Registros' }).isVisible()) await open();
     const full = await get();
     assert.match(full, /== SERVIDOR ==\n[^]*INFO sincronización: \d+ recibidos/);
     exposes(full, [KEY, 'Reservada', 'secreto', '36.02', 'Iris']);
+    await q.getByText(/^Todo \(/).click(); // el panel quedó abierto con su filtro mientras se ingresaba
     await q.getByRole('button', { name: 'Borrar registro' }).click();
     const cleared = await q.evaluate(() => Date.now());
     await q.locator('.confirmar').getByRole('button', { name: 'Borrar registro' }).click();

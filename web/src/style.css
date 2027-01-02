@@ -301,6 +301,8 @@ progress { width: 100%; height: 14px; accent-color: var(--acento); }
 .novedad span { display: grid; min-width: 0; }
 .novedad :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .novedad small { color: var(--tinta2); font-size: 13.5px; }
+/* En el teléfono taparía el botón de cerrar; queda en la campana. */
+@media (max-width: 899px) { .con-hoja .novedad, .en-grupo .novedad { display: none; } }
 @media (min-width: 900px) { .novedad { left: auto; right: 16px; top: 16px; width: 360px; } }
 .acuses li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 6px 0; border-bottom: 1px solid var(--linea); font-size: 15px; }
 .acuses .visto small { color: var(--bien); font-weight: 700; }
@@ -491,3 +493,18 @@ input[type='checkbox'] { flex: none; width: 22px; height: 22px; min-height: 0; m
 .elegido { border-color: var(--tinta); background: var(--tinta); color: var(--panel); font-weight: 700; }
 .anexos .boton { justify-self: start; }
 .aviso-campo { margin: 0; color: var(--error); font-weight: 700; }
+
+/* Ingreso: lo primero que se ve, sobre el mapa. */
+.ingreso { position: absolute; z-index: 8; inset: 0; overflow: auto; display: grid; place-items: center; padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px); background: var(--fondo); }
+/* Debajo queda todo como estaba, pero no se ve ni se alcanza con el teclado. */
+.ingresando > :not(.ingreso, .tostadas, .alerta-fondo) { visibility: hidden; }
+.en-oficina > :not(.vista-oficina, .ingreso, .tostadas, .novedad, .alerta-fondo) { visibility: hidden; }
+.ingreso main { display: grid; gap: 16px; width: min(100%, 420px); padding: 26px 24px; border-radius: 22px; background: var(--panel); }
+.ingreso form { display: grid; gap: 14px; }
+.ingreso h1 { margin: 0; font-size: 22px; line-height: 1.25; }
+.ingreso .marca { display: flex; align-items: center; gap: 12px; font-size: 20px; }
+.ingreso .marca img { border-radius: 10px; }
+.ingreso .invitado { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--linea); }
+/* Un solo enlace al centro; si son dos, uno a cada lado. */
+.ingreso .enlaces { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 0 16px; }
+.enlace-simple { min-height: 44px; border: 0; background: none; color: var(--agua); text-decoration: underline; }

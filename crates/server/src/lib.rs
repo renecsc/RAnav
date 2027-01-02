@@ -4,6 +4,7 @@ pub mod arranque;
 pub mod asistencia;
 pub mod avisos;
 pub mod cargos;
+mod cuenta;
 pub mod db;
 pub mod equipo;
 mod gestion;
@@ -34,7 +35,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use subtle::ConstantTimeEq;
@@ -55,6 +56,9 @@ pub struct App {
     db: Mutex<Connection>,
     data: PathBuf,
     key_hash: String,
+    /// Intentos de entrar como administración, por procedencia.
+    admin_brake: cuenta::Freno,
+    has_admin: AtomicBool,
     /// Cifra las fichas médicas y los documentos.
     vault: perfiles::Cofre,
     tiles: tiles::Tiles,
@@ -115,6 +119,7 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
     std::fs::create_dir_all(cfg.data.join("documentos")).context("no se puede crear la carpeta de datos")?;
     std::fs::create_dir_all(cfg.data.join("archivos"))?;
     let db = db::open(&cfg.data.join("ranav.db"))?;
+    let has_admin = cuenta::get(&db)?.is_some();
     let app = Arc::new(App {
         vault: perfiles::Cofre::open(&cfg.data, &db)?,
         alerts: tokio::sync::watch::Sender::new(avisos::last(&db)?),
@@ -122,15 +127,19 @@ pub fn router(cfg: Config) -> anyhow::Result<Router> {
         db: Mutex::new(db),
         tiles: tiles::Tiles::new(&cfg.data, &cfg.user_agent)?,
         key_hash: hash(&cfg.team_key),
+        admin_brake: cuenta::Freno::default(),
+        has_admin: has_admin.into(),
         data: cfg.data,
         login_slots: tokio::sync::Semaphore::new(4),
     });
     let set = |k: HeaderName, v: &'static str| SetResponseHeaderLayer::if_not_present(k, HeaderValue::from_static(v));
     let site = ServeDir::new(&cfg.web).fallback(ServeFile::new(cfg.web.join("index.html")));
     Ok(Router::new()
-        .route("/api/salud", get(|| async { Json(json!({"ok": true})) }))
+        .route("/api/salud", get(|State(app): State<Shared>| async move { Json(json!({"ok": true, "cuenta": app.has_admin.load(Ordering::Relaxed)})) }))
         .route("/api/entrar", post(login))
         .route("/api/salir", post(logout))
+        .route("/api/admin", post(make_admin))
+        .route("/api/admin/contrasena", post(change_password))
         .route("/api/yo", get(|User(a): User| async move { Json(a) }))
         .route("/api/equipo", get(roster))
         .route("/api/equipo/cordadas", post(save_cordada))
@@ -225,8 +234,15 @@ async fn login(State(app): State<Shared>, h: HeaderMap, Json(l): Json<Login>) ->
     if name.is_empty() {
         return Err(ApiError::new(StatusCode::BAD_REQUEST, "Escribe tu nombre"));
     }
+    if app.has_admin.load(Ordering::Relaxed) && cuenta::is_user(&name) {
+        let c = check_password(&app, &h, l.key).await?;
+        return open_session(&app, &h, l.token, c.nombre.clone(), c.sello(), None).await;
+    }
     let team = app.key_hash.clone();
     let owner = bool::from(hash(l.key.trim()).as_bytes().ct_eq(team.as_bytes()));
+    if owner && app.has_admin.load(Ordering::Relaxed) {
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Esa clave ya no abre sesiones: entra como «admin» con la contraseña de administración"));
+    }
     let n = name.clone();
     let entered = app.db(move |c| if owner { Ok(Some((Access::owner(c, n, &team)?, team))) } else { equipo::enter(c, &n, &l.key) }).await?;
     let Some((access, key)) = entered else {
@@ -235,16 +251,123 @@ async fn login(State(app): State<Shared>, h: HeaderMap, Json(l): Json<Login>) ->
         tokio::time::sleep(Duration::from_millis(700)).await;
         return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Código o clave incorrectos"));
     };
+    let person = (!access.id.is_empty()).then(|| access.id.clone());
+    open_session(&app, &h, l.token, name, key, person).await
+}
+
+/// Sin `person` es la administración. `key` es lo que, al cambiar, la deja sin valor.
+async fn open_session(app: &Shared, h: &HeaderMap, as_token: bool, name: String, key: String, person: Option<String>) -> Res<Response> {
     let t = random_token(32);
     let th = hash(&t);
-    let person = (!access.id.is_empty()).then(|| access.id.clone());
-    app.db(move |c| db::add_session(c, &th, &name, &key, person.as_deref(), now())).await?;
+    let team = app.key_hash.clone();
+    let access = app.db(move |c| {
+        db::add_session(c, &th, &name, &key, person.as_deref(), now())?;
+        db::session_access(c, &th, &team)
+    }).await?.ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "Código o clave incorrectos"))?;
     let mut me = serde_json::to_value(&access)?;
-    if l.token {
+    if as_token {
         me["token"] = t.into();
         return Ok(Json(me).into_response());
     }
-    Ok(([(header::SET_COOKIE, cookie(&h, &t, 180 * 86_400))], Json(me)).into_response())
+    Ok(([(header::SET_COOKIE, cookie(h, &t, 180 * 86_400))], Json(me)).into_response())
+}
+
+// ---------- Cuenta de administración ----------
+
+/// De dónde viene el pedido. El proxy agrega al final la dirección real; lo anterior puede ser inventado.
+fn origin(h: &HeaderMap) -> String {
+    h.get_all("x-forwarded-for").iter().next_back().and_then(|v| v.to_str().ok()?.rsplit(',').next()).map_or_else(|| "este equipo".into(), |s| s.trim().into())
+}
+
+fn brake(app: &Shared, who: &str) -> Res<()> {
+    app.admin_brake.try_from(who).map_err(|d| ApiError::new(StatusCode::TOO_MANY_REQUESTS, &format!("Demasiados intentos. Prueba de nuevo en {} min", d.as_secs().div_ceil(60))))
+}
+
+async fn check_password(app: &Shared, h: &HeaderMap, password: String) -> Res<cuenta::Cuenta> {
+    let who = origin(h);
+    brake(app, &who)?;
+    let _slot = app.login_slots.acquire().await?;
+    let c = app.db(|c| cuenta::get(c)).await?;
+    let ok = tokio::task::spawn_blocking(move || c.filter(|c| c.abre(&password))).await?;
+    let Some(c) = ok else {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Contraseña incorrecta"));
+    };
+    app.admin_brake.ok(&who);
+    Ok(c)
+}
+
+async fn save_admin(app: &Shared, h: &HeaderMap, as_token: bool, name: &str, password: String) -> Res<Response> {
+    let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
+    if name.is_empty() {
+        return Err(ApiError::new(StatusCode::BAD_REQUEST, "Escribe tu nombre"));
+    }
+    let secret = checked(tokio::task::spawn_blocking(move || cuenta::protect(&password)).await??)?;
+    let c = app.db(move |c| {
+        let tx = c.transaction()?;
+        cuenta::save(&tx, &name, &secret, now())?;
+        tx.commit()?;
+        cuenta::get(c)?.context("la cuenta no quedó guardada")
+    }).await?;
+    app.has_admin.store(true, Ordering::Relaxed);
+    open_session(app, h, as_token, c.nombre.clone(), c.sello(), None).await
+}
+
+#[derive(Deserialize)]
+struct NewAdmin {
+    /// La del servidor: prueba que quien la escribe administra ese computador.
+    clave: String,
+    nombre: String,
+    password: String,
+    #[serde(default)]
+    token: bool,
+}
+
+/// Crea la cuenta, o cambia su contraseña cuando se olvidó.
+async fn make_admin(State(app): State<Shared>, h: HeaderMap, Json(n): Json<NewAdmin>) -> Res<Response> {
+    let who = origin(&h);
+    brake(&app, &who)?;
+    if !bool::from(hash(n.clave.trim()).as_bytes().ct_eq(app.key_hash.as_bytes())) {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Esa no es la clave de este servidor"));
+    }
+    app.admin_brake.ok(&who);
+    save_admin(&app, &h, n.token, &n.nombre, n.password).await
+}
+
+#[derive(Deserialize)]
+struct NewPassword {
+    actual: String,
+    nueva: String,
+    #[serde(default)]
+    token: bool,
+}
+
+/// Con la sesión abierta también se pide la actual: un computador sin bloquear no basta para quedarse con la cuenta.
+async fn change_password(State(app): State<Shared>, h: HeaderMap, User(a): User, Json(n): Json<NewPassword>) -> Res<Response> {
+    if !a.id.is_empty() {
+        return Err(ApiError::new(StatusCode::FORBIDDEN, "Solo la cuenta de administración tiene contraseña"));
+    }
+    let c = check_password(&app, &h, n.actual).await?;
+    save_admin(&app, &h, n.token, &c.nombre, n.nueva).await
+}
+
+/// Quien pide un mapa: una persona con sesión, o quien usa este mismo computador sin ingresar.
+struct Viewer(Option<Access>);
+
+impl FromRequestParts<Shared> for Viewer {
+    type Rejection = ApiError;
+    async fn from_request_parts(p: &mut Parts, app: &Shared) -> Res<Self> {
+        let host = p.headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or_default();
+        // Lo que llega de internet pasa por un proxy, que siempre lo anota.
+        let here = ["localhost", "127.0.0.1", "[::1]"].iter().any(|l| host == *l || host.strip_prefix(l).is_some_and(|r| r.starts_with(':')))
+            && !p.headers.keys().any(|k| k.as_str().starts_with("x-forwarded-") || k == header::FORWARDED);
+        match User::from_request_parts(p, app).await {
+            Ok(User(a)) => Ok(Self(Some(a))),
+            Err(_) if here => Ok(Self(None)),
+            Err(e) => Err(e),
+        }
+    }
 }
 
 async fn logout(State(app): State<Shared>, h: HeaderMap) -> Res<Response> {
@@ -474,10 +597,13 @@ async fn server_log(State(app): State<Shared>, _: Admin) -> Res<Response> {
 
 // ---------- Mapas ----------
 
-async fn list_maps(State(app): State<Shared>, _: User) -> Res<Json<Vec<tiles::Source>>> {
+async fn list_maps(State(app): State<Shared>, Viewer(v): Viewer) -> Res<Json<Vec<tiles::Source>>> {
     Ok(Json(tokio::task::spawn_blocking(move || {
         app.tiles.scan();
-        app.tiles.list()
+        let mut l = app.tiles.list();
+        // Las cartas que subió el grupo son del grupo.
+        l.retain(|s| v.is_some() || app.tiles.public(&s.id));
+        l
     })
     .await?))
 }
@@ -521,7 +647,10 @@ async fn upload_map(State(app): State<Shared>, User(a): User, Query(q): Query<Up
     r.map(Json).map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, format!("No se pudo instalar el mapa: {e}")))
 }
 
-async fn tile(State(app): State<Shared>, _: User, Path((source, z, x, y)): Path<(String, u8, u32, u32)>) -> Res<Response> {
+async fn tile(State(app): State<Shared>, Viewer(v): Viewer, Path((source, z, x, y)): Path<(String, u8, u32, u32)>) -> Res<Response> {
+    if v.is_none() && !app.tiles.public(&source) {
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "Ingresa con tu código y tu clave"));
+    }
     Ok(match app.tiles.get(&source, z, x, y).await? {
         tiles::Tile::Found(b, m) => ([(header::CONTENT_TYPE, m), (header::CACHE_CONTROL, "private, max-age=2592000")], b).into_response(),
         tiles::Tile::Missing => StatusCode::NOT_FOUND.into_response(),

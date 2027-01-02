@@ -20,9 +20,10 @@ const sinConfirmar = () => (miHoja.value && !miHoja.value.recibida ? 1 : 0);
 const pendientes = () => porResponder.value.length + sinResponder.value.length + sinConfirmar();
 
 /** En la tarjeta del mapa: pasa a la vista del grupo. */
-export function BotonGrupo() {
+export function BotonGrupo({ oficina }: { oficina: boolean }) {
   const n = pendientes();
-  return <button type="button" class="avisos-boton" aria-label={n ? `Grupo: ${n} por responder` : 'Grupo'} onClick={cambiarVista}><Icon n="persona" size={19} />{n > 0 && <b>{n}</b>}</button>;
+  const que = oficina ? 'Gestión' : 'Grupo';
+  return <button type="button" class="avisos-boton" aria-label={n ? `${que}: ${n} por responder` : que} onClick={cambiarVista}><Icon n={oficina ? 'puesto_mando' : 'persona'} size={19} />{n > 0 && <b>{n}</b>}</button>;
 }
 
 const SECCION: Partial<Record<Panel['t'], string>> = { rolls: 'Citaciones', roll: 'Citaciones', act: 'Citaciones', mobs: 'Movilizaciones', mob: 'Movilizaciones', mob_form: 'Movilizaciones', phase: 'Movilizaciones' };
@@ -74,7 +75,7 @@ export function Mobs() {
 }
 
 /** Abre la operación en el mapa. Si todavía no llega a este teléfono, la trae en ese momento. */
-async function abrir(a: Activacion) {
+export async function abrirEnMapa(a: Activacion) {
   for (let i = 0; i < 3 && navigator.onLine && !ents.value.has(a.operacion!); i++) { await sync(); if (!ents.value.has(a.operacion!)) await new Promise((ok) => setTimeout(ok, 700)); }
   if (!ents.value.has(a.operacion!)) { toast('La operación todavía no llega a este teléfono. Revisa la señal y prueba otra vez.', 'error'); return; }
   opId.value = a.operacion;
@@ -92,7 +93,7 @@ export function Mob({ id }: { id: string }) {
     <Disponibilidad a={a} />
     {(llevaFases() || a.operacion) && <div class="botones">
       {llevaFases() && <button type="button" class="acento" onClick={go({ t: 'phase', id })}>Cambiar fase</button>}
-      {a.operacion && <button type="button" disabled={busy} onClick={() => { setBusy(true); void abrir(a).finally(() => setBusy(false)); }}>{busy ? 'Abriendo…' : 'Abrir en el mapa'}</button>}
+      {a.operacion && <button type="button" disabled={busy} onClick={() => { setBusy(true); void abrirEnMapa(a).finally(() => setBusy(false)); }}>{busy ? 'Abriendo…' : 'Abrir en el mapa'}</button>}
       {llevaFases() && <button type="button" onClick={go({ t: 'mob_form', id })}>Editar datos</button>}
     </div>}
     <Anexos a={a} />

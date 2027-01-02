@@ -60,6 +60,7 @@ try {
   p.setDefaultTimeout(30_000);
   console.log('  conectada a la ventana de la app');
   const btn = (n) => p.getByRole('button', { name: n, exact: true }).first();
+  await p.getByRole('button', { name: 'Entrar como invitado' }).click();
   await p.getByLabel('Nueva operación').fill('Op Importar');
   await btn('Crear operación').click();
   await p.locator('.barra').getByText('Op Importar').waitFor();

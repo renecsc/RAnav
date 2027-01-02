@@ -90,9 +90,9 @@ pub type Permisos = BTreeMap<Permiso, Permission>;
 
 const FULL: Permission = Permission { read: Scope::Todo, write: Scope::Todo };
 
-/// Con la clave de administración se maneja todo menos la salud de las personas: esa clave no dice quién la usa.
-pub fn owner() -> Permisos {
-    Permiso::ALL.into_iter().filter(|p| *p != Permiso::Salud).map(|p| (p, FULL)).collect()
+/// La cuenta de administración lo maneja todo. Con la clave del servidor, todo menos la salud de las personas: esa clave no dice quién la usa.
+pub fn owner(cuenta: bool) -> Permisos {
+    Permiso::ALL.into_iter().filter(|p| cuenta || *p != Permiso::Salud).map(|p| (p, FULL)).collect()
 }
 
 /// Suma de los cargos vigentes de una persona.

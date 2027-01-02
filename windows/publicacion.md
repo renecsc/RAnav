@@ -3,8 +3,8 @@ Instalador de RAnav para un computador del Puesto de Comando (PC) con **Windows 
 > **Falta probarlo en un computador real.** Pasó las pruebas automáticas en Windows Server 2022 y 2025. Ensáyalo antes de usarlo en una búsqueda.
 
 1. Descarga y ejecuta `RAnav-Windows.exe`. No lleva una firma digital pagada: si Windows dice que protegió el equipo, toca **Más información → Ejecutar de todas formas**.
-2. Abre **RAnav** y toca **Administrar desde este computador**.
-3. Abre **Gestión del grupo** para llevar personas, cargos, citaciones, movilizaciones e inventario.
+2. Abre **RAnav** y crea la contraseña de administrador: es lo primero que aparece.
+3. Toca **Gestión** para llevar personas, cargos, citaciones, movilizaciones e inventario.
 4. Para que lleguen los teléfonos, instala [Tailscale](https://tailscale.com/download/windows) y elige **Publicar para los teléfonos** en el menú Inicio.
 
 Si ya tienes una versión anterior, ejecuta este instalador encima, sin desinstalar: conserva los datos.

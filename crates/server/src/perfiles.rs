@@ -304,7 +304,7 @@ pub fn medical(c: &Connection, v: &Cofre, a: &Access, person: &str, now: i64) ->
     let Some(cordada) = cordada_of(c, person)? else { return Ok(Err(NO_EXISTE)) };
     let p = a.can(Permiso::Salud);
     if person != a.id && !reaches(a, p.read, cordada.as_deref()) {
-        return Ok(Err(if a.id.is_empty() { (403, "Para las fichas médicas ingresa con tu propio código: así queda anotado quién las vio") } else { SIN_PERMISO }));
+        return Ok(Err(if a.id.is_empty() { (403, "Para las fichas médicas crea la cuenta de administración o ingresa con tu propio código: así queda anotado quién las vio") } else { SIN_PERMISO }));
     }
     let edita = reaches(a, p.write, cordada.as_deref());
     let f = match load_medical(c, v, person)? {

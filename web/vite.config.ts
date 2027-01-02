@@ -13,7 +13,6 @@ function serviceWorker(mode: string): Plugin {
     generateBundle(_, bundle) {
       const files = ['./', './manifest.webmanifest', './icono.svg', './icono-192.png', './icono-512.png'];
       const hash = createHash('sha256').update(readFileSync('index.html'));
-      // La ventana de gestión trabaja siempre con el servidor: sus archivos no ocupan lugar en los teléfonos.
       const mine = new Set<string>();
       const walk = (name: string) => {
         const c = bundle[name];
@@ -22,9 +21,9 @@ function serviceWorker(mode: string): Plugin {
         for (const x of c.viteMetadata?.importedCss ?? []) mine.add(x);
         for (const x of [...c.imports, ...c.dynamicImports]) walk(x);
       };
-      for (const c of Object.values(bundle)) if (c.type === 'chunk' && c.isEntry && c.name !== 'gestion') walk(c.fileName);
+      for (const c of Object.values(bundle)) if (c.type === 'chunk' && c.isEntry) walk(c.fileName);
       for (const [name, item] of Object.entries(bundle)) {
-        if (name === 'gestion.html' || (/\.(js|css)$/.test(name) && item.type === 'chunk' && !mine.has(name)) || (name.endsWith('.css') && !mine.has(name))) continue;
+        if ((/\.(js|css)$/.test(name) && item.type === 'chunk' && !mine.has(name)) || (name.endsWith('.css') && !mine.has(name))) continue;
         // Los .woff solo los usan navegadores que tampoco soportan el resto.
         if (name.endsWith('.map') || name.endsWith('.woff') || name === 'index.html') continue;
         files.push('./' + name);
@@ -46,6 +45,6 @@ export default defineConfig(({ mode }) => ({
   define: { __CAPAS__: sources(mode) },
   plugins: [serviceWorker(mode)],
   worker: { format: 'es' },
-  build: { target: 'es2022', chunkSizeWarningLimit: 2000, ...(mode === 'pages' ? { outDir: '../docs', emptyOutDir: true } : { rollupOptions: { input: { index: 'index.html', gestion: 'gestion.html' } } }) },
+  build: { target: 'es2022', chunkSizeWarningLimit: 2000, ...(mode === 'pages' ? { outDir: '../docs', emptyOutDir: true } : {}) },
   server: { proxy: { '/api': 'http://127.0.0.1:8080', '/teselas': 'http://127.0.0.1:8080' } },
 }));

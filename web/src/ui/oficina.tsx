@@ -2,22 +2,23 @@
 import { computed, signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { can, cordadaName, cordadas, inCordada, invitationText, ROLES, roster, session, type Cordada, type Permiso, type Person, type Role, type Scope } from '../equipo';
-import { escritorio, localKey } from '../escritorio';
 import {
   actos, aQuien, APTITUD, cargosDe, cita, citados, cuando, cuenta, falla, fecha, fila, guardarActo, hoy, MARCAS, miCargo, mio, motivoDe, nombreCargo, nombreDe, puedeListar, refrescar, TIPOS, urlDe, vence,
   type Acto, type Anotacion, type Cargo, type Resumen,
 } from '../gestion';
 import { Icon } from '../icons';
-import { dismiss, settings, toast, toasts } from '../state';
-import { enter, link, logout, pendingMarks, renewKey, req, saveCordada, savePerson, send, serverOrigin } from '../sync';
+import { cambiarVista, enGrupo, toast, type Panel } from '../state';
+import { link, logout, pendingMarks, renewKey, req, run, saveCordada, savePerson, send, serverOrigin } from '../sync';
 import { Choice, copy, Field, Select, Toggle } from './forms';
 import { Anotar, ArticuloForm, DetalleArticulo, Importar, Inventario, MaterialACargo, Revisar, veBodega } from './bodega';
 import { ActoForm, AsistenciaDe, CAMPOS_FICHA, DatosActo, Documentos, ESTADO, FichaMedica, FichaPersonal, In, Lista, sinSenal, Tree } from './gestion';
 import { Activar, DetalleActivacion, Movilizaciones } from './activaciones';
 import { sinResponder } from '../movilizacion';
+import { Contrasena } from './equipo';
 import { Formulario, olvidarBorradores } from './formularios';
 import { Datos, Firma, Impresa, imprimir, Membrete, olvidarHoja } from './impresion';
-import { ir, planilla, vista, Volver } from './marco';
+import { ir, planilla, vista, Volver, type Vista } from './marco';
+import '../oficina.css';
 
 /** Resumen de cada persona según lo que puede ver quien mira. Solo en memoria. */
 const resumen = signal<Resumen[]>([]);
@@ -38,58 +39,49 @@ function noApta(id: string) {
 const verPersonal = computed(() => can('personal').read !== 'nada' || can('salud').read !== 'nada' || can('asistencia').read === 'todo' || can('cargos').write === 'todo');
 const verLibro = computed(() => can('asistencia').read !== 'nada');
 
-// ---------- Ingreso ----------
+/** Quien lleva la salud y nada más del mando entra solo a las fichas médicas. */
+const soloSalud = computed(() => can('salud').read === 'todo' && !(['personal', 'asistencia', 'cargos', 'activaciones', 'inventario', 'bitacoras', 'hojas'] as Permiso[]).some((p) => can(p).read === 'todo'));
 
-function Ingreso() {
-  // Quien entre después parte del inicio, no de la ficha que dejó abierta otra persona.
-  useEffect(() => { vista.value = { v: 'personal' }; resumen.value = []; olvidarBorradores(); olvidarHoja(); }, []);
-  const [name, setName] = useState(settings.value.name);
-  const [key, setKey] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  const go = async (f: () => Promise<void>) => {
-    setBusy(true); setErr('');
-    try { await f(); } catch (e) { setErr(sinSenal(e)); }
-    setBusy(false);
-  };
-  return <main class="ingreso"><div>
-    <h1>Gestión del grupo</h1>
-    <p>Personal, cargos, asistencia, movilizaciones e inventario. Usa el mismo código y clave que en RAnav.</p>
-    <form onSubmit={(e) => { e.preventDefault(); void go(() => enter(name, key)); }}>
-      <label class="campo"><span>Tu código o nombre</span><input value={name} autocomplete="username" maxLength={60} placeholder="P1" onInput={(e) => setName(e.currentTarget.value)} /></label>
-      <label class="campo"><span>Tu clave</span><input type="password" value={key} autocomplete="current-password" onInput={(e) => setKey(e.currentTarget.value)} /></label>
-      {err && <p class="error" role="alert">{err}</p>}
-      <button class="principal" disabled={busy || !name.trim() || !key}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
-    </form>
-    {escritorio && <>
-      <p class="nota">¿Es la primera vez? Este es el computador del servidor: puedes entrar como administración para crear a las personas. El sistema pedirá permiso.</p>
-      <button type="button" disabled={busy} onClick={() => void go(async () => enter(name.trim() || 'Administración', await localKey()))}>Administrar desde este computador</button>
-    </>}
-  </div></main>;
+/** Lo que se abre desde el mapa, como una alerta, lleva a su lugar en Gestión. */
+function destino(p: Panel | null): Vista | null {
+  switch (p?.t) {
+    case 'mobs': return { v: 'movilizaciones' };
+    case 'mob': case 'phase': return { v: 'activacion', id: p.id };
+    case 'rolls': return { v: 'asistencia' };
+    case 'roll': return { v: 'acto', id: p.id };
+    default: return null;
+  }
 }
 
 // ---------- Marco ----------
 
-export function Oficina() {
+export function Oficina({ p }: { p: Panel | null }) {
   const m = session.value;
+  // Cada persona parte del inicio: nada de lo que dejó abierto la anterior.
+  useEffect(() => { vista.value = { v: 'personal' }; resumen.value = []; olvidarBorradores(); olvidarHoja(); void refrescar().catch(() => {}); }, []);
+  // Lo que cambia en el grupo no avisa por sí solo: a la vista, se pregunta seguido.
+  useEffect(() => { const t = setInterval(() => { if (enGrupo.value && !document.hidden) void run(); }, 10_000); return () => clearInterval(t); }, []);
+  useEffect(() => { const d = destino(p); if (d && !soloSalud.value) vista.value = d; }, [p]);
   useEffect(() => { void cargarResumen().catch(() => {}); }, [mio.value.rev, m?.id, JSON.stringify(m?.permisos)]);
-  if (!m) return <><Ingreso /><Tostadas /></>;
+  if (!m) return null;
   const v = vista.value;
   const on = (x: string) => (x === 'asistencia' ? ['asistencia', 'acto', 'citar'] : x === 'personal' ? ['personal', 'nueva', 'cordadas'] : x === 'inventario' ? ['inventario', 'articulo', 'articulo_form', 'anotar', 'revisar', 'importar'] : x === 'movilizaciones' ? ['movilizaciones', 'activacion', 'activar', 'formulario'] : ['cargos']).includes(v.v) ? 'page' : undefined;
   const mine = v.v === 'personal' && v.id === m.id;
   const estado = { local: 'Sin conexión', sin_senal: 'Sin conexión con el servidor', sincronizando: 'Actualizando…', al_dia: 'Al día', error: 'Con errores' }[link.value];
   return <div class="oficina">
     <nav aria-label="Secciones">
+      <button type="button" class="al-mapa" onClick={cambiarVista}><Icon n="carta" />Mapa</button>
       <p class="marca-app"><Icon n="puesto_mando" /><b>Gestión del grupo</b></p>
-      {verPersonal.value && <button type="button" aria-current={mine ? undefined : on('personal')} onClick={ir({ v: 'personal' })}><Icon n="equipo" />Personal</button>}
-      <button type="button" aria-current={on('cargos')} onClick={ir({ v: 'cargos' })}><Icon n="operacion" />Cargos</button>
+      {verPersonal.value && <button type="button" aria-current={mine ? undefined : on('personal')} onClick={ir({ v: 'personal' })}><Icon n="equipo" />{soloSalud.value ? 'Fichas médicas' : 'Personal'}</button>}
+      {!soloSalud.value && <><button type="button" aria-current={on('cargos')} onClick={ir({ v: 'cargos' })}><Icon n="operacion" />Cargos</button>
       <button type="button" aria-current={on('asistencia')} onClick={ir({ v: 'asistencia' })}><Icon n="calendario" />Asistencia</button>
       <button type="button" aria-current={on('movilizaciones')} onClick={ir({ v: 'movilizaciones' })}><Icon n="puesto_mando" />Movilizaciones{sinResponder.value.length > 0 && <b class="cuantos">{sinResponder.value.length}</b>}</button>
       {veBodega() && <button type="button" aria-current={on('inventario')} onClick={ir({ v: 'inventario' })}><Icon n="caja" />Inventario</button>}
-      {m.id && <button type="button" aria-current={mine ? 'page' : undefined} onClick={ir({ v: 'personal', id: m.id })}><Icon n="persona" />Mi perfil</button>}
+      {m.id && <button type="button" aria-current={mine ? 'page' : undefined} onClick={ir({ v: 'personal', id: m.id })}><Icon n="persona" />Mi perfil</button>}</>}
       <div class="quien">
         <b>{`${m.code} ${m.name}`.trim()}</b><small>{miCargo(m).join(', ')}</small>
         <small class={`enlace ${link.value}`}><i />{pendingMarks.value ? `${pendingMarks.value} por enviar` : estado}</small>
+        {m.code === 'Admin' && !m.id && <Contrasena />}
         <button type="button" onClick={() => void logout()}>Cerrar sesión</button>
       </div>
     </nav>
@@ -97,13 +89,12 @@ export function Oficina() {
       {falla.value && <p class="error" role="alert">{falla.value}</p>}
       <Contenido />
     </main>
-    <Tostadas />
     <Impresa />
   </div>;
 }
 
 function Contenido() {
-  const v = vista.value;
+  const v = soloSalud.value && vista.value.v !== 'personal' ? { v: 'personal' as const } : vista.value;
   switch (v.v) {
     case 'personal': {
       const p = v.id && roster.value?.people.find((x) => x.id === v.id);
@@ -128,7 +119,6 @@ function Contenido() {
   }
 }
 
-const Tostadas = () => <div class="tostadas" role="status">{toasts.value.map((t) => <div key={t.id} class={t.kind}><span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}<button type="button" aria-label="Cerrar aviso" onClick={() => dismiss(t.id)}><Icon n="cerrar" size={18} /></button></div>)}</div>;
 
 // ---------- Personal ----------
 
@@ -144,7 +134,7 @@ function Personas() {
   const contact = can('personal').read !== 'nada', health = can('salud').read !== 'nada', list = verLibro.value;
   const out = all.filter((p) => !p.active).length;
   return <section>
-    <header><h1>Personal <span class="cuenta">{all.filter((p) => p.active).length}</span></h1>
+    <header><h1>{soloSalud.value ? 'Fichas médicas' : 'Personal'} <span class="cuenta">{all.filter((p) => p.active).length}</span></h1>
       {can('personal').write === 'todo' && <button type="button" class="acento" onClick={ir({ v: 'nueva' })}><Icon n="mas" />Agregar persona</button>}</header>
     {can('cargos').write === 'todo' && <PestanasPersonal en="personal" />}
     <div class="filtros">
@@ -206,10 +196,10 @@ function Detalle({ p, tab }: { p: Person; tab?: string }) {
     ['asistencia', 'Asistencia', own || verLibro.value],
     ['acceso', 'Acceso y cargos', can('cargos').write === 'todo' || can('personal').write === 'todo'],
     ['historial', 'Historial', own || can('cargos').read === 'todo'],
-  ] as [string, string, boolean][]).filter((t) => t[2]);
+  ] as [string, string, boolean][]).filter((t) => t[2] && (!soloSalud.value || t[0] === 'salud'));
   const t = tabs.find((x) => x[0] === tab)?.[0] ?? tabs[0]?.[0];
   return <section class="angosto">
-    {!own && <Volver a={{ v: 'personal' }} texto="Personal" />}
+    {!own && <Volver a={{ v: 'personal' }} texto={soloSalud.value ? 'Fichas médicas' : 'Personal'} />}
     <h1>{p.name}</h1>
     <p class="estado"><b>{p.code}</b> · {cargoDe(p)}{p.cordada ? ` · ${cordadaName(p.cordada)}` : ''}{p.active ? '' : ' · sin acceso'}</p>
     <div class="pestanas" role="tablist">{tabs.map(([id, l]) => <button type="button" role="tab" key={id} aria-selected={t === id} onClick={ir({ v: 'personal', id: p.id, tab: id })}>{l}</button>)}</div>

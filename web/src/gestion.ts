@@ -170,6 +170,13 @@ const filas = computed(() => {
   for (const x of cola.value.marcas) { const f = at(x.acto, x.persona); if (x.at > f.marcado) m.set(clave(x.acto, x.persona), { ...f, estado: x.estado, motivo: x.motivo, marcado: x.at }); }
   const me = session.value?.id;
   if (me) for (const x of cola.value.respuestas) m.set(clave(x.acto, me), { ...at(x.acto, me), asiste: x.asiste, excusa: x.motivo });
+  // Al cerrar una lista, quien quedó sin marcar está ausente. El servidor hace lo mismo al recibirla.
+  for (const a of cola.value.actos) if (a.estado === 'cerrado') for (const p of roster.value?.people ?? []) {
+    const f = at(a.id, p.id);
+    if (!p.active || f.estado || !cita(a, p)) continue;
+    const avisa = f.asiste === false && !!f.excusa;
+    m.set(clave(a.id, p.id), { ...f, estado: avisa ? 'justificado' : 'ausente', motivo: avisa ? f.excusa : '' });
+  }
   return m;
 });
 export const fila = (acto: string, persona: string) => filas.value.get(clave(acto, persona));

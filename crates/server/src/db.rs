@@ -40,6 +40,7 @@ pub fn open(path: &Path) -> Result<Connection> {
         add_column(&c, table, column)?;
     }
     c.execute_batch(equipo::SCHEMA)?;
+    c.execute_batch(crate::cuenta::SCHEMA)?;
     for s in [crate::avisos::SCHEMA, crate::cargos::SCHEMA, crate::perfiles::SCHEMA, crate::asistencia::SCHEMA, crate::material::SCHEMA, crate::movilizacion::SCHEMA] {
         c.execute_batch(s)?;
     }
@@ -315,14 +316,17 @@ pub fn add_session(c: &Connection, token_hash: &str, name: &str, key_hash: &str,
     Ok(())
 }
 
-/// Cambiar la clave de administración invalida todas las sesiones que la usaron.
+/// Cambiar la contraseña de administración invalida todas las sesiones que la usaron. Con cuenta creada, la clave del servidor no abre sesiones.
 pub fn session_access(c: &Connection, token_hash: &str, team_hash: &str) -> Result<Option<Access>> {
     let s: Option<(String, String, Option<String>)> =
         c.query_row("SELECT name, key_hash, person FROM sessions WHERE token_hash = ?1", [token_hash], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?;
     Ok(match s {
         Some((_, key, Some(p))) => equipo::session(c, &p, &key)?,
-        Some((name, key, None)) if key == team_hash => Some(Access::owner(c, name, team_hash)?),
-        _ => None,
+        Some((name, key, None)) => {
+            let valid = crate::cuenta::get(c)?.map_or_else(|| team_hash.to_string(), |k| k.sello());
+            if key == valid { Some(Access::owner(c, name, team_hash)?) } else { None }
+        }
+        None => None,
     })
 }
 

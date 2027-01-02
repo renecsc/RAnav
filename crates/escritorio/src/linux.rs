@@ -13,8 +13,8 @@ pub fn prepare() {
     if Path::new("/proc/driver/nvidia/version").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
-    glib::set_prgname(Some(crate::id()));
-    glib::set_application_name(if crate::gestion() { "Gestión del grupo" } else { "RAnav" });
+    glib::set_prgname(Some("ranav"));
+    glib::set_application_name("RAnav");
 }
 
 pub fn fail(why: &str) {
@@ -32,7 +32,7 @@ pub fn as_root(order: &str) -> Option<String> {
 }
 
 fn socket() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR").map_or_else(data_dir, PathBuf::from).join(format!("{}-escritorio.sock", crate::id()))
+    std::env::var_os("XDG_RUNTIME_DIR").map_or_else(data_dir, PathBuf::from).join("ranav-escritorio.sock")
 }
 
 /// Una sola ventana por persona: dos a la vez estropearían los datos guardados. La segunda le pasa sus archivos.
@@ -60,7 +60,7 @@ pub fn listen(bus: Bus) {
 }
 
 pub fn data_dir() -> PathBuf {
-    let d = glib::user_data_dir().join(crate::id());
+    let d = glib::user_data_dir().join("ranav");
     let _ = std::fs::create_dir_all(&d);
     d
 }

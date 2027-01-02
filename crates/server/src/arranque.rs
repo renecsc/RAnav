@@ -28,7 +28,7 @@ fn team_key(data: &Path) -> Result<String> {
     std::io::Write::write_all(&mut opt.open(&file)?, k.as_bytes())?;
     // El diario de systemd lo leen otras cuentas del computador: ahí solo se dice dónde está.
     let shown = if env::var_os("JOURNAL_STREAM").is_some() { "" } else { &k };
-    println!("Clave de administración generada: {shown}\n(guardada en {})", file.display());
+    println!("Clave del servidor generada, para crear la cuenta de administrador: {shown}\n(guardada en {})", file.display());
     Ok(k)
 }
 

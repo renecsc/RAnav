@@ -49,7 +49,6 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (PACKED || !url.href.startsWith(HOME) || url.href.startsWith(`${HOME}api/`)) return;
-  if (url.pathname.endsWith('/gestion.html')) return;
   const key = e.request.mode === 'navigate' ? HOME : e.request;
   e.respondWith(caches.open(SHELL).then((c) => c.match(key)).then((r) => r || fetch(e.request)));
 });

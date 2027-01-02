@@ -15,6 +15,7 @@ const real = process.env.PKEXEC === 'real';
 const PORT = real ? 8080 : 8097;
 const BASE = `http://127.0.0.1:${PORT}`;
 const KEY = real ? '' : 'clave-de-prueba-123';
+const CONTRASENA = 'Quillay-de-prueba-77';
 const tmp = mkdtempSync(join(tmpdir(), 'ranav-esc-'));
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const until = async (what, f, ms = 20_000) => {
@@ -69,13 +70,19 @@ async function open(who, args = [], port = 4497) {
     close: async () => { await call('DELETE', s).catch(() => {}); driver.kill(); await pause(500); },
   };
 }
+/** La primera vez en un computador se crea la cuenta de administración; después se entra con ella. */
 const enter = async (w) => {
-  await w.click('button', 'Administrar desde este computador');
+  await w.sees('Crear la cuenta de administrador');
+  await w.type('.ingreso input[maxlength="60"]', 'Ana Soto');
+  await w.js(`const l = document.querySelectorAll('.ingreso input[type=password]'); l[0].id = 'c1'; l[1].id = 'c2'`);
+  await w.type('#c1', CONTRASENA);
+  await w.type('#c2', CONTRASENA);
+  await w.click('button', 'Crear cuenta e ingresar');
   await w.sees('Operaciones');
 };
-const saved = async (key) => {
+const saved = async () => {
   const post = async (p, b, t) => (await fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(t && { authorization: `Bearer ${t}` }) }, body: JSON.stringify(b) })).json();
-  const { token } = await post('/api/entrar', { name: 'Revisión', key, token: true });
+  const { token } = await post('/api/entrar', { name: 'admin', key: CONTRASENA, token: true });
   return (await post('/api/sync', { cursor: 0, changes: [] }, token)).changes;
 };
 
@@ -141,13 +148,16 @@ try {
     await w.click('.hoja button', 'Cerrar');
     await w.js('document.hasFocus = () => false');
     const post = async (p, b, t) => { const r = await fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(t && { authorization: `Bearer ${t}` }) }, body: JSON.stringify(b) }); return r.json(); };
-    const { token } = await post('/api/entrar', { name: '--Otra oficina', key: KEY, token: true });
-    const op = (await saved(KEY)).find((e) => e.data.kind === 'operation').id;
+    const { token } = await post('/api/entrar', { name: 'admin', key: CONTRASENA, token: true });
+    // Desde otra cuenta: una persona con un nombre que parece una opción de la orden.
+    const otra = await post('/api/equipo/personas', { name: '--Otra oficina', role: 'operaciones', cordada: null, active: true }, token);
+    const { token: suyo, name: firma } = await post('/api/entrar', { name: otra.person.code, key: otra.key, token: true });
+    const op = (await saved()).find((e) => e.data.kind === 'operation').id;
     const now = Date.now();
-    const r = await post('/api/sync', { cursor: 0, changes: [{ id: crypto.randomUUID(), op_id: op, updated_at: now, updated_by: '--Otra oficina', deleted: false, data: { kind: 'waypoint', name: '<b>Huella</b> & bastón', pos: { lat: -36, lon: -71.2 }, category: 'indicio', notes: '', created_at: now } }] }, token);
+    const r = await post('/api/sync', { cursor: 0, changes: [{ id: crypto.randomUUID(), op_id: op, updated_at: now, updated_by: '--Otra oficina', deleted: false, data: { kind: 'waypoint', name: '<b>Huella</b> & bastón', pos: { lat: -36, lon: -71.2 }, category: 'indicio', notes: '', created_at: now } }] }, suyo);
     assert.deepEqual(r.rejected, []);
     await until('avisa en el escritorio', () => readFileSync(join(tmp, 'avisos.txt'), 'utf8').includes('Huella'), 10_000);
-    assert.deepEqual(readFileSync(join(tmp, 'avisos.txt'), 'utf8').trim().split('\n'), ['--app-name=RAnav', '--icon=ranav', '--urgency=normal', '--', '--Otra oficina registró', '&lt;b&gt;Huella&lt;/b&gt; &amp; bastón']);
+    assert.deepEqual(readFileSync(join(tmp, 'avisos.txt'), 'utf8').trim().split('\n'), ['--app-name=RAnav', '--icon=ranav', '--urgency=normal', '--', `${otra.person.code} --Otra oficina registró`, '&lt;b&gt;Huella&lt;/b&gt; &amp; bastón']);
     await w.sees('Huella');
     assert.equal(await w.js('return new AudioContext().state !== undefined'), true, 'puede sonar');
     await w.shot('74-novedad-escritorio');
@@ -159,11 +169,11 @@ try {
   assert.deepEqual(ends.filter((e) => e !== 0), [], 'alguna segunda ventana no terminó bien');
   console.log('✓ 30 aperturas repetidas, y todas terminan bien');
 
-  // La gestión del grupo es otra ventana, abierta a la vez que el mapa y con su propio ingreso.
-  const g = await open(ana, ['--gestion'], 4498);
+  // Mapa y Gestión son la misma ventana: se pasa de una a otra sin volver a ingresar.
+  const g = w;
   try {
-    await g.click('button', 'Administrar desde este computador');
-    await g.sees('Todavía no hay personas');
+    await g.click('button', 'Gestión');
+    await g.sees('Gestión del grupo');
     await g.click('[role=tab]', 'Cordadas');
     await g.click('button', 'Agregar cordada');
     await g.type('.tarjeta input', 'Cordada Ventana');
@@ -179,7 +189,7 @@ try {
     await g.click('button', 'Citar');
     await g.type('.angosto input', 'Reunión de prueba');
     await g.click('button', 'Crear citación');
-    await g.sees('1 sin marcar');
+    await g.sees('2 sin marcar'); // Rosa y la otra oficina
     await pause(1500);
     await g.shot('75-gestion-ventana');
     await g.click('button', 'Cerrar lista');
@@ -189,17 +199,26 @@ try {
     await g.click('[role=tab]', 'Libro de asistencia');
     await g.click('button', 'Descargar libro (CSV)');
     await g.sees('Guardado en Descargas');
-    const csv = readdirSync(join(ana.home, 'Descargas')).find((f) => f.endsWith('.csv'));
+    const csv = await until('guarda el libro', () => readdirSync(join(ana.home, 'Descargas')).find((f) => f.endsWith('.csv')));
     assert.match(readFileSync(join(ana.home, 'Descargas', csv), 'utf8'), /"Rosa Vidal";"Rescatista";"Cordada Ventana";"0";"0";"1";"0";"1";"0";"A"/);
-    assert.equal(await again(['--gestion']), 0, 'la segunda ventana de gestión debía cerrarse sola');
-    await w.click('button', 'Mapa'); // la del mapa sigue viva
-    console.log('✓ la gestión del grupo se abre aparte, a la vez que el mapa, y guarda el libro de asistencia');
+    assert.equal(await again(['--gestion']), 0, 'el acceso directo anterior debía terminar: la ventana ya está abierta');
+    await g.click('.oficina nav button', 'Mapa');
+    await until('el mapa vuelve a verse', () => w.js(`return document.querySelector('.vista-oficina').hidden && !!document.querySelector('.operacion-actual').offsetParent`));
+    await card('al volver de Gestión');
+    await g.click('button', 'Gestión');
+    await g.sees('Libro de asistencia');
+    console.log('✓ Mapa y Gestión en una sola ventana, sin perder lo abierto, y guarda el libro de asistencia');
   } catch (e) {
     await g.shot('fallo-gestion').catch(() => {});
     console.error('  gestión:', await g.js(`return document.body.innerText.replace(/\\s+/g, ' ').slice(-500)`).catch(() => 'sin respuesta'));
     throw e;
   }
-  await g.close();
+  await w.close();
+  // Cerrada la ventana, el acceso directo de la versión anterior abre Gestión con la sesión guardada.
+  w = await open(ana, ['--gestion']);
+  await w.sees('Gestión del grupo');
+  assert.equal(await w.js(`return !document.querySelector('.ingreso') && !document.querySelector('.vista-oficina').hidden`), true);
+  console.log('✓ el acceso directo anterior abre Gestión, con la sesión guardada');
   await w.close();
 
   // Otro computador, vacío: el doble clic abre la app con el archivo y todo llega a su servidor.
@@ -211,7 +230,6 @@ try {
     w = await open(person('beto'), [file]);
     await w.sees('Juntar operación');
     await w.click('.hoja button', 'Cerrar');
-    await w.click('.operacion-actual button.enlace');
     await enter(w);
     await w.click('.hoja button', 'Cerrar');
     run(VENTANA, [file], person('beto').env);
@@ -222,8 +240,8 @@ try {
     await w.click('button', 'Ver en el mapa');
     await w.sees('Al día');
     await w.shot('73-junta');
-    const got = (await saved(KEY)).map((e) => [e.data.kind, e.data.name, e.data.pattern?.type ?? '', e.updated_by].join(' · ')).sort();
-    assert.deepEqual(got, ['operation · Op Escritorio ·  · PC', 'search · Abanico 1 · abanico · PC']);
+    const got = (await saved()).map((e) => [e.data.kind, e.data.name, e.data.pattern?.type ?? '', e.updated_by].join(' · ')).sort();
+    assert.deepEqual(got, ['operation · Op Escritorio ·  · Admin Ana Soto', 'search · Abanico 1 · abanico · Admin Ana Soto']);
     assert.deepEqual([...new Set(readFileSync(join(tmp, 'pkexec.txt'), 'utf8').trim().split('\n'))].sort(), ['/usr/bin/ranav clave', '/usr/bin/ranav iniciar']);
     console.log('✓ en un computador vacío junta la operación completa y la deja en su servidor');
     await w.close();

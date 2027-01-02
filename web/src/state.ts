@@ -21,11 +21,13 @@ export interface Settings {
   sat: boolean; satOpacity: number;
   /** Avisar en el mando lo que registra el equipo. */
   news: boolean;
+  /** Con qué código y en qué servidor ingresó la última vez. */
+  user: string; server: string;
 }
 const DEFAULTS: Settings = {
   coord: 'utm', north: 'magnetico', mils: false, theme: 'dia', font: 'B612', base: 'relieve', contours: true,
   grid: true, gridDatum: 'wgs84', overlays: {}, name: '', local: false, orient: 'rumbo',
-  labels: true, sat: false, satOpacity: 1, news: true,
+  labels: true, sat: false, satOpacity: 1, news: true, user: '', server: '',
 };
 export const settings = signal<Settings>(DEFAULTS);
 db.keep('ajustes', settings, (v) => {
@@ -43,12 +45,16 @@ effect(() => applyTheme(settings.value.theme, settings.value.font));
 export const ents = signal<Map<string, Entity>>(new Map());
 export const opId = signal<string | null>(null);
 db.keep('operacion', opId, (v) => v as string | null);
+/** Sin ingresar no se ve lo que bajó del servidor: sigue guardado y vuelve al ingresar. */
+const visibles = computed(() => { const l = [...ents.value.values()]; return session.value ? l : l.filter((e) => !e.rev || e.dirty); });
 export const operations = computed(() =>
-  [...ents.value.values()].filter((e) => !e.deleted && e.data.kind === 'operation').sort((a, b) => b.data.created_at - a.data.created_at));
+  visibles.value.filter((e) => !e.deleted && e.data.kind === 'operation').sort((a, b) => b.data.created_at - a.data.created_at));
+/** Un invitado no registra dentro de una operación del grupo que no está viendo. */
+export const soltarOculta = () => { if (!session.value && !operation.value) opId.value = null; };
 export const operation = computed(() => operations.value.find((o) => o.id === opId.value));
 export const items = computed(() =>
   operation.value
-    ? [...ents.value.values()].filter((e) => !e.deleted && e.op_id === opId.value && e.data.kind !== 'operation')
+    ? visibles.value.filter((e) => !e.deleted && e.op_id === opId.value && e.data.kind !== 'operation')
         .sort((a, b) => b.data.created_at - a.data.created_at)
     : []);
 export type Of<K extends Kind> = Entity<Extract<Payload, { kind: K }>>;

@@ -124,13 +124,18 @@ pub struct Access {
     pub permisos: Permisos,
     /// Gerencia y mesa técnica, si alguno de sus cargos las integra.
     pub equipos: Vec<&'static str>,
+    /// Entra a Gestión en el computador: administración, el mando y, solo a las fichas médicas, salud.
+    pub gestion: bool,
 }
 
 impl Access {
-    /// Quien entra con la clave de administración.
+    /// La cuenta de administración. Mientras no se crea, la clave del servidor hace casi lo mismo.
     pub fn owner(c: &Connection, name: String, team_hash: &str) -> Result<Self> {
-        let sign = sign_key(c, "", team_hash)?;
-        Ok(Self { name, code: String::new(), role: None, cordada: None, admin: true, read: Scope::Todo, write: Scope::Todo, id: String::new(), sign, permisos: cargos::owner(), equipos: vec![] })
+        let cuenta = crate::cuenta::get(c)?;
+        let sign = sign_key(c, "", &cuenta.as_ref().map_or_else(|| team_hash.to_string(), |k| k.sello()))?;
+        // La cuenta es de alguien en particular: su nombre queda anotado al abrir una ficha médica.
+        let code = if cuenta.is_some() { "Admin".into() } else { String::new() };
+        Ok(Self { name, code, role: None, cordada: None, admin: true, read: Scope::Todo, write: Scope::Todo, id: String::new(), sign, permisos: cargos::owner(cuenta.is_some()), equipos: vec![], gestion: true })
     }
 
     /// Firma de cada edición: código y nombre.
@@ -377,6 +382,9 @@ pub fn save_person(c: &mut Connection, mut p: Person) -> Checked<(Person, Option
     if p.code.is_empty() {
         p.code = free_code(&tx, "people", &prefix)?;
     }
+    if [&p.code, &p.name].iter().any(|x| crate::cuenta::is_user(x)) {
+        return Ok(Err("«admin» está reservado para la cuenta de administración"));
+    }
     if taken(&tx, "people", &p.code, &p.id)? {
         return Ok(Err("Ya hay una persona con ese código"));
     }
@@ -414,6 +422,7 @@ fn seal(c: &Connection, found: Option<(Access, String)>) -> Result<Option<Access
         a.permisos = cargos::of(c, &a.id, a.role.map_or("", Role::text), a.admin)?;
         a.equipos = cargos::teams(c, &a.id)?;
         a.admin = a.can(Permiso::Cargos).write == Scope::Todo;
+        a.gestion = a.permisos.iter().any(|(p, v)| *p != Permiso::Alertas && v.read == Scope::Todo);
         Ok(a)
     }).transpose()
 }
@@ -421,6 +430,11 @@ fn seal(c: &Connection, found: Option<(Access, String)>) -> Result<Option<Access
 /// Autor de una ficha que llegó en un archivo, si su firma es válida y sigue con acceso.
 pub fn author(c: &Connection, s: &Sobre, name: &str, team_hash: &str) -> Result<Option<Access>> {
     let a = if s.de.is_empty() { Some(Access::owner(c, name.to_string(), team_hash)?) } else { person_access(c, &s.de)? };
+    if s.de.is_empty() {
+        // Lo que se firmó con la clave del servidor, antes de crear la cuenta, sigue siendo de administración.
+        let before = sign_key(c, "", team_hash)?;
+        return Ok(a.filter(|a| [&a.sign, &before].iter().any(|k| paquete::verify(k, &s.texto, &s.firma))));
+    }
     Ok(a.filter(|a| paquete::verify(&a.sign, &s.texto, &s.firma)))
 }
 
@@ -477,6 +491,7 @@ fn access(r: &rusqlite::Row) -> rusqlite::Result<Access> {
         sign: String::new(),
         permisos: Permisos::new(),
         equipos: vec![],
+        gestion: false,
     })
 }
 

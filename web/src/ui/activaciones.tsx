@@ -4,6 +4,7 @@ import { cuando } from '../gestion';
 import { Icon } from '../icons';
 import { abiertas, activacion, activaciones, laFase, llevaFases, sigueFases } from '../movilizacion';
 import { Formularios } from './formularios';
+import { abrirEnMapa } from './grupo';
 import { ActivacionForm, Anexos, CambiarFase, cuentas, Disponibilidad, Fases, Nomina } from './movilizacion';
 import { ir, vista, Volver } from './marco';
 
@@ -35,7 +36,7 @@ export function DetalleActivacion({ id, alerta }: { id: string; alerta?: (person
       <div class="contenido">
         {a.detalle && <><h3>Antecedentes</h3><p class="texto-libre">{a.detalle}</p></>}
         <h3>Fases</h3><Fases a={a} />
-        {a.operacion && <p class="nota">La operación «{a.nombre}» ya está en el mapa de RAnav.</p>}
+        {a.operacion && <button type="button" onClick={() => void abrirEnMapa(a)}>Abrir la operación en el mapa</button>}
         <Anexos a={a} />
         <Disponibilidad a={a} />
       </div>

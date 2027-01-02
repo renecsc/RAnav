@@ -26,3 +26,9 @@ opt-level = "s"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
+
+# Proteger una contraseña es lento a propósito: sin optimizar, las pruebas tardarían segundos en cada ingreso.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

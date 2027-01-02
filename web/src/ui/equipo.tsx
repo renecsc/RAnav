@@ -1,75 +1,16 @@
 /** Ingreso, integrantes, cordadas y permisos. */
 import { useEffect, useState } from 'preact/hooks';
 import {
-  cordadaName, cordadas, inCordada, invitationText, invited, readInvitation, roleName, ROLES, roster, session, type Me, type Person, type Role, type Scope,
+  cordadaName, cordadas, inCordada, invitationText, roleName, ROLES, roster, session, type Me, type Person, type Role, type Scope,
 } from '../equipo';
-import { escritorio, localKey } from '../escritorio';
 import { nativo } from '../nativo';
-import { SOLO } from '../site';
-import { enGrupo, msg, operation, panel, setting, settings, toast } from '../state';
-import { login, logout, refreshRoster, renewKey, saveCordada, savePerson, saveRoles, serverOrigin, syncText } from '../sync';
+import { recording } from '../sensors';
+import { msg, panel, toast } from '../state';
+import { changePassword, logout, refreshRoster, renewKey, saveCordada, savePerson, saveRoles, serverOrigin, syncText } from '../sync';
 import { PreparePhone } from './paquete';
 import { copy, Field, Row, Select, Sheet, Toggle } from './bits';
 
 const offline = (e: unknown) => (navigator.onLine ? msg(e) : 'Necesitas señal para llegar al servidor');
-/** Escribe la dirección como se dicta: sin https:// ni barra final. */
-function origin(text: string): string {
-  const t = text.trim();
-  const u = new URL(/^https?:\/\//.test(t) ? t : `https://${t}`);
-  if (u.protocol !== 'https:' && !/^(localhost|127\.|\[::1\])/.test(u.hostname)) throw new Error('El servidor debe usar https://');
-  return u.origin;
-}
-
-export function Login() {
-  const from = invited.value;
-  const [name, setName] = useState(from?.code ?? settings.value.name);
-  const [key, setKey] = useState(from?.key ?? '');
-  const [server, setServer] = useState(from?.server ?? '');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { invited.value = null; }, []);
-  // La invitación completa se puede pegar en cualquier casilla.
-  const typed = (set: (v: string) => void) => (e: { currentTarget: { value: string } }) => {
-    const i = readInvitation(e.currentTarget.value);
-    if (!i) { set(e.currentTarget.value); return; }
-    setName(i.code); setKey(i.key); setServer(i.server);
-  };
-  const go = async (e: Event, local = false) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr('');
-    try {
-      if (local) await login(name.trim() || 'PC', await localKey());
-      else await login(name, key, SOLO ? origin(server) : '');
-      panel.value = enGrupo.value ? { t: 'profile' } : operation.value ? null : { t: 'ops' };
-    } catch (x) {
-      setErr(!navigator.onLine ? 'No hay señal para llegar al servidor' : x instanceof TypeError ? 'No se pudo llegar a ese servidor: revisa la dirección' : msg(x));
-    }
-    setBusy(false);
-  };
-  return (
-    <Sheet title="Ingresar al equipo">
-      {escritorio && <>
-        <p class="nota">Este es el computador del servidor. Para crear la operación y a las personas, entra como administración: el sistema pedirá permiso.</p>
-        <button type="button" class="acento" disabled={busy} onClick={(e) => void go(e, true)}>Administrar desde este computador</button>
-        <h3>O con código y clave</h3>
-      </>}
-      <form onSubmit={go}>
-        {SOLO && <>
-          <p class="nota">Pega aquí la invitación que te enviaron, o completa los datos.</p>
-          <label class="campo"><span>Servidor o invitación</span><input value={server} inputMode="url" autocapitalize="off" autocomplete="off" spellcheck={false} placeholder="ranav.ejemplo.cl" onInput={typed(setServer)} /></label>
-        </>}
-        <label class="campo"><span>Tu código o nombre</span><input value={name} autocomplete="username" maxLength={400} placeholder="C1-R2" onInput={typed(setName)} /></label>
-        <label class="campo"><span>Tu clave</span><input type="password" value={key} autocomplete="current-password" onInput={typed(setKey)} /></label>
-        {err && <p class="error" role="alert">{err}</p>}
-        <button class="principal" disabled={busy || !name.trim() || !key || (SOLO && !server.trim())}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
-      </form>
-      <button type="button" onClick={() => { setting({ local: true }); panel.value = operation.value ? null : { t: 'ops' }; }}>Trabajar solo en este teléfono</button>
-      <p class="nota">Sin ingresar puedes registrar todo; se enviará cuando ingreses.{SOLO ? '' : ' Los mapas sí requieren ingresar al menos una vez.'}</p>
-    </Sheet>
-  );
-}
-
 const CAN: Record<Scope, string> = { todo: 'todo', cordada: 'solo lo de tu cordada', nada: 'nada' };
 const access = (m: Me) => (m.read === m.write ? `Lees y escribes ${CAN[m.read]}.` : `Lees ${CAN[m.read]} y escribes ${CAN[m.write]}.`);
 
@@ -107,9 +48,31 @@ export function Team() {
         {people(c.id).length ? people(c.id).map(line) : <p class="nota">Sin integrantes.</p>}
       </section>)}
       {m.admin && r && !r.people.length && <p class="nota">Empieza por las cordadas y después agrega a cada persona. Recibirá un código y una clave propios.</p>}
-      <button type="button" onClick={() => { void logout(); panel.value = null; }}>Cerrar sesión</button>
+      {m.code === 'Admin' && !m.id && <Contrasena />}
+      <button type="button" onClick={() => {
+        if (recording.value) { toast('Detén la grabación antes de cerrar sesión', 'error'); return; }
+        void logout(); panel.value = null;
+      }}>Cerrar sesión</button>
     </Sheet>
   );
+}
+
+/** Solo para la cuenta de administración: las personas usan la clave de su invitación. */
+export function Contrasena() {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState(['', '', '']);
+  const [err, setErr] = useState('');
+  const box = (i: number, label: string, hint?: string) => <Field label={label} hint={hint}><input type="password" value={v[i]} autocomplete={i ? 'new-password' : 'current-password'} onInput={(e) => setV(v.map((x, k) => (k === i ? e.currentTarget.value : x)))} /></Field>;
+  if (!open) return <button type="button" onClick={() => setOpen(true)}>Cambiar mi contraseña</button>;
+  return <form class="tarjeta" onSubmit={async (e) => {
+    e.preventDefault();
+    if (v[1] !== v[2]) { setErr('Las dos contraseñas no son iguales'); return; }
+    try { await changePassword(v[0], v[1]); toast('Contraseña cambiada. Las otras sesiones de administración se cerraron'); setOpen(false); setV(['', '', '']); setErr(''); } catch (x) { setErr(offline(x)); }
+  }}>
+    {box(0, 'Contraseña actual')}{box(1, 'Contraseña nueva', 'Al menos 10 caracteres')}{box(2, 'Repite la nueva')}
+    {err && <p class="error" role="alert">{err}</p>}
+    <div class="botones"><button class="acento" disabled={!v[0] || v[1].length < 10 || !v[2]}>Guardar contraseña</button><button type="button" onClick={() => { setOpen(false); setErr(''); }}>Cancelar</button></div>
+  </form>;
 }
 
 async function invite(text: string) {

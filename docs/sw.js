@@ -1,8 +1,8 @@
 // Service worker: la app abre completa sin señal y las teselas vistas o
 // descargadas quedan disponibles. El build completa la versión y la lista.
-const SHELL = 'ranav-app-2486d0624ce4';
+const SHELL = 'ranav-app-56c74c988a7b';
 const TILES = 'ranav-teselas';
-const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-Qp4Xcdn8.js","./assets/atkinson-hyperlegible-next-latin-400-normal-HfCMGMWj.woff2","./assets/atkinson-hyperlegible-next-latin-700-normal-Dh7N7pbe.woff2","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/barlow-semi-condensed-latin-400-normal-hvFmwPWG.woff2","./assets/barlow-semi-condensed-latin-700-normal-BpK2bxWS.woff2","./assets/index-DahbigO5.css","./assets/lexend-latin-400-normal-Y_rpdeGt.woff2","./assets/lexend-latin-700-normal-BlvzXogP.woff2","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/overpass-latin-400-normal-CKcfp52q.woff2","./assets/overpass-latin-700-normal-D-8DMMAG.woff2","./assets/ranav_wasm_bg-CS7aJxEY.wasm"];
+const FILES = ["./","./manifest.webmanifest","./icono.svg","./icono-192.png","./icono-512.png","./assets/index-BcCTw3ie.js","./assets/atkinson-hyperlegible-next-latin-400-normal-HfCMGMWj.woff2","./assets/atkinson-hyperlegible-next-latin-700-normal-Dh7N7pbe.woff2","./assets/b612-latin-400-normal-JZn14utl.woff2","./assets/b612-latin-700-normal-B9geDliz.woff2","./assets/b612-mono-latin-400-normal-DWc7dcLw.woff2","./assets/b612-mono-latin-700-normal-CtUAkeFz.woff2","./assets/barlow-semi-condensed-latin-400-normal-hvFmwPWG.woff2","./assets/barlow-semi-condensed-latin-700-normal-BpK2bxWS.woff2","./assets/index-D5reo7ne.css","./assets/lexend-latin-400-normal-Y_rpdeGt.woff2","./assets/lexend-latin-700-normal-BlvzXogP.woff2","./assets/maplibre-gl-worker-BPA7b1nu.js","./assets/overpass-latin-400-normal-CKcfp52q.woff2","./assets/overpass-latin-700-normal-D-8DMMAG.woff2","./assets/ranav_wasm_bg-CS7aJxEY.wasm"];
 // Sin servidor propio, los mapas llegan directo de estas fuentes.
 const REMOTE = ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/","https://tile.opentopomap.org/","https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/","https://tile.openstreetmap.org/"];
 // La app puede vivir en una subcarpeta, como en GitHub Pages.
@@ -49,7 +49,6 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (PACKED || !url.href.startsWith(HOME) || url.href.startsWith(`${HOME}api/`)) return;
-  if (url.pathname.endsWith('/gestion.html')) return;
   const key = e.request.mode === 'navigate' ? HOME : e.request;
   e.respondWith(caches.open(SHELL).then((c) => c.match(key)).then((r) => r || fetch(e.request)));
 });

@@ -39,7 +39,7 @@ async function scene(title, PORT, run) {
     p.login = async (code, key) => { await p.getByLabel('Tu código o nombre').fill(code); await p.getByLabel('Tu clave').fill(key); await p.btn('Ingresar').click(); };
     return p;
   }
-  const office = async (name) => { const p = await open(name, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: process.env.CAPTURAS ? 2 : 1 }); await p.goto(`${BASE}/gestion.html`); return p; };
+  const office = async (name) => { const p = await open(name, { viewport: { width: 1280, height: 800 } }); await p.goto(`${BASE}/gestion.html`); return p; };
   async function phone(name, w) {
     const p = await open(name, { ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1 });
     await p.goto(w.link);
@@ -67,7 +67,7 @@ async function scene(title, PORT, run) {
       if (i > 50) throw new Error('el servidor no respondió');
       await new Promise((r) => setTimeout(r, 200));
     }
-    await run({ office, phone, ask, step, BASE, data });
+    await run({ open, office, phone, ask, step, BASE, data });
     assert.deepEqual(problems, [], 'errores en la consola');
     console.log(`✓ ${title} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
   } catch (e) {
@@ -810,6 +810,10 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   await pc.has(/Olga Díaz la pasó a Movilización/);
   assert.equal(await pc.field('Mensaje').inputValue(), 'Borrador de la oficina');
   assert.equal(await pc.field('Fase').inputValue(), 'operaciones');
+  // El computador ahora también recibe las alertas: confirmar no toca el borrador.
+  await pc.locator('.alerta').getByRole('button', { name: 'Enterado', exact: true }).click({ timeout: 45_000 });
+  await pc.locator('.alerta-fondo').waitFor({ state: 'hidden' });
+  assert.equal(await pc.field('Mensaje').inputValue(), 'Borrador de la oficina');
   await pc.btn('Cancelar').click();
   await raul.btn('Enterado').click({ timeout: 45_000 });
   // En movilización la lista es de enterados: Olga, que la cambió, y Raúl.
@@ -848,7 +852,195 @@ async function movilizacion({ office, phone, ask, step, BASE }) {
   step('recorre las fases hasta el cierre');
 }
 
-const scenes = { personas: [8095, personas], material: [8096, material], movilizacion: [8094, movilizacion], parches: [8093, parches] };
+/** El ingreso: cuenta de administración, invitado, y a dónde llega cada quien. */
+async function ingreso({ open, ask, step, BASE }) {
+  const CLAVE = 'Quillay-de-prueba-77', OTRA = 'Peumo-de-prueba-88';
+  const pantalla = { viewport: { width: 1280, height: 800 } };
+  const pedidos = [];
+  /** La app del computador: el sistema entrega la clave del servidor cuando se le pide. */
+  const ventana = async (name) => {
+    const p = await open(name, pantalla);
+    p.setDefaultTimeout(40_000); // tres mapas a la vez, dibujados sin tarjeta gráfica
+    await p.exposeFunction('pideClave', () => { pedidos.push(name); });
+    await p.addInitScript((k) => { window.ranavEscritorio = 'linux'; window.ipc = { postMessage(m) { if (m === 'clave') { window.pideClave(); setTimeout(() => dispatchEvent(new CustomEvent('ranav-clave', { detail: k })), 50); } } }; }, KEY);
+    return p;
+  };
+  const claves = (p) => p.locator('.ingreso input[type=password]');
+  const pc = await ventana('Computador');
+  await pc.goto(BASE);
+  await pc.getByRole('heading', { name: 'Crear la cuenta de administrador' }).waitFor();
+  assert.equal(await pc.locator('.vista-oficina').count(), 0);
+  await pc.field('Tu nombre').fill('Ana Soto');
+  await claves(pc).nth(0).fill(CLAVE); await claves(pc).nth(1).fill(`${CLAVE}x`);
+  await pc.btn('Crear cuenta e ingresar').click();
+  await pc.has('Las dos contraseñas no son iguales');
+  assert.deepEqual(pedidos, [], 'no molesta al sistema por algo mal escrito');
+  await claves(pc).nth(1).fill(CLAVE);
+  await pc.shot('130-crear-cuenta');
+  await pc.btn('Crear cuenta e ingresar').click();
+  await pc.getByRole('heading', { name: 'Operaciones' }).waitFor({ timeout: 40_000 });
+  const entrar = async (name, key) => (await fetch(`${BASE}/api/entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, key, token: true }) })).status;
+  assert.equal(await entrar('Cualquiera', KEY), 401, 'la clave del servidor ya no abre sesiones');
+  await pc.getByLabel('Nueva operación').fill('Op Reservada');
+  await pc.btn('Crear operación').click();
+  await pc.locator('.operacion-actual', { hasText: 'Op Reservada' }).waitFor();
+  step('cuenta de administración creada en el computador');
+
+  // ---- Las personas del grupo
+  const admin = { code: 'admin', key: CLAVE };
+  const post = async (path, body) => { const r = await ask(admin, path, { method: 'POST', body: JSON.stringify(body) }); assert.equal(r.status, 200, `${path}: ${await r.clone().text()}`); return r.json(); };
+  const org = await (await ask(admin, '/api/gestion/cargos')).json();
+  const cargoSalud = org.cargos.find((c) => /salud/i.test(c.nombre));
+  const norte = (await post('/api/equipo/cordadas', { name: 'Cordada Norte', active: true })).id;
+  const add = async (name, role) => { const r = await post('/api/equipo/personas', { name, role, cordada: role === 'rescatista' ? norte : null, active: true }); return { id: r.person.id, code: r.person.code, key: r.key, link: `${BASE}/#codigo=${encodeURIComponent(r.person.code)}&clave=${r.key}` }; };
+  const laura = await add('Laura Soto', 'lider'), sara = await add('Sara Luna', 'rescatista'), raul = await add('Raúl Pino', 'rescatista');
+  assert.ok((await ask(admin, `/api/gestion/personas/${sara.id}/cargos`, { method: 'POST', body: JSON.stringify([{ cargo: cargoSalud.id, suplente: false }]) })).ok);
+
+  // ---- Administración: las dos vistas, y también las fichas médicas
+  await pc.getByRole('button', { name: /^Gestión/ }).click();
+  await pc.getByRole('heading', { name: /^Personal/ }).waitFor();
+  await pc.getByRole('cell', { name: 'Raúl Pino' }).click();
+  await pc.getByRole('tab', { name: 'Ficha médica' }).click();
+  await pc.field('Alergias').fill('Alergia-del-admin');
+  await pc.btn('Guardar ficha médica').click();
+  await pc.has(/Última modificación: .*Admin Ana Soto/);
+  await pc.btn('Personal').click();
+  await pc.btn('Agregar persona').click();
+  await pc.field('Nombre').fill('Borrador a medias');
+  await pc.btn('Mapa').click();
+  await pc.locator('.operacion-actual', { hasText: 'Op Reservada' }).waitFor();
+  assert.equal(await pc.locator('.vista-oficina').isVisible(), false);
+  await pc.shot('131-mapa');
+  await pc.getByRole('button', { name: /^Gestión/ }).click();
+  assert.equal(await pc.field('Nombre').inputValue(), 'Borrador a medias', 'cambiar de vista no borra lo escrito');
+  await pc.shot('132-gestion');
+  step('mapa y gestión en la misma ventana, sin perder lo escrito');
+
+  // ---- Líder, salud y rescatista en la ventana del computador
+  const otra = await ventana('Otra ventana');
+  const entra = async (w) => { await otra.goto(w.link); await otra.btn('Ingresar').click(); await otra.locator('.ingreso').waitFor({ state: 'hidden' }); };
+  const sale = async () => { await otra.locator('.vista-oficina').getByRole('button', { name: 'Cerrar sesión' }).click(); await otra.getByRole('heading', { name: 'Administrador' }).waitFor(); };
+  await otra.goto(BASE);
+  // El computador parte por administración, y desde ahí se llega al ingreso con código.
+  await otra.getByRole('heading', { name: 'Administrador' }).waitFor();
+  assert.equal(await otra.getByLabel('Tu código o nombre').count(), 0);
+  await otra.shot('136-ingreso-computador');
+  await otra.btn('Ingresar con mi código').click();
+  await otra.getByRole('heading', { name: 'Ingresar' }).waitFor();
+  await entra(laura);
+  await otra.getByRole('button', { name: /^Gestión/ }).click();
+  for (const n of ['Personal', 'Cargos', 'Asistencia', 'Movilizaciones', 'Inventario']) await otra.locator('.oficina > nav').getByRole('button', { name: n }).waitFor();
+  await sale();
+  await entra(sara);
+  if (!(await otra.locator('.vista-oficina').isVisible())) await otra.getByRole('button', { name: /^Gestión/ }).click();
+  await otra.getByRole('heading', { name: /^Fichas médicas/ }).waitFor();
+  assert.deepEqual((await otra.locator('.oficina > nav > button').allTextContents()).map((x) => x.trim()), ['Mapa', 'Fichas médicas']);
+  await otra.getByRole('cell', { name: 'Raúl Pino' }).click();
+  assert.equal(await otra.getByRole('tab').count(), 1);
+  assert.equal(await otra.field('Alergias').inputValue(), 'Alergia-del-admin');
+  await otra.shot('133-salud');
+  for (const [path, want] of [[`/api/gestion/personas/${raul.id}/salud`, 200], [`/api/gestion/personas/${raul.id}/ficha`, 403], [`/api/gestion/personas/${raul.id}/documentos`, 403], ['/api/gestion/auditoria', 403]]) {
+    const st = (await ask(sara, path)).status;
+    assert.ok(want === 200 ? st === 200 : st >= 400, `salud en ${path}: ${st}`);
+  }
+  await sale();
+  await entra(raul);
+  await otra.goto(`${BASE}/#gestion`); await otra.reload();
+  await otra.locator('.superior').waitFor();
+  await otra.waitForTimeout(1500);
+  assert.equal(await otra.getByRole('button', { name: /^(Gestión|Grupo)/ }).count(), 0, 'sin acceso no hay botón');
+  assert.equal(await otra.locator('.vista-oficina').count(), 0, 'ni conociendo la dirección');
+  assert.ok((await ask(raul, `/api/gestion/personas/${laura.id}/ficha`)).status >= 400);
+  step('el mando entra a Gestión, salud solo a las fichas médicas y el resto al mapa');
+
+  // ---- Invitado en un teléfono que ya tenía datos del grupo
+  const tel = await open('Teléfono', { ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1 });
+  await tel.goto(laura.link);
+  await tel.shot('134-ingreso-telefono');
+  await tel.btn('Ingresar').click();
+  await tel.getByText('Op Reservada').first().waitFor();
+  await tel.locator('.cinta, .cuerpo, .hoja:visible').getByText('Op Reservada').first().click();
+  await tel.locator('.operacion-actual', { hasText: 'Op Reservada' }).waitFor();
+  await tel.locator('.enlace', { hasText: 'Al día' }).first().waitFor();
+  await tel.locator('.operacion-actual ~ * .enlace, .barra .enlace').first().click();
+  await tel.btn('Cerrar sesión').click();
+  await tel.getByRole('heading', { name: 'Ingresar' }).waitFor();
+  assert.doesNotMatch(await tel.locator('body').innerText(), /Op Reservada/, 'sin ingresar no se ve la operación del grupo');
+  await tel.btn('Entrar como invitado').click();
+  await tel.getByRole('heading', { name: 'Operaciones' }).waitFor();
+  assert.equal(await tel.getByText('Op Reservada').count(), 0, 'como invitado tampoco');
+  await tel.locator('.hoja:visible').getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await tel.btn('Marcar').click();
+  await tel.has('Primero crea o elige una operación'); // no en la del grupo, que no está viendo
+  await tel.getByLabel('Nueva operación').fill('Op Invitado');
+  await tel.btn('Crear operación').click();
+  await tel.locator('.operacion-actual', { hasText: 'Op Invitado' }).waitFor();
+  await tel.locator('.barra').getByText('Invitado').first().waitFor();
+  await tel.shot('135-invitado');
+  await tel.btn('Más').click();
+  await tel.row('Exportar e importar').click();
+  const [d] = await Promise.all([tel.waitForEvent('download'), tel.getByRole('button', { name: /^(Guardar archivo|Compartir operación)$/ }).first().click()]);
+  const archivo = await d.path();
+  assert.match(d.suggestedFilename(), /^op-invitado.*\.ranav$/);
+  await tel.context().setOffline(true); await tel.reload();
+  await tel.locator('.operacion-actual', { hasText: 'Op Invitado' }).waitFor();
+  assert.equal(await tel.locator('.ingreso').count(), 0, 'el invitado vuelve a abrir sin señal');
+  await tel.context().setOffline(false);
+  // El archivo del invitado se junta en el computador.
+  await pc.btn('Mapa').click();
+  await pc.btn('Más').click();
+  await pc.row('Exportar e importar').click();
+  const elige = pc.waitForEvent('filechooser');
+  await pc.btn('Elegir archivos').click();
+  await (await elige).setFiles({ name: d.suggestedFilename(), mimeType: 'application/vnd.ranav+zip', buffer: readFileSync(archivo) });
+  await pc.has('Juntar operación');
+  await pc.btn('Juntar').click();
+  await pc.has('Operación junta');
+  await pc.btn('Ver en el mapa').click();
+  await pc.locator('.operacion-actual', { hasText: 'Op Invitado' }).waitFor();
+  // Al ingresar vuelve lo del grupo y lo hecho como invitado se envía.
+  await tel.locator('.barra .enlace').first().click();
+  await tel.login(laura.code, laura.key);
+  await tel.locator('.enlace', { hasText: 'Al día' }).first().waitFor();
+  await tel.btn('Más').click();
+  await tel.locator('.fila', { hasText: /^Operaciones/ }).first().click();
+  await tel.getByText('Op Reservada').first().waitFor();
+  step('invitado: no ve al grupo, exporta, trabaja sin señal y al ingresar se junta todo');
+
+  // ---- Contraseña olvidada: solo desde el computador del servidor
+  const antes = pedidos.length;
+  const nueva = await ventana('Tercera');
+  await nueva.goto(BASE);
+  await nueva.getByRole('heading', { name: 'Administrador' }).waitFor();
+  await claves(nueva).first().fill('no-es-la-contraseña');
+  await nueva.btn('Ingresar').click();
+  await nueva.locator('.ingreso .error').waitFor();
+  await nueva.btn('Olvidé la contraseña').click();
+  await nueva.field('Tu nombre').fill('Ana Soto');
+  await claves(nueva).nth(0).fill(OTRA); await claves(nueva).nth(1).fill(OTRA);
+  await nueva.btn('Cambiar e ingresar').click();
+  await nueva.locator('.ingreso').waitFor({ state: 'hidden' });
+  assert.equal(pedidos.length, antes + 1, 'pide permiso al sistema una vez');
+  await pc.getByRole('heading', { name: 'Administrador' }).waitFor({ timeout: 45_000 });
+  await claves(pc).first().fill(OTRA);
+  await pc.btn('Ingresar').click();
+  await pc.locator('.ingreso').waitFor({ state: 'hidden' });
+  await pc.locator('.operacion-actual', { hasText: 'Op Invitado' }).waitFor(); // sigue donde estaba
+  // En el teléfono y la web parte el ingreso normal; el de administración está abajo.
+  const web = await open('Web', { ...devices['Pixel 7'], deviceScaleFactor: process.env.CAPTURAS ? 2 : 1 });
+  await web.goto(BASE);
+  await web.getByRole('heading', { name: 'Ingresar' }).waitFor();
+  await web.btn('Acceso de administrador').click();
+  await web.getByRole('heading', { name: 'Administrador' }).waitFor();
+  await web.shot('137-admin-telefono');
+  await claves(web).first().fill(OTRA);
+  await web.btn('Ingresar').click();
+  await web.getByText('Op Reservada').first().waitFor();
+  await web.locator('.ingreso').waitFor({ state: 'hidden' });
+  step('contraseña cambiada desde el computador; las otras sesiones se cierran y los datos siguen');
+}
+
+const scenes = { ingreso: [8092, ingreso], personas: [8095, personas], material: [8096, material], movilizacion: [8094, movilizacion], parches: [8093, parches] };
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(scenes);
 browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const ok = await Promise.all(wanted.map((n) => scene(n, ...scenes[n])));
