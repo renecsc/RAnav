@@ -42,6 +42,10 @@ class AvisosService : Service() {
     @Volatile private var vivo = true
     @Volatile private var hilo: Thread? = null
     @Volatile private var conexion: HttpURLConnection? = null
+    /** Lo que mostró la app y nadie ha confirmado: si la app se oculta, pasa a la barra de notificaciones. */
+    private val sinConfirmar = LinkedHashMap<String, JSONObject>()
+    /** Confirmadas en la app: pudo ser antes de que llegaran aquí. */
+    private val confirmadas = HashSet<String>()
     private val candado = ReentrantLock()
     private val despertar = candado.newCondition()
 
@@ -57,6 +61,7 @@ class AvisosService : Service() {
     override fun onCreate() {
         super.onCreate()
         canales(this)
+        actual = this
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -150,16 +155,28 @@ class AvisosService : Service() {
         for (i in 0 until l.length()) {
             val a = l.getJSONObject(i)
             val id = a.getString("id")
-            if (a.getBoolean("cancelled")) { avisos.cancel(id, AVISO); continue }
+            if (a.getBoolean("cancelled")) { retirar(id); continue }
             if (!a.getBoolean("mine") || !a.isNull("seen")) continue
             acuses.put(JSONObject().put("id", id).put("seen", false).put("at", System.currentTimeMillis()))
-            // Con la app a la vista, la muestra ella.
-            if (!MainActivity.visible) mostrar(a)
+            // Con la app a la vista, la muestra ella. Al apagarse la pantalla, Android tarda en decir que la app se ocultó.
+            synchronized(sinConfirmar) {
+                when {
+                    id in confirmadas -> {}
+                    MainActivity.visible && getSystemService(PowerManager::class.java).isInteractive -> sinConfirmar[id] = a
+                    else -> mostrar(a)
+                }
+            }
         }
         // Se anota el avance antes del acuse: si el acuse falla, la interfaz lo repite.
         datos(this).edit(commit = true) { putLong(CURSOR, o.getLong("cursor")) }
         if (acuses.length() > 0) runCatching { pedir("/api/avisos/acuse", acuses.toString()) }.onFailure { Log.w("RAnav", "Acuse pendiente: $it") }
     }
+
+    private fun retirar(id: String) = synchronized(sinConfirmar) { sinConfirmar.remove(id); avisos.cancel(id, AVISO) }
+
+    private fun confirmada(id: String) = synchronized(sinConfirmar) { confirmadas.add(id); retirar(id) }
+
+    private fun pasarALaBarra() = synchronized(sinConfirmar) { sinConfirmar.values.forEach(::mostrar); sinConfirmar.clear() }
 
     private fun mostrar(a: JSONObject) {
         val id = a.getString("id")
@@ -192,6 +209,7 @@ class AvisosService : Service() {
     override fun onDestroy() {
         vivo = false
         andando = false
+        if (actual === this) actual = null
         if (hilo != null) redes.unregisterNetworkCallback(red)
         reintentar()
         principal.removeCallbacksAndMessages(null)
@@ -211,6 +229,7 @@ class AvisosService : Service() {
         private const val AVISO = 11
 
         @Volatile private var andando = false
+        @Volatile private var actual: AvisosService? = null
         private fun datos(c: Context) = c.getSharedPreferences("avisos", Context.MODE_PRIVATE)
         private fun abrir(c: Context) = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
@@ -236,7 +255,10 @@ class AvisosService : Service() {
         fun sesion(c: Context, servidor: String, clave: String) {
             val p = datos(c)
             val nueva = p.getString(SERVIDOR, "") != servidor || p.getString(CLAVE, "") != clave
-            if (nueva) p.edit(commit = true) { putString(SERVIDOR, servidor); putString(CLAVE, clave); putLong(CURSOR, 0) }
+            if (nueva) {
+                p.edit(commit = true) { putString(SERVIDOR, servidor); putString(CLAVE, clave); putLong(CURSOR, 0) }
+                actual?.run { synchronized(sinConfirmar) { sinConfirmar.clear() } }
+            }
             // La interfaz la repite cada vez que cambia algo de la persona: no hay que cortar la espera en curso.
             if (nueva || !andando) ajustar(c)
         }
@@ -249,6 +271,7 @@ class AvisosService : Service() {
             val i = Intent(c, AvisosService::class.java)
             if (escucha(c)) ContextCompat.startForegroundService(c, i) else c.stopService(i)
         }
-        fun visto(c: Context, id: String) = c.getSystemService(NotificationManager::class.java).cancel(id, AVISO)
+        fun appOculta() { actual?.pasarALaBarra() }
+        fun visto(c: Context, id: String) { actual?.confirmada(id) ?: c.getSystemService(NotificationManager::class.java).cancel(id, AVISO) }
     }
 }

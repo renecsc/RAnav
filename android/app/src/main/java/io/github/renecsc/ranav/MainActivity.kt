@@ -203,7 +203,7 @@ class MainActivity : ComponentActivity() {
         UbicacionService.cada(this).let { if (it > 0 && tiene(ACCESS_FINE_LOCATION)) runCatching { UbicacionService.compartir(this, it) } }
     }
 
-    override fun onStop() { visible = false; super.onStop() }
+    override fun onStop() { visible = false; AvisosService.appOculta(); super.onStop() }
 
     /** Sin este permiso Android no muestra los avisos del puesto. Si hay otra pregunta en pantalla, se hará la próxima vez. */
     fun permisoAvisos() {
