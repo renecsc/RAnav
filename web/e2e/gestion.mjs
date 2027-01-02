@@ -1007,6 +1007,18 @@ async function ingreso({ open, ask, step, BASE }) {
   await tel.getByText('Op Reservada').first().waitFor();
   step('invitado: no ve al grupo, exporta, trabaja sin señal y al ingresar se junta todo');
 
+  // ---- Quien recibe un archivo sin haber ingresado lo junta y lo ve, como invitado
+  const ajeno = await open('Ajeno', { ...devices['Pixel 7'], deviceScaleFactor: 1 });
+  await ajeno.goto(BASE);
+  const abre = ajeno.waitForEvent('filechooser');
+  await ajeno.btn('Abrir archivo de acceso').click();
+  await (await abre).setFiles({ name: d.suggestedFilename(), mimeType: 'application/vnd.ranav+zip', buffer: readFileSync(archivo) });
+  await ajeno.btn('Juntar').click();
+  await ajeno.btn('Ver en el mapa').click();
+  await ajeno.locator('.operacion-actual', { hasText: 'Op Invitado' }).waitFor();
+  assert.equal(await ajeno.locator('.ingreso').count(), 0);
+  await ajeno.context().close();
+
   // ---- Contraseña olvidada: solo desde el computador del servidor
   const antes = pedidos.length;
   const nueva = await ventana('Tercera');

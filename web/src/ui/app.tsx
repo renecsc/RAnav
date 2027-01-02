@@ -77,6 +77,8 @@ export function App() {
     };
     addEventListener('hashchange', invitation); // un enlace abierto con RAnav ya en esa pestaña
     if (!invitation() && !operation.value) panel.value = { t: 'ops' };
+    // Al actualizar desde una versión sin cuenta: quien administra sigue adentro con la clave del servidor, y se le pide crearla.
+    if (escritorio && session.value && !session.value.id) fetch('./api/salud').then((r) => r.json()).then((x: { cuenta?: boolean }) => { if (x.cuenta === false) panel.value = { t: 'login' }; }).catch(() => {});
     // Archivos abiertos con RAnav desde otra app.
     const received = guard(async () => {
       const list = JSON.parse(nativo?.recibidos?.() || '[]') as { nombre: string; ruta: string }[];

@@ -189,7 +189,7 @@ try {
     await g.click('button', 'Citar');
     await g.type('.angosto input', 'Reunión de prueba');
     await g.click('button', 'Crear citación');
-    await g.sees('2 sin marcar'); // Rosa y la otra oficina
+    await g.sees(real ? '1 sin marcar' : '2 sin marcar'); // Rosa y, si está, la otra oficina
     await pause(1500);
     await g.shot('75-gestion-ventana');
     await g.click('button', 'Cerrar lista');
@@ -199,8 +199,9 @@ try {
     await g.click('[role=tab]', 'Libro de asistencia');
     await g.click('button', 'Descargar libro (CSV)');
     await g.sees('Guardado en Descargas');
-    const csv = await until('guarda el libro', () => readdirSync(join(ana.home, 'Descargas')).find((f) => f.endsWith('.csv')));
-    assert.match(readFileSync(join(ana.home, 'Descargas', csv), 'utf8'), /"Rosa Vidal";"Rescatista";"Cordada Ventana";"0";"0";"1";"0";"1";"0";"A"/);
+    // El archivo aparece antes de terminar de escribirse.
+    const csv = await until('guarda el libro', () => { const f = readdirSync(join(ana.home, 'Descargas')).find((x) => x.endsWith('.csv')); return f && readFileSync(join(ana.home, 'Descargas', f), 'utf8'); });
+    assert.match(csv, /"Rosa Vidal";"Rescatista";"Cordada Ventana";"0";"0";"1";"0";"1";"0";"A"/);
     assert.equal(await again(['--gestion']), 0, 'el acceso directo anterior debía terminar: la ventana ya está abierta');
     await g.click('.oficina nav button', 'Mapa');
     await until('el mapa vuelve a verse', () => w.js(`return document.querySelector('.vista-oficina').hidden && !!document.querySelector('.operacion-actual').offsetParent`));

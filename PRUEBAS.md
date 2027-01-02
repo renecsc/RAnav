@@ -19,7 +19,7 @@ No se anotó la marca de los teléfonos, la duración exacta ni el gasto de bate
 | Núcleo: coordenadas, datums, declinación, patrones, archivos | 42 de 42 |
 | Servidor: claves, sincronización, fotos, mapas, registros, personas, permisos, archivos firmados, avisos, fichas, asistencia, material y movilizaciones | 51 de 51 |
 | Jornada completa en teléfonos emulados | 18 de 18 escenarios |
-| Gestión del grupo, con un computador y varios teléfonos emulados | 4 de 4 escenarios |
+| Gestión del grupo, con un computador y varios teléfonos emulados | 5 de 5 escenarios |
 | Archivos exportados, revisados con otros programas | 26 de 26 |
 | Arch Linux: paquete, servidor y ventana de escritorio en un sistema recién instalado | Pasa |
 | Windows Server 2022 y 2025: instalador, servidor y ventana | Pasa |
@@ -109,6 +109,17 @@ El contraste de textos y rótulos se calcula en los siete temas, y se lee en pan
 ## Cordadas y permisos
 
 En el servidor se intenta saltar cada permiso por HTTP: leer, cambiar, regalar o borrar lo de otra cordada, bajar sus fotos, exportarlas, administrar sin permiso y entrar con la clave de otra persona. Luego lo usan seis teléfonos emulados a la vez, con invitaciones, un corte de señal, un traspaso entre cordadas, un cambio de permisos y un teléfono dado de baja. Se revisa la base de datos de cada teléfono, no solo lo que muestra.
+
+## Ingreso, invitado y una sola app en el computador
+
+`node e2e/gestion.mjs ingreso` recorre la cuenta de administrador (crearla, equivocarse, olvidarla), lo que ve cada cargo, el modo invitado sin señal y el archivo que se junta después. `crates/server/tests/cuenta.rs` prueba lo mismo contra el servidor, sin la interfaz. La actualización se probó con la 0.11.0 de verdad, con sesiones abiertas y datos, a la que se le cambió el servidor y la interfaz: se conservan operación, personas y claves.
+
+Pruebas anteriores que cambiaron porque cambió la regla, no para que pasaran:
+
+- **Primera pantalla:** antes se abría el mapa sin ingresar; ahora aparece el ingreso, y las pruebas entran con una cuenta o como invitado.
+- **Gestión en otra ventana:** ahora se exige que mapa y Gestión compartan ventana y que volver no borre lo que se estaba escribiendo.
+- **Sesión terminada:** antes lo del grupo seguía a la vista; ahora lleva al ingreso y debe volver completo al ingresar.
+- **Clave del servidor:** ya no abre sesiones cuando existe la cuenta. Firma «Admin» y el nombre, en vez de «PC».
 
 ## Gestión del grupo
 
